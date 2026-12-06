@@ -115,7 +115,7 @@ a{color:var(--acc2)}
     </div>
     <p class="note" id="mqInfo"></p>
     <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar (auto-synk). Låter början eller slutet fel? Justera nedan efter att du laddat verserna.</p>
-    <div class="switch" id="aiSyncRow" style="display:none"><span>AI-synk: känner igen versen automatiskt (ca 80 MB första gången)</span><input type="checkbox" id="aiSync"></div>
+    <div class="switch" id="aiSyncRow" style="display:none"><span>AI-synk: känner igen versen automatiskt (ca 100 MB första gången)</span><input type="checkbox" id="aiSync"></div>
     <div id="w2qSurahs"></div>
     <div id="adjBox" style="display:none">
       <label class="f">Justera början</label>
@@ -748,7 +748,7 @@ function getASR(progress) {
     const T = await import(ASR_LIB);
     T.env.allowLocalModels = false;
     const files = {};
-    return await T.pipeline('automatic-speech-recognition', ASR_MODEL, {device: 'wasm', dtype: {encoder_model: 'q8', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]},
+    return await T.pipeline('automatic-speech-recognition', ASR_MODEL, {device: 'wasm', dtype: {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]},
       progress_callback: e => { if (e.status === 'progress' && e.total) { files[e.file] = [e.loaded, e.total]; const v = Object.values(files);
         progress && progress(v.reduce((a, x) => a + x[0], 0) / Math.max(1, v.reduce((a, x) => a + x[1], 0))); } }});
   })().catch(e => { asrP = null; throw e; });
@@ -788,7 +788,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
   for (let i = 0; i < est.length; i++) {
     const ay = firstAyah + i; if (ay > nAy) { out.push(null); continue; }
     let e0 = est[i] + delta; const all = [e0].concat(P.map(p => Math.max(p.s, p.e - 0.12))).filter(t => t > 0 && t < buf.duration - 2);
-    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0;
+    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0, best = null;
     while (tries < 10) {
       const c = all.filter(t => t >= lo && t <= hi && !(t.toFixed(2) in cache) && Math.abs(t - e0) < 70).sort((x, y) => Math.abs(x - e0) - Math.abs(y - e0))[0];
       if (c == null) break; tries++;
@@ -796,11 +796,14 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
       const h = await hear(c);
       const sT = prefixSim(h, V(ay) + V(ay + 1)), sP = prefixSim(h, V(ay - 1) + V(ay)), sN = prefixSim(h, V(ay + 1) + V(ay + 2));
       dlog(`v${ay} t=${c.toFixed(2)} start=${sT.toFixed(2)} prevStart=${sP.toFixed(2)} nextStart=${sN.toFixed(2)}`);
-      if (sT >= 0.6 && sT >= Math.max(sP, sN) + 0.1) { found = c; break; }
+      const margin = sT - Math.max(sP, sN);
+      if (sT >= 0.75 && margin >= 0.15) { found = c; break; }
+      if (sT >= 0.5 && margin >= 0.1) { if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3); continue; }  // close: try a little later
       if (ay > 1 && insideSim(h, V(ay - 1)) >= 0.6) { lo = c + 0.5;                     // still in the verse before -> later; jump to where it should end
         const left = V(ay - 1).length - editSim.end; e0 = c + 4.5 + left / rate; dlog(`  -> ${left} letters left, expect ~${e0.toFixed(1)}`); }
       else if (insideSim(h, V(ay) + V(ay + 1)) >= 0.6) hi = c - 0.5;                    // already inside this verse or the next -> earlier
     }
+    if (found == null && best) found = best.t;
     if (found != null) {
       if (firstFound) { let n = 0; for (let a = firstFound.ay; a < ay; a++) n += V(a).length; rate = Math.min(9, Math.max(1.5, n / (found - firstFound.t))); } else firstFound = {ay, t: found};
       out.push(found); delta = found - est[i]; lastT = found;
@@ -867,7 +870,7 @@ $('#btnUpSync').onclick = async () => {
     for (const M of [Math.max(30, 0.08 * dur), dur]) {
       w0 = Math.max(0, rho0 * refB[j0] - M); const w1 = Math.min(dur, rho0 * refB[j1] + M);
       const buf = sliceBuf(uploadBuf, w0, w1), P = pauseList(buf);
-      const f = alignBoundaries(P, refB, j0, buf.duration, rho0); f.P = P; f.w0 = w0;
+      const f = alignBoundaries(P, refB, j0, buf.duration, rho0); f.P = P; f.w0 = w0; f.buf = buf;
       if (!fit || f.score / f.cnt > fit.score / fit.cnt) fit = f;
       if (f.score / f.cnt > 0.45) break;
     }
@@ -877,13 +880,20 @@ $('#btnUpSync').onclick = async () => {
       const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
       bounds.push(fit.w0 + (p ? (j === j1 ? Math.min(p.e, p.s + 0.3) : Math.max(p.s, p.e - 0.12)) : t));
     }
+    let ai = 0;
+    if (S.aiSync !== false) {
+      try {
+        const r = await asrRefine(fit.buf, P, bounds.map(b => b - fit.w0), S.from, (txt, k) => { btn.textContent = txt; });
+        r.forEach((t, i) => { if (t == null) return; const p = snap(t); bounds[i] = fit.w0 + (p && i === r.length - 1 ? Math.min(p.e, p.s + 0.3) : t); ai++; });
+      } catch (e) { dlog('ai failed', String(e)); }
+    }
     for (let i = 1; i < bounds.length; i++) bounds[i] = Math.max(bounds[i], bounds[i - 1] + 0.5);
     UP_SYNC = {key: versesKey, bounds};
     trimA = Math.max(0, bounds[0]); trimB = Math.min(dur, bounds[bounds.length - 1]);
     $('#trimA').value = trimA; $('#trimB').value = trimB;
     $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
     AUDIO = []; buildTimeline(); draw0();
-    toast(fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
+    toast(!ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
   } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
   btn.disabled = false; btn.textContent = old;
 };
