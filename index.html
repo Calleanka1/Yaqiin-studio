@@ -12,7 +12,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Reem+Kufi:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Reem+Kufi:wght@500&family=Noto+Naskh+Arabic:wght@500&family=Lateef&family=Aref+Ruqaa&family=Noto+Kufi+Arabic:wght@500&family=Noto+Nastaliq+Urdu&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:'Uthmanic Hafs';src:url('https://cdn.jsdelivr.net/gh/thetruetruth/quran-data-kfgqpc@main/hafs/font/hafs.18.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'Uthman Taha Naskh';src:url('https://cdn.jsdelivr.net/gh/mustafa0x/qpc-fonts@f93bf5f3/various-woff2/UthmanTN1%20Ver10.woff2') format('woff2');font-display:swap}
+</style>
 <style>
 :root{--bg:#080808;--panel:#15130f;--line:#2e2a21;--ink:#f3ede0;--mute:#a59d8c;--acc:#d6a948;--acc2:#f2d58a}
 *{box-sizing:border-box;min-width:0}
@@ -169,12 +173,8 @@ a{color:var(--acc2)}
 
 <section class="tab" id="t3">
   <label class="f" for="font">Arabiskt typsnitt</label>
-  <select id="font">
-    <option value="Amiri Quran">Amiri Quran (uthmani)</option>
-    <option value="Scheherazade New">Scheherazade</option>
-    <option value="Amiri">Amiri (naskh)</option>
-    <option value="Reem Kufi">Reem Kufi (kufi)</option>
-  </select>
+  <select id="font"></select>
+  <p class="note" id="fontPreview" style="font-size:30px;direction:rtl;text-align:center;color:var(--ink);margin:8px 0;line-height:1.9">﴿إِذۡ جَآءَهَا ٱلۡمُرۡسَلُونَ﴾</p>
   <label class="f">Textstorlek</label>
   <div class="range"><input type="range" id="size" min="0.6" max="1.6" step="0.05" value="1"><output id="sizeO">100%</output></div>
   <label class="f" for="tr">Översättning</label>
@@ -192,7 +192,13 @@ a{color:var(--acc2)}
   <label class="f">Max ord per sida (långa verser delas upp)</label>
   <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
   <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
-  <div class="switch"><span>Visa versnummer ۝</span><input type="checkbox" id="showNum" checked></div>
+  <label class="f">Versmarkering</label>
+  <div class="chips" id="mark">
+    <button class="chip" data-v="ring">Nummer ۝٤٣</button>
+    <button class="chip" data-v="brackets">Parenteser ﴿ ﴾</button>
+    <button class="chip" data-v="both">Båda</button>
+    <button class="chip" data-v="none">Inget</button>
+  </div>
   <div class="switch"><span>Visa qarins namn</span><input type="checkbox" id="showReciter"></div>
   <div class="switch"><span>Visa ljudkällan i videon</span><input type="checkbox" id="showCredit"></div>
   <div class="switch"><span>Visa Yaqiin-loggan i videon</span><input type="checkbox" id="showLogo" checked></div>
@@ -288,11 +294,27 @@ const TEMPLATES = {
   nature:{name:'Natur', top:'#1f3b2d', bot:'#0a140f', glow:'#cfe8a0', text:'#f4f8ef', hl:'#cfe8a0', tr:'#dfe8d6', particles:'#e8ffd0', bars:false},
   calm:{name:'Lugn', top:'#1d2b4a', bot:'#3b2f56', glow:'#a7b8ff', text:'#f3f4ff', hl:'#b9c6ff', tr:'#d9dcf2', particles:'#cfd8ff', bars:false},
 };
+const FONTS = [
+  // name, label, line height, has the ۝ ayah ring, needs plain (non-Uthmani) text
+  ['Uthmanic Hafs', 'Uthmanic Hafs – Madinah-mushaf', 2.0, true, false],
+  ['Amiri Quran', 'Amiri Quran', 1.9, true, false],
+  ['Uthman Taha Naskh', 'Uthman Taha Naskh', 1.85, false, true],
+  ['Scheherazade New', 'Scheherazade', 1.75, true, false],
+  ['Noto Naskh Arabic', 'Noto Naskh', 1.75, true, false],
+  ['Amiri', 'Amiri (naskh)', 1.75, true, false],
+  ['Lateef', 'Lateef', 1.75, true, false],
+  ['Noto Nastaliq Urdu', 'Nastaliq', 2.3, true, false],
+  ['Aref Ruqaa', 'Ruqʿa (dekorativ)', 1.8, false, false],
+  ['Noto Kufi Arabic', 'Kufi', 1.8, true, false],
+  ['Reem Kufi', 'Reem Kufi (modern)', 1.8, false, false],
+];
+const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
-  template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Amiri Quran', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], showCredit:false, showSurah:true, showNum:true, showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
+  template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
+  favs:[], showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
+if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
 const save = () => { try { localStorage.setItem('yaqiin-studio', JSON.stringify(S)); } catch (e) {} };
 
 let SURAHS = [];          // {number,name,englishName,numberOfAyahs}
@@ -420,10 +442,12 @@ $('#reciter').addEventListener('change', () => { S.reciter = $('#reciter').value
 bindInput('from', 'from', null, invalidate); bindInput('to', 'to', null, invalidate);
 bindInput('reverb', 'reverb'); bindInput('reverbAmt', 'reverbAmt', pct);
 bindInput('boost', 'boost'); bindInput('boostAmt', 'boostAmt', v => v.toFixed(1) + 'x');
-bindInput('dim', 'dim', pct, draw0); bindInput('font', 'font', null, () => loadFont().then(draw0));
+$('#font').innerHTML = FONTS.map(f => `<option value="${f[0]}">${f[1]}</option>`).join('');
+const fontPrev = () => { $('#fontPreview').style.fontFamily = `"${S.font}", serif`; };
+bindInput('dim', 'dim', pct, draw0); bindInput('font', 'font', null, () => { fontPrev(); loadFont().then(draw0); }); fontPrev();
 bindInput('size', 'size', pct, rebuildAndDraw); bindInput('tr', 'tr', null, invalidate);
 bindInput('wpp', 'wpp', v => v, rebuildAndDraw);
-bindInput('showSurah', 'showSurah', null, draw0); bindInput('showNum', 'showNum', null, rebuildAndDraw);
+bindInput('showSurah', 'showSurah', null, draw0); chips('mark', 'mark', draw0);
 bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
 bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
 chips('audioMode', 'audioMode', () => { showAudioMode(); invalidate(); });
@@ -865,10 +889,13 @@ function render(t, live) {
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
     const fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
     g.font = `${fs}px "${S.font}", "Amiri", serif`;
-    const mark = fontReady ? ' ۝' + arDigits(p.num) : ' ﴿' + arDigits(p.num) + '﴾';
-    const ar = (fontReady ? p.ar : plain(p.ar)) + (S.showNum && p.last ? mark : '');
+    const F = fontInfo(), mk = S.mark || 'ring';
+    let body = fontReady && !F[4] ? p.ar : plain(p.ar);
+    if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
+    const num = fontReady && F[3] ? ' \u06DD' + arDigits(p.num) : ' \uFD3F' + arDigits(p.num) + '\uFD3E';
+    const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
     const lines = wrap(ar, W * 0.84);
-    const lh = fs * (S.font === 'Amiri Quran' ? 1.9 : 1.65);
+    const lh = fs * F[2];
     let trLines = [], tfs = Math.round(28 * u * Math.min(1.2, S.size));
     if (p.tr && S.tr !== 'none') { g.font = `${tfs}px Inter, sans-serif`; g.direction = 'ltr'; trLines = wrap(p.tr, W * 0.8); }
     const tlh = tfs * 1.4, blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
