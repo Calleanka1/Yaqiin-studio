@@ -714,7 +714,7 @@ async function loadW2QAudio(progress) {
       const r = await asrRefine(buf, P, AS.slice(j0, j1 + 1), S.from, (txt, k) => status(txt, 0.75 + 0.2 * k));
       r.forEach((t, i) => { if (t == null) return; const j = j0 + i, p = snap(t); AS[j] = t; AE[j] = p ? Math.min(p.e, p.s + 0.3) : t + 0.1; ai++; });
       dlog('ai refined', ai, 'of', r.length);
-    } catch (e) { dlog('ai failed', String(e)); toast('AI-synken kunde inte starta, vanlig synk används.', 5000); }
+    } catch (e) { dlog('ai failed', String(e), e && e.message, e && e.stack); toast('AI-synken kunde inte starta, vanlig synk används.', 5000); }
   }
   W2Q_SYNC = {buf, AS, AE, j0, j1, shift: 0, quality: ai ? 1 : fit.score / fit.cnt};
   w2qApplyShift();
@@ -748,7 +748,7 @@ function getASR(progress) {
     const T = await import(ASR_LIB);
     T.env.allowLocalModels = false;
     const files = {};
-    return await T.pipeline('automatic-speech-recognition', ASR_MODEL, {device: 'wasm', dtype: {encoder_model: 'q8', decoder_model_merged: /[?&]q8/.test(location.search) ? 'q8' : 'fp16'},
+    return await T.pipeline('automatic-speech-recognition', ASR_MODEL, {device: 'wasm', dtype: {encoder_model: 'q8', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]},
       progress_callback: e => { if (e.status === 'progress' && e.total) { files[e.file] = [e.loaded, e.total]; const v = Object.values(files);
         progress && progress(v.reduce((a, x) => a + x[0], 0) / Math.max(1, v.reduce((a, x) => a + x[1], 0))); } }});
   })().catch(e => { asrP = null; throw e; });
