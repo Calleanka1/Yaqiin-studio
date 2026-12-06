@@ -159,10 +159,10 @@ a{color:var(--acc2)}
     <button class="chip" data-v="clips">Videoklipp</button>
   </div>
   <div id="clipsBox" style="display:none">
-    <div class="warn" id="noWorker">Lägg in din Worker-adress under ⚙ för att söka klipp från Pexels och Pixabay.</div>
+    <div class="warn" id="noWorker">Lägg in din Worker-adress under ⚙ för att söka klipp från Pexels.</div>
     <div class="row" style="margin-top:8px">
       <input type="text" id="q" placeholder="Sök klipp, t.ex. clouds">
-      <select id="src" style="flex:0 0 120px"><option value="pexels">Pexels</option><option value="pixabay">Pixabay</option></select>
+      <select id="src" style="display:none"><option value="pexels">Pexels</option></select>
     </div>
     <div class="chips" id="suggest"></div>
     <div class="row" style="margin-top:10px">
@@ -236,7 +236,7 @@ a{color:var(--acc2)}
   <h3 style="margin-top:0">Inställningar</h3>
   <label class="f" for="worker">Din Worker-adress (Cloudflare)</label>
   <input type="url" id="worker" placeholder="https://yaqiin-proxy.dittnamn.workers.dev">
-  <p class="note">Behövs för videoklipp från Pexels/Pixabay och för att ljudet alltid ska gå att spela in. Se guiden i README.</p>
+  <p class="note">Behövs för videoklipp från Pexels och för att ljudet alltid ska gå att spela in. Se guiden i README.</p>
   <div class="row" style="margin-top:14px">
     <button class="btn" id="btnTestWorker">Testa</button>
     <button class="btn primary" id="btnCloseSettings">Spara</button>
@@ -478,7 +478,7 @@ $('#btnCloseSettings').onclick = () => $('#dlgSettings').close();
 $('#btnTestWorker').onclick = async () => {
   const o = $('#workerTest'); o.textContent = 'Testar…';
   try { const r = await fetch(S.worker.replace(/\/$/, '') + '/ping'); const j = await r.json();
-    o.textContent = `Fungerar! Pexels: ${j.pexels ? 'nyckel finns' : 'saknar nyckel'}, Pixabay: ${j.pixabay ? 'nyckel finns' : 'saknar nyckel'}.`;
+    o.textContent = `Fungerar! Pexels: ${j.pexels ? 'nyckel finns' : 'saknar nyckel'}.`;
   } catch (e) { o.textContent = 'Fick inget svar. Kontrollera adressen (den ska börja med https://).'; }
 };
 
@@ -773,7 +773,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07c';
+const APP_VER = '2026-12-07d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1300,7 +1300,7 @@ async function searchApi(src, q, pg) {
     if (r.ok) return SEARCH_CACHE[url] = j.results || [];
     const busy = r.status === 429 || /\b429\b/.test(j.error || '');
     if (busy && attempt < 2) { await new Promise(res => setTimeout(res, 2500 * (attempt + 1))); continue; }
-    if (busy) throw new Error(`${src === 'pixabay' ? 'Pixabay' : 'Pexels'} tar emot för många sökningar just nu. Vänta en minut och försök igen, eller byt till ${src === 'pixabay' ? 'Pexels' : 'Pixabay'}.`);
+    if (busy) throw new Error('Pexels tar emot för många sökningar just nu. Vänta en minut och försök igen.');
     throw new Error(j.error || 'Sökningen misslyckades');
   }
 }
