@@ -362,6 +362,11 @@ function buildReciters() {
   if ([...sel.options].some(o => o.value === S.reciter)) sel.value = S.reciter;
   else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
   renderFavs();
+  if (q && !sel.options.length) {
+    $('#mqInfo').innerHTML = 'Hittade ingen qari som heter så. Den qarin finns inte i de öppna Koran-databaserna. <button class="chip" id="goUpload" style="margin-top:6px">Använd egen ljudfil i stället</button>';
+    $('#goUpload').onclick = () => { $('#rq').value = ''; buildReciters(); document.querySelector('#audioMode .chip[data-v=upload]').click(); };
+    return;
+  }
   $('#mqInfo').textContent = MQ.length ? `${RECITERS.length + MQ.length} qurra att välja bland.` : 'Laddar fler qurra…';
 }
 async function loadMQ() {
