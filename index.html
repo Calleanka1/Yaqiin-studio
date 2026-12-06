@@ -987,11 +987,11 @@ function rebuildAndDraw() { buildTimeline(); draw0(); }
 const cv = $('#cv'), g = cv.getContext('2d');
 const LOGO = new Image(); LOGO.src = 'logo-mark.png'; LOGO.onload = () => draw0();
 let W = 720, H = 1280;
-function resize() {
-  const q = S.quality, [a, b] = S.aspect.split(':').map(Number);
+function resize(qPreview) {
+  const q = qPreview || S.quality, [a, b] = S.aspect.split(':').map(Number);
   if (a < b) { W = q; H = Math.round(q * b / a); } else if (a > b) { H = q; W = Math.round(q * a / b); } else { W = H = q; }
   W -= W % 2; H -= H % 2; cv.width = W; cv.height = H;
-  fitStage(); draw0();
+  fitStage(); if (!qPreview) draw0();
 }
 function fitStage() {
   const wide = innerWidth >= 900;
@@ -1044,6 +1044,68 @@ let curClip = -1, prevClip = -1, clipSwitch = -10;
 function pageAt(t) { let last = null; for (const p of TIMELINE) { if (t >= p.start && t < p.end) return p; if (p.start <= t) last = p; } return last; }
 let lastV = null;
 
+let OVL = {key: '', cv: null}; const TXL = new Map();
+function overlayLayer(T) {
+  const key = [W, H, S.template, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
+  if (OVL.key === key) return OVL.cv;
+  const cv2 = OVL.cv && OVL.cv.width === W && OVL.cv.height === H ? OVL.cv : document.createElement('canvas'); cv2.width = W; cv2.height = H;
+  const g = cv2.getContext('2d'), u = Math.min(W, H) / 720; g.clearRect(0, 0, W, H);
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${T.lightBg ? 0.15 : 0.45})`); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  if (T.bars) { g.fillStyle = '#000'; const bh = H * 0.07; g.fillRect(0, 0, W, bh); g.fillRect(0, H - bh, W, bh); }
+  g.textAlign = 'center'; g.direction = 'rtl'; g.textBaseline = 'alphabetic';
+  const topY = H * (T.bars ? 0.13 : 0.08);
+  if (S.showSurah) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(curSurah().name || '', W / 2, topY); }
+  if (S.showReciter && S.audioMode === 'online') { g.font = `${Math.round(24 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.tr, 0.8); g.fillText(reciterName(S.reciter, true) || '', W / 2, topY + 40 * u); }
+  const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
+  if (S.showCredit && String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
+    g.direction = 'ltr'; g.font = `${Math.round(16 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.65);
+    g.fillText('Ljud: ' + W2Q_CREDIT.text, W / 2, H - (T.bars ? H * 0.075 : H * 0.018));
+  }
+  if (S.showLogo && LOGO.complete && LOGO.naturalWidth) {
+    const lh = 64 * u, lw = LOGO.naturalWidth * lh / LOGO.naturalHeight;
+    g.globalAlpha = 0.9; g.drawImage(LOGO, (W - lw) / 2, baseY - lh - (S.wm ? 34 * u : 0), lw, lh); g.globalAlpha = 1;
+  }
+  if (S.wm) { g.direction = 'ltr'; g.font = `600 ${Math.round(22 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.7); g.fillText(S.wm, W / 2, H - (T.bars ? H * 0.1 : H * 0.05)); }
+  OVL = {key, cv: cv2}; return cv2;
+}
+function textLayer(p, T) {
+  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady].join('|');
+  const hit = TXL.get(key); if (hit) return hit;
+  const u = Math.min(W, H) / 720, mg = document.createElement('canvas').getContext('2d');
+  let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
+  const F = fontInfo(), mk = S.mark || 'ring';
+  let body = fontReady && !F[4] ? p.ar : plain(p.ar);
+  if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
+  const num = fontReady && F[3] ? ' \u06DD' + arDigits(p.num) : ' \uFD3F' + arDigits(p.num) + '\uFD3E';
+  const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
+  const wrapW = (text, maxW) => { const words = text.split(/\s+/).filter(Boolean), out = []; let line = '';
+    for (const w of words) { const test = line ? line + ' ' + w : w; if (mg.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test; }
+    if (line) out.push(line); return out; };
+  let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size)), tlh, blockH;
+  const maxH = H * (T.bars ? 0.56 : 0.62);
+  for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
+    mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; lines = wrapW(ar, W * 0.84); lh = fs * F[2];
+    trLines = []; if (p.tr && S.tr !== 'none') { mg.font = `${tfs}px Inter, sans-serif`; mg.direction = 'ltr'; trLines = wrapW(p.tr, W * 0.8); }
+    tlh = tfs * 1.4; blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
+    if (blockH <= maxH) break; fs = Math.round(fs * 0.9); tfs = Math.max(Math.round(16 * u), Math.round(tfs * 0.92));
+  }
+  let y0 = S.pos === 'top' ? H * 0.2 : S.pos === 'bottom' ? H * 0.82 - blockH : (H - blockH) / 2;
+  y0 = Math.max(H * 0.12, Math.min(y0, H * 0.84 - blockH));
+  const pad = Math.round(50 * u), cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = Math.ceil(blockH + pad * 2);
+  const g = cv2.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`;
+  g.shadowColor = T.lightBg ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.65)'; g.shadowBlur = 18 * u;
+  lines.forEach((l, i) => { g.fillStyle = i === lines.length - 1 && lines.length > 1 ? T.hl : T.text; g.fillText(l, W / 2, pad + lh * (i + 0.8)); });
+  if (trLines.length) {
+    g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = T.tr; g.shadowBlur = 10 * u;
+    const ty = pad + lines.length * lh + 30 * u;
+    trLines.forEach((l, i) => g.fillText(l, W / 2, ty + tlh * (i + 0.8)));
+  }
+  const L = {cv: cv2, y: y0 - pad}; TXL.set(key, L);
+  if (TXL.size > 6) TXL.delete(TXL.keys().next().value);
+  return L;
+}
 function render(t, live) {
   const T = TEMPLATES[S.template] || TEMPLATES.standard;
   const p = pageAt(t);
@@ -1062,66 +1124,19 @@ function render(t, live) {
     if (k >= 1 && prevClip >= 0) { const pv = videos[prevClip]; if (live && pv && pv !== videos[curClip]) pv.pause(); prevClip = -1; }
   }
   if (!drawn) drawBuiltin(t, T);
-  // dim + vignette
+  // dim, then the cached layers (drawing text with shadows every frame is what made phones stutter)
   g.fillStyle = T.lightBg ? hexA('#ffffff', S.dim * 0.6) : `rgba(0,0,0,${S.dim})`; g.fillRect(0, 0, W, H);
-  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${T.lightBg ? 0.15 : 0.45})`); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  g.drawImage(overlayLayer(T), 0, 0);
   const u = Math.min(W, H) / 720;
-  if (T.bars) { g.fillStyle = '#000'; const bh = H * 0.07; g.fillRect(0, 0, W, bh); g.fillRect(0, H - bh, W, bh); }
-  // header
-  g.textAlign = 'center'; g.direction = 'rtl'; g.textBaseline = 'alphabetic';
-  const topY = H * (T.bars ? 0.13 : 0.08);
-  if (S.showSurah) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(curSurah().name || '', W / 2, topY); }
-  if (S.showReciter && S.audioMode === 'online') { const r = [0, 0, reciterName(S.reciter, true)];
-    g.font = `${Math.round(24 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.tr, 0.8); g.fillText(r ? r[2] : '', W / 2, topY + 40 * u); }
-  // verse text
   if (p) {
     const fin = ease((t - p.start) / 0.45), fout = 1 - ease((t - (p.end - 0.3)) / 0.3);
     const isLastPage = p === TIMELINE[TIMELINE.length - 1];
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
-    let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
-    g.font = `${fs}px "${S.font}", "Amiri", serif`;
-    const F = fontInfo(), mk = S.mark || 'ring';
-    let body = fontReady && !F[4] ? p.ar : plain(p.ar);
-    if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
-    const num = fontReady && F[3] ? ' \u06DD' + arDigits(p.num) : ' \uFD3F' + arDigits(p.num) + '\uFD3E';
-    const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
-    let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size)), tlh, blockH;
-    const maxH = H * (T.bars ? 0.56 : 0.62);
-    for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
-      g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`; lines = wrap(ar, W * 0.84); lh = fs * F[2];
-      trLines = []; if (p.tr && S.tr !== 'none') { g.font = `${tfs}px Inter, sans-serif`; g.direction = 'ltr'; trLines = wrap(p.tr, W * 0.8); }
-      tlh = tfs * 1.4; blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
-      if (blockH <= maxH) break; fs = Math.round(fs * 0.9); tfs = Math.max(Math.round(16 * u), Math.round(tfs * 0.92));
-    }
-    let y0 = S.pos === 'top' ? H * 0.2 : S.pos === 'bottom' ? H * 0.82 - blockH : (H - blockH) / 2;
-    y0 = Math.max(H * 0.12, Math.min(y0, H * 0.84 - blockH));
-    y0 += (1 - fin) * 18 * u;
-    g.globalAlpha = a; g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`;
-    g.shadowColor = T.lightBg ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.65)'; g.shadowBlur = 18 * u;
-    lines.forEach((l, i) => { g.fillStyle = i === lines.length - 1 && lines.length > 1 ? T.hl : T.text; g.fillText(l, W / 2, y0 + lh * (i + 0.8)); });
-    if (trLines.length) {
-      g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = T.tr; g.shadowBlur = 10 * u;
-      const ty = y0 + lines.length * lh + 30 * u;
-      trLines.forEach((l, i) => g.fillText(l, W / 2, ty + tlh * (i + 0.8)));
-    }
-    g.shadowBlur = 0; g.globalAlpha = 1;
+    if (a > 0.003) { const L = textLayer(p, T); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
   } else if (!TIMELINE.length) {
-    g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
+    g.textAlign = 'center'; g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
     g.fillText('Välj vers och tryck "Ladda verserna"', W / 2, H / 2);
   }
-  // logo + watermark
-  const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
-  if (S.showCredit && String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
-    g.direction = 'ltr'; g.font = `${Math.round(16 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.65);
-    g.fillText('Ljud: ' + W2Q_CREDIT.text, W / 2, H - (T.bars ? H * 0.075 : H * 0.018));
-  }
-  if (S.showLogo && LOGO.complete && LOGO.naturalWidth) {
-    const lh = 64 * u, lw = LOGO.naturalWidth * lh / LOGO.naturalHeight;
-    g.globalAlpha = 0.9; g.drawImage(LOGO, (W - lw) / 2, baseY - lh - (S.wm ? 34 * u : 0), lw, lh); g.globalAlpha = 1;
-  }
-  if (S.wm) { g.direction = 'ltr'; g.font = `600 ${Math.round(22 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.7);
-    g.fillText(S.wm, W / 2, H - (T.bars ? H * 0.1 : H * 0.05)); }
   // fade out at the end
   if (TOTAL && t > TOTAL - 0.8) { g.fillStyle = `rgba(0,0,0,${ease((t - (TOTAL - 0.8)) / 0.8)})`; g.fillRect(0, 0, W, H); }
 }
@@ -1257,6 +1272,7 @@ async function run(record) {
   const {inp, dest} = graph(c, true);
   videos.forEach(v => { v.pause(); try { v.currentTime = 0; } catch (e) {} });
   curClip = -1; lastV = null; prevClip = -1;
+  if (!record && S.quality > 540) resize(540);        // preview in a lighter size: smooth on phones, the export stays sharp
   let rec = null, chunks = [], mime = '';
   if (record) {
     const fps = 30, stream = cv.captureStream(fps);
@@ -1278,6 +1294,7 @@ async function run(record) {
     if (stopped) return; stopped = true; cancelAnimationFrame(raf);
     srcs.forEach(s => { try { s.stop(); } catch (e) {} }); videos.forEach(v => v.pause());
     btn.textContent = label; other.disabled = false; running = null; status(''); if (lock) lock.release().catch(() => {});
+    if (!record && S.quality > 540) resize();
     if (rec) {
       await new Promise(r => { rec.onstop = r; rec.stop(); });
       if (complete) deliver(new Blob(chunks, {type: (mime || 'video/webm').split(';')[0]}));
@@ -1288,10 +1305,11 @@ async function run(record) {
   const onHide = () => { if (document.hidden && record && !stopped) { finish(false); toast('Inspelningen avbröts eftersom appen lämnades. Håll appen öppen tills videon är klar.', 7000); } };
   document.addEventListener('visibilitychange', onHide);
   const fin0 = finish; finish = async c => { document.removeEventListener('visibilitychange', onHide); return fin0(c); };
-  const loop = () => {
+  let lastDraw = 0;
+  const loop = (now) => {
     const t = c.currentTime - t0;
-    render(Math.max(0, t), true);
-    if (record) status('Spelar in… håll skärmen på', t / TOTAL);
+    if (!now || now - lastDraw >= 31) { lastDraw = now || 0; render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
+    if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', t / TOTAL); }
     if (t >= TOTAL) { finish(true); return; }
     raf = requestAnimationFrame(loop);
   };
