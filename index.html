@@ -110,6 +110,14 @@ a{color:var(--acc2)}
       <button class="iconbtn" id="favBtn" style="flex:0 0 46px;width:46px;height:46px;font-size:22px" aria-label="Favorit">☆</button>
     </div>
     <p class="note" id="mqInfo"></p>
+    <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar (auto-synk) och visar källan i videon. Låter början eller slutet fel? Justera nedan efter att du laddat verserna.</p>
+    <div id="adjBox" style="display:none">
+      <label class="f">Justera början</label>
+      <div class="range"><input type="range" id="adjA" min="-3" max="3" step="0.1" value="0"><output id="adjAO">0.0 s</output></div>
+      <label class="f">Justera slutet</label>
+      <div class="range"><input type="range" id="adjB" min="-3" max="3" step="0.1" value="0"><output id="adjBO">0.0 s</output></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="btnAdjPlay">▶ Lyssna</button></div>
+    </div>
   </div>
   <div id="uploadBox" style="display:none">
     <label class="f" for="audioFile">Ljudfil (mp3, m4a, wav – eller ett videoklipp)</label>
@@ -343,6 +351,7 @@ const pct = v => Math.round(v * 100) + '%';
 const POPULAR = [20, 92, 123, 217, 221, 245, 259, 273, 219, 86, 12, 54];
 const latin = folder => (folder.split('/audio/')[1] || '').split('/')[0].split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 function reciterName(v, ar) {
+  if (String(v).startsWith('w2q:')) { const r = w2qName(v.slice(4).split('|')[0]); return r ? (ar ? r.ar : r.en) : ''; }
   if (String(v).startsWith('mq:')) { const r = MQ.find(r => 'mq:' + r.id === v); return r ? (ar ? r.name : r.latin) : ''; }
   const r = RECITERS.find(r => r[0] === v); return r ? (ar ? r[2] : r[1]) : '';
 }
@@ -353,16 +362,24 @@ function buildReciters() {
   const favs = S.favs || [], notFav = v => !favs.includes(v);
   const favOpts = favs.map(v => ({v, n: reciterName(v), a: reciterName(v, true)})).filter(f => f.n && ok(f.n + ' ' + f.a));
   const pop = MQ.filter(r => POPULAR.includes(r.id) && notFav('mq:' + r.id) && ok(r.latin + ' ' + r.name)).sort((a, b) => POPULAR.indexOf(a.id) - POPULAR.indexOf(b.id));
+  const w2qOpt = r => `<option value="w2q:${esc(r.slug)}">${esc(r.en)} – ${esc(r.ar)}</option>`;
+  const wPin = W2Q_PINNED.filter(r => notFav('w2q:' + r.slug) && ok(r.en + ' ' + r.ar + ' ebada obada abadh mossad musaad shaaban'));
+  const wFound = q ? W2Q_FOUND.filter(r => notFav('w2q:' + r.slug)) : [];
   const ea = RECITERS.filter(r => notFav(r[0]) && ok(r[1] + ' ' + r[2]));
   const rest = MQ.filter(r => !POPULAR.includes(r.id) && notFav('mq:' + r.id) && ok(r.latin + ' ' + r.name));
   const sel = $('#reciter');
   sel.innerHTML = (favOpts.length ? `<optgroup label="⭐ Mina favoriter">${favOpts.map(f => `<option value="${esc(f.v)}">${esc(f.n)} – ${esc(f.a)}</option>`).join('')}</optgroup>` : '') + (pop.length ? `<optgroup label="Populära">${pop.map(mqOpt).join('')}</optgroup>` : '') +
+    (wPin.length ? `<optgroup label="Unga qurra (auto-synk)">${wPin.map(w2qOpt).join('')}</optgroup>` : '') +
     (ea.length ? `<optgroup label="Klassiska (per vers)">${ea.map(r => `<option value="${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('')}</optgroup>` : '') +
-    (rest.length ? `<optgroup label="Fler qurra (mp3quran)">${rest.map(mqOpt).join('')}</optgroup>` : '');
+    (rest.length ? `<optgroup label="Fler qurra (mp3quran)">${rest.map(mqOpt).join('')}</optgroup>` : '') +
+    (wFound.length ? `<optgroup label="Fler från Way2Quran (auto-synk)">${wFound.map(w2qOpt).join('')}</optgroup>` : '');
+  if (q) w2qSearch(q);
   if ([...sel.options].some(o => o.value === S.reciter)) sel.value = S.reciter;
   else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
+  $('#adjBox').style.display = String(S.reciter).startsWith('w2q:') && W2Q_SYNC ? 'block' : 'none';
+  $('#w2qNote').style.display = String(S.reciter).startsWith('w2q:') ? 'block' : 'none';
   renderFavs();
-  if (q && !sel.options.length) {
+  if (q && !sel.options.length && q === w2qLastQ) {
     $('#mqInfo').innerHTML = 'Hittade ingen qari som heter så. Den qarin finns inte i de öppna Koran-databaserna. <button class="chip" id="goUpload" style="margin-top:6px">Använd egen ljudfil i stället</button>';
     $('#goUpload').onclick = () => { $('#rq').value = ''; buildReciters(); document.querySelector('#audioMode .chip[data-v=upload]').click(); };
     return;
@@ -388,7 +405,7 @@ function renderFavs() {
   $('#favBtn').textContent = isFav ? '★' : '☆'; $('#favBtn').style.color = isFav ? 'var(--acc)' : '';
   $('#favBtn').title = isFav ? 'Ta bort från favoriter' : 'Spara som favorit';
 }
-function pickReciter(v) { S.reciter = v; save(); AUDIO = []; versesKey = ''; $('#rq').value = ''; buildReciters(); }
+function pickReciter(v) { S.reciter = v; save(); AUDIO = []; versesKey = ''; W2Q_SYNC = null; $('#rq').value = ''; buildReciters(); }
 $('#favChips').onclick = e => { const c = e.target.closest('.chip'); if (c) { pickReciter(c.dataset.v); toast(reciterName(c.dataset.v) + ' vald.', 1500); } };
 $('#favBtn').onclick = () => {
   const favs = S.favs = S.favs || [], i = favs.indexOf(S.reciter);
@@ -396,7 +413,7 @@ $('#favBtn').onclick = () => {
   save(); buildReciters();
 };
 $('#rq').addEventListener('input', buildReciters);
-$('#reciter').addEventListener('change', () => { S.reciter = $('#reciter').value; save(); AUDIO = []; versesKey = ''; renderFavs(); });
+$('#reciter').addEventListener('change', () => { S.reciter = $('#reciter').value; save(); AUDIO = []; versesKey = ''; W2Q_SYNC = null; buildReciters(); });
 bindInput('from', 'from', null, invalidate); bindInput('to', 'to', null, invalidate);
 bindInput('reverb', 'reverb'); bindInput('reverbAmt', 'reverbAmt', pct);
 bindInput('boost', 'boost'); bindInput('boostAmt', 'boostAmt', v => v.toFixed(1) + 'x');
@@ -429,7 +446,7 @@ $('#btnTestWorker').onclick = async () => {
   } catch (e) { o.textContent = 'Fick inget svar. Kontrollera adressen (den ska börja med https://).'; }
 };
 
-function invalidate() { versesKey = ''; VERSES = []; AUDIO = []; TIMELINE = []; $('#verseInfo').textContent = ''; }
+function invalidate() { versesKey = ''; VERSES = []; AUDIO = []; TIMELINE = []; W2Q_SYNC = null; $('#verseInfo').textContent = ''; }
 
 // ---------------- data ----------------
 async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); }
@@ -482,6 +499,7 @@ async function loadAudio(progress) {
   }
   if (AUDIO.length === VERSES.length && AUDIO.length) return;
   if (String(S.reciter).startsWith('mq:')) return loadMQAudio(progress);
+  if (String(S.reciter).startsWith('w2q:')) return loadW2QAudio(progress);
   let done = 0;
   AUDIO = await Promise.all(VERSES.map(async v => {
     const url = `https://everyayah.com/data/${S.reciter}/${pad3(S.surah)}${pad3(v.n)}.mp3`;
@@ -519,16 +537,9 @@ function mp3Info(b, i) {
   }
   return info;
 }
-async function loadMQAudio(progress) {
-  const rec = MQ.find(r => 'mq:' + r.id === S.reciter);
-  if (!rec) throw new Error('Qarin hittades inte. Välj en annan.');
-  const timing = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=${rec.id}`);
-  const T = {}; timing.forEach(e => T[e.ayah] = e);
-  if (!T[S.from] || !T[S.to]) throw new Error('Den här qarin saknar tidsdata för sura ' + S.surah + '. Välj en annan qari.');
-  progress && progress(0.15);
-  const url = rec.folder + pad3(S.surah) + '.mp3';
+async function mp3Map(url, durHint) {
   let r = await fetchAny(url, {headers: {Range: 'bytes=0-9'}});
-  const total = parseInt((r.headers.get('Content-Range') || '').split('/')[1]) || 0;
+  let size = parseInt((r.headers.get('Content-Range') || '').split('/')[1]) || 0;
   const h = new Uint8Array(await r.arrayBuffer());
   let start = 0;
   if (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) start = 10 + ((h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | (h[9] & 127)) + (h[5] & 0x10 ? 10 : 0);
@@ -536,22 +547,143 @@ async function loadMQAudio(progress) {
   const fb = new Uint8Array(await r.arrayBuffer());
   let i = 0; while (i < fb.length - 4 && !(fb[i] === 0xFF && (fb[i + 1] & 0xE0) === 0xE0 && (fb[i + 2] >> 4) !== 15)) i++;
   start += i;
-  const info = mp3Info(fb, i), lastEnd = Math.max(...timing.map(e => e.end_time || 0));
-  let at;
+  if (!size) { try { const hr = await fetch(url, {method: 'HEAD'}); size = +hr.headers.get('Content-Length') || 0; } catch (e) {} }
+  const info = mp3Info(fb, i);
+  let at, dur = 0;
   if (info.vbr && info.toc && info.bytes && info.frames) {
-    const dur = info.frames * info.spf / info.sr * 1000;
+    dur = info.frames * info.spf / info.sr * 1000;
     at = ms => { const p = Math.max(0, Math.min(99.99, ms / dur * 100)), k = Math.floor(p), a = info.toc[k], b = k < 99 ? info.toc[k + 1] : 256; return start + Math.round((a + (b - a) * (p - k)) / 256 * info.bytes); };
-  } else if (info.bitrate && !info.vbr) at = ms => start + Math.round(ms * info.bitrate / 8);
-  else at = ms => start + Math.round((total - start) * ms / lastEnd);
+  } else if (info.bitrate && !info.vbr) { at = ms => start + Math.round(ms * info.bitrate / 8); if (size) dur = (size - start) * 8 / info.bitrate; }
+  else { dur = durHint || 1; at = ms => start + Math.round((size - start) * ms / dur); }
+  const clampB = b => Math.max(start, size ? Math.min(size - 1, b) : b);
+  return {url, start, size, dur, at, clampB};
+}
+async function fetchRange(map, ms0, ms1) {
+  const b0 = map.clampB(map.at(ms0)), b1 = map.clampB(map.at(ms1));
+  const r = await fetchAny(map.url, {headers: {Range: `bytes=${b0}-${b1}`}});
+  return decode(await r.arrayBuffer());
+}
+async function loadMQAudio(progress) {
+  const rec = MQ.find(r => 'mq:' + r.id === S.reciter);
+  if (!rec) throw new Error('Qarin hittades inte. Välj en annan.');
+  const timing = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=${rec.id}`);
+  const T = {}; timing.forEach(e => T[e.ayah] = e);
+  if (!T[S.from] || !T[S.to]) throw new Error('Den här qarin saknar tidsdata för sura ' + S.surah + '. Välj en annan qari.');
+  progress && progress(0.15);
+  const map = await mp3Map(rec.folder + pad3(S.surah) + '.mp3', Math.max(...timing.map(e => e.end_time || 0)));
   progress && progress(0.3);
-  const s0 = T[S.from].start_time, e0 = T[S.to].end_time, PRE = 1500, POST = 1200;
-  const a0 = Math.max(0, s0 - PRE), b0 = at(a0), b1 = Math.min(total ? total - 1 : Infinity, at(e0 + POST));
-  r = await fetchAny(url, {headers: {Range: `bytes=${b0}-${b1}`}});
-  const buf = await decode(await r.arrayBuffer());
+  const s0 = T[S.from].start_time, e0 = T[S.to].end_time, a0 = Math.max(0, s0 - 1500);
+  const buf = await fetchRange(map, a0, e0 + 1200);
   progress && progress(0.9);
   const off = (s0 - a0) / 1000;
   AUDIO = VERSES.map(v => sliceBuf(buf, off + (T[v.n].start_time - s0) / 1000, off + (T[v.n].end_time - s0) / 1000));
   progress && progress(1);
+}
+
+// ---------- Way2Quran: whole-surah recordings without verse timings -> automatic verse sync
+const W2Q_API = 'https://way2quran.com/api/public/v1';
+const W2Q_PINNED = [
+  {slug: 'muhammad-abadh', en: 'Muhammad Ebada', ar: 'محمد عبادة'},
+  {slug: 'abdul-rahman-musaad', en: 'Abdul Rahman Mossad', ar: 'عبد الرحمن مسعد'},
+  {slug: 'ahmed-shaaban-ghazal', en: 'Ahmed Shaaban Ghazal', ar: 'أحمد شعبان غزال'},
+];
+let W2Q_FOUND = [], W2Q_INFO = {}, W2Q_CREDIT = null, W2Q_SYNC = null, adjA = 0, adjB = 0;
+const w2qName = slug => W2Q_PINNED.concat(W2Q_FOUND).find(r => r.slug === slug);
+async function w2qReciter(slug) {
+  if (!W2Q_INFO[slug]) W2Q_INFO[slug] = (await (await fetch(`${W2Q_API}/reciters/${slug}`)).json()).data;
+  return W2Q_INFO[slug];
+}
+let w2qTimer = 0, w2qLastQ = '';
+function w2qSearch(q) {
+  if (q.length < 3 || q === w2qLastQ) return; clearTimeout(w2qTimer);
+  w2qTimer = setTimeout(async () => {
+    w2qLastQ = q;
+    try {
+      const j = await (await fetch(`${W2Q_API}/reciters?q=${encodeURIComponent(q)}&pageSize=20`)).json();
+      W2Q_FOUND = (j.data || []).filter(r => !W2Q_PINNED.some(p => p.slug === r.slug)).map(r => ({slug: r.slug, en: r.nameEn, ar: r.nameAr}));
+      buildReciters();
+    } catch (e) {}
+  }, 350);
+}
+function pauseList(buf) {
+  const sr = buf.sampleRate, hop = Math.round(sr * 0.02), a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : a;
+  const n = Math.floor(buf.length / hop), env = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = i * hop, e = k + hop; k < e; k++) { const v = (a[k] + b[k]) * 0.5; s += v * v; } env[i] = Math.sqrt(s / hop); }
+  const srt = Array.from(env).sort((x, y) => x - y), p10 = srt[Math.floor(n * 0.1)], med = srt[Math.floor(n * 0.5)];
+  const thr = Math.max(p10 * 3, med * 0.12, 1e-4), out = [];
+  let i0 = -1;
+  for (let i = 0; i <= n; i++) {
+    const quiet = i < n && env[i] < thr;
+    if (quiet && i0 < 0) i0 = i;
+    if (!quiet && i0 >= 0) { if (i - i0 >= 12) out.push({s: i0 * 0.02, e: i * 0.02}); i0 = -1; }
+  }
+  return out;
+}
+// Fit the reference reciter's verse boundaries onto the pauses of this recording.
+function alignBoundaries(P, refT, j0, len, rho0) {
+  const step = 0.05, N = Math.ceil(len / step) + 1, D = new Float32Array(N).fill(99);
+  P.forEach(p => { for (let i = Math.max(0, Math.floor((p.s - 3) / step)); i < Math.min(N, Math.ceil((p.e + 3) / step)); i++) {
+    const t = i * step, d = t < p.s - 0.15 ? p.s - 0.15 - t : t > p.e + 0.15 ? t - p.e - 0.15 : 0; if (d < D[i]) D[i] = d; } });
+  const g = d => Math.exp(-(d / 0.5) * (d / 0.5));
+  let best = {score: -1};
+  for (let k = -15; k <= 15; k++) {
+    const rho = rho0 * (1 + k * 0.01);
+    for (let i = 0; i < N; i++) {
+      const s0 = i * step; let sc = 0, cnt = 0;
+      for (const t of refT) { const x = s0 + rho * (t - refT[j0]); if (x < 0 || x > len) continue; const ii = Math.round(x / step); sc += g(D[ii]); cnt++; }
+      if (cnt >= 3 && sc > best.score) best = {score: sc, s0, rho, cnt};
+    }
+  }
+  return best;
+}
+async function loadW2QAudio(progress) {
+  const [slug, rec0] = S.reciter.slice(4).split('|');
+  const info = await w2qReciter(slug);
+  const recs = info.recitations || [];
+  const recObj = recs.find(r => r.slug === rec0) || recs.find(r => r.slug === 'hafs-an-asim') || recs[0];
+  if (!recObj || !recObj.surahs.includes(S.surah)) throw new Error(`${info.nameEn} har inte sura ${S.surah} hos Way2Quran. Finns: ${(recObj ? recObj.surahs : []).join(', ')}.`);
+  const a = (await (await fetch(`${W2Q_API}/audio/${slug}/${recObj.slug}/${S.surah}`)).json()).data;
+  W2Q_CREDIT = a.credit; progress && progress(0.1);
+  const refJ = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=123`);
+  const R = {}; refJ.forEach(e => R[e.ayah] = e);
+  const nAy = curSurah().numberOfAyahs, refEnd = Math.max(...refJ.map(e => e.end_time || 0));
+  const map = await mp3Map(a.url, refEnd);
+  progress && progress(0.2);
+  if (!map.dur) throw new Error('Kunde inte läsa ljudfilens längd.');
+  const rho0 = map.dur / refEnd;                                         // tempo vs. reference reciter
+  const ctxA = Math.max(1, S.from - 6), ctxB = Math.min(nAy, S.to + 6);
+  const refB = []; for (let j = ctxA; j <= ctxB; j++) refB.push(R[j].start_time / 1000);
+  refB.push((ctxB < nAy ? R[ctxB + 1].start_time : R[ctxB].end_time) / 1000);
+  const j0 = S.from - ctxA, j1 = S.to + 1 - ctxA;
+  let fit = null, buf = null, w0 = 0;
+  for (const M of [Math.max(45, 0.06 * rho0 * refB[j0]), Math.max(120, 0.15 * rho0 * refB[j0])]) {
+    const est0 = rho0 * refB[j0], est1 = rho0 * refB[j1];
+    w0 = Math.max(0, est0 - M); const w1 = Math.min(map.dur / 1000, est1 + M);
+    progress && progress(0.3);
+    buf = await fetchRange(map, w0 * 1000, w1 * 1000);
+    progress && progress(0.75);
+    const P = pauseList(buf);
+    fit = alignBoundaries(P, refB, j0, buf.duration, rho0);
+    fit.P = P;
+    if (fit.score / fit.cnt > 0.45) break;
+  }
+  const P = fit.P, snap = t => { let bp = null, bd = 1.2; P.forEach(p => { const d = t < p.s ? p.s - t : t > p.e ? t - p.e : 0; if (d < bd) { bd = d; bp = p; } }); return bp; };
+  const starts = [], ends = [];
+  for (let j = j0; j <= j1; j++) {
+    const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
+    starts.push(p ? Math.max(p.s, p.e - 0.12) : t);
+    ends.push(p ? Math.min(p.e, p.s + 0.3) : t);
+  }
+  W2Q_SYNC = {buf, starts, ends, quality: fit.score / fit.cnt};
+  adjA = 0; adjB = 0; $('#adjA').value = 0; $('#adjB').value = 0; $('#adjAO').textContent = '0.0 s'; $('#adjBO').textContent = '0.0 s';
+  sliceW2Q();
+  $('#adjBox').style.display = 'block';
+  if (W2Q_SYNC.quality < 0.45) toast('Versgränserna kan vara lite osäkra här – lyssna och justera början/slutet vid behov.', 6000);
+  progress && progress(1);
+}
+function sliceW2Q() {
+  const {buf, starts, ends} = W2Q_SYNC;
+  AUDIO = VERSES.map((v, i) => sliceBuf(buf, starts[i] + (i === 0 ? adjA : 0), ends[i + 1] + (i === VERSES.length - 1 ? adjB : 0)));
 }
 function setupTrim() {
   const d = uploadBuf.duration; trimA = 0; trimB = d;
@@ -562,6 +694,18 @@ function setupTrim() {
 }
 $('#trimA').oninput = () => { trimA = Math.min(+$('#trimA').value, trimB - 0.5); $('#trimA').value = trimA; $('#trimAO').textContent = trimA.toFixed(1) + ' s'; buildTimeline(); };
 $('#trimB').oninput = () => { trimB = Math.max(+$('#trimB').value, trimA + 0.5); $('#trimB').value = trimB; $('#trimBO').textContent = trimB.toFixed(1) + ' s'; buildTimeline(); };
+['adjA', 'adjB'].forEach(id => $('#' + id).addEventListener('input', () => {
+  const v = +$('#' + id).value; if (id === 'adjA') adjA = v; else adjB = v;
+  $('#' + id + 'O').textContent = (v > 0 ? '+' : '') + v.toFixed(1) + ' s';
+  if (W2Q_SYNC) { sliceW2Q(); buildTimeline(); }
+}));
+let adjSrc = null;
+$('#btnAdjPlay').onclick = async () => {
+  if (!AUDIO.length) return; const c = await ensureCtx();
+  if (adjSrc) { adjSrc.forEach(x => { try { x.stop(); } catch (e) {} }); adjSrc = null; $('#btnAdjPlay').textContent = '▶ Lyssna'; return; }
+  let t = c.currentTime + 0.05; adjSrc = AUDIO.map(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(t); t += b.duration + gap(); return s; });
+  $('#btnAdjPlay').textContent = '■ Stoppa'; adjSrc[adjSrc.length - 1].onended = () => { adjSrc = null; $('#btnAdjPlay').textContent = '▶ Lyssna'; };
+};
 let trimSrc = null;
 $('#btnTrimPlay').onclick = async () => {
   if (!uploadBuf) return; const c = await ensureCtx();
@@ -727,6 +871,10 @@ function render(t, live) {
   }
   // logo + watermark
   const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
+  if (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
+    g.direction = 'ltr'; g.font = `${Math.round(16 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.65);
+    g.fillText('Ljud: ' + W2Q_CREDIT.text, W / 2, H - (T.bars ? H * 0.075 : H * 0.018));
+  }
   if (S.showLogo && LOGO.complete && LOGO.naturalWidth) {
     const lh = 64 * u, lw = LOGO.naturalWidth * lh / LOGO.naturalHeight;
     g.globalAlpha = 0.9; g.drawImage(LOGO, (W - lw) / 2, baseY - lh - (S.wm ? 34 * u : 0), lw, lh); g.globalAlpha = 1;
@@ -799,7 +947,8 @@ function syncVideos() {
   curClip = -1;
 }
 function renderCredits() {
-  $('#credits').innerHTML = selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '';
+  $('#credits').innerHTML = (selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '') +
+    (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>` : '');
 }
 $('#btnAuto').onclick = async () => {
   try {
@@ -844,7 +993,7 @@ async function prepare() {
   await loadVerses();
   status('Hämtar recitationen…', 0.15);
   await loadAudio(k => status('Hämtar recitationen…', 0.15 + 0.6 * k));
-  buildTimeline(); renderSuggest();
+  buildTimeline(); renderSuggest(); renderCredits();
   await loadFont();
   if (S.bgMode === 'clips' && videos.length) {
     status('Laddar videoklippen…', 0.85);
