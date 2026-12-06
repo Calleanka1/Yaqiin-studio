@@ -933,19 +933,23 @@ function render(t, live) {
     const fin = ease((t - p.start) / 0.45), fout = 1 - ease((t - (p.end - 0.3)) / 0.3);
     const isLastPage = p === TIMELINE[TIMELINE.length - 1];
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
-    const fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
+    let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
     g.font = `${fs}px "${S.font}", "Amiri", serif`;
     const F = fontInfo(), mk = S.mark || 'ring';
     let body = fontReady && !F[4] ? p.ar : plain(p.ar);
     if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
     const num = fontReady && F[3] ? ' \u06DD' + arDigits(p.num) : ' \uFD3F' + arDigits(p.num) + '\uFD3E';
     const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
-    const lines = wrap(ar, W * 0.84);
-    const lh = fs * F[2];
-    let trLines = [], tfs = Math.round(28 * u * Math.min(1.2, S.size));
-    if (p.tr && S.tr !== 'none') { g.font = `${tfs}px Inter, sans-serif`; g.direction = 'ltr'; trLines = wrap(p.tr, W * 0.8); }
-    const tlh = tfs * 1.4, blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
+    let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size)), tlh, blockH;
+    const maxH = H * (T.bars ? 0.56 : 0.62);
+    for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
+      g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`; lines = wrap(ar, W * 0.84); lh = fs * F[2];
+      trLines = []; if (p.tr && S.tr !== 'none') { g.font = `${tfs}px Inter, sans-serif`; g.direction = 'ltr'; trLines = wrap(p.tr, W * 0.8); }
+      tlh = tfs * 1.4; blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
+      if (blockH <= maxH) break; fs = Math.round(fs * 0.9); tfs = Math.max(Math.round(16 * u), Math.round(tfs * 0.92));
+    }
     let y0 = S.pos === 'top' ? H * 0.2 : S.pos === 'bottom' ? H * 0.82 - blockH : (H - blockH) / 2;
+    y0 = Math.max(H * 0.12, Math.min(y0, H * 0.84 - blockH));
     y0 += (1 - fin) * 18 * u;
     g.globalAlpha = a; g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`;
     g.shadowColor = T.lightBg ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.65)'; g.shadowBlur = 18 * u;
@@ -1124,7 +1128,7 @@ async function run(record) {
   let raf = 0, stopped = false;
   const btn = record ? $('#btnExport') : $('#btnPlay'), other = record ? $('#btnPlay') : $('#btnExport');
   const label = btn.textContent; btn.textContent = '■ Stoppa'; other.disabled = true;
-  const finish = async (complete) => {
+  let finish = async (complete) => {
     if (stopped) return; stopped = true; cancelAnimationFrame(raf);
     srcs.forEach(s => { try { s.stop(); } catch (e) {} }); videos.forEach(v => v.pause());
     btn.textContent = label; other.disabled = false; running = null; status(''); if (lock) lock.release().catch(() => {});
@@ -1135,6 +1139,9 @@ async function run(record) {
     draw0();
   };
   running = {stop: () => finish(false)};
+  const onHide = () => { if (document.hidden && record && !stopped) { finish(false); toast('Inspelningen avbröts eftersom appen lämnades. Håll appen öppen tills videon är klar.', 7000); } };
+  document.addEventListener('visibilitychange', onHide);
+  const fin0 = finish; finish = async c => { document.removeEventListener('visibilitychange', onHide); return fin0(c); };
   const loop = () => {
     const t = c.currentTime - t0;
     render(Math.max(0, t), true);
@@ -1150,7 +1157,8 @@ $('#btnExport').onclick = () => run(true);
 function deliver(blob) {
   const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
   const name = `${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}.${ext}`.replace(/[^\w.-]+/g, '-');
-  const url = URL.createObjectURL(blob);
+  if (window._lastUrl) URL.revokeObjectURL(window._lastUrl);
+  const url = window._lastUrl = URL.createObjectURL(blob);
   const file = new File([blob], name, {type: blob.type});
   const canShare = navigator.canShare && navigator.canShare({files: [file]});
   $('#result').innerHTML = `<p class="note">Klar! ${(blob.size / 1048576).toFixed(1)} MB, ${ext.toUpperCase()}.</p>
