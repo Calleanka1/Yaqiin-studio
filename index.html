@@ -133,8 +133,10 @@ a{color:var(--acc2)}
       <label class="f">Klipp ljudet – slut</label>
       <div class="range"><input type="range" id="trimB" min="0" max="1" step="0.1" value="1"><output id="trimBO">0.0 s</output></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="btnTrimPlay">▶ Lyssna på urklippet</button></div>
+      <button class="btn" id="btnUpSync" style="width:100%;margin-top:10px">✨ Hitta verserna automatiskt</button>
+      <p class="note" id="upSyncNote">Är filen en hel sura (t.ex. 078.mp3)? Välj sura och verser ovan och tryck på knappen, så klipps verserna ut och texten synkas.</p>
     </div>
-    <p class="note">Välj verserna ovan och klipp ljudet så att det bara innehåller just de verserna. Texten fördelas sedan över ljudet efter hur lång varje vers är.</p>
+    <p class="note">Annars: välj verserna ovan och klipp ljudet så att det bara innehåller just de verserna.</p>
   </div>
   <div class="switch"><span>Moskéeko (reverb)</span><input type="checkbox" id="reverb"></div>
   <div class="range"><span class="note" style="width:70px">Styrka</span><input type="range" id="reverbAmt" min="0" max="1" step="0.05" value="0.35"><output id="reverbAmtO">35%</output></div>
@@ -324,7 +326,7 @@ let VERSES = [];          // {n, ar, tr}
 let AUDIO = [];           // AudioBuffer per verse (online) or [one buffer] (upload)
 let TIMELINE = [];        // pages: {start,end,ar,tr,num,last,idx}
 let TOTAL = 0;
-let uploadBuf = null, trimA = 0, trimB = 0;
+let uploadBuf = null, trimA = 0, trimB = 0, UP_SYNC = null;
 let MQ = [];              // mp3quran reciters with verse timings
 let selected = [];        // chosen clips: {id,src,thumb,url,author,page}
 let videos = [];          // HTMLVideoElement per selected clip
@@ -749,6 +751,44 @@ $('#btnAdjPlay').onclick = async () => {
   let t = c.currentTime + 0.05; adjSrc = AUDIO.map(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(t); t += b.duration + gap(); return s; });
   $('#btnAdjPlay').textContent = '■ Stoppa'; adjSrc[adjSrc.length - 1].onended = () => { adjSrc = null; $('#btnAdjPlay').textContent = '▶ Lyssna'; };
 };
+// Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
+$('#btnUpSync').onclick = async () => {
+  if (!uploadBuf) return toast('Välj en ljudfil först.');
+  const btn = $('#btnUpSync'), old = btn.textContent; btn.disabled = true; btn.textContent = 'Letar efter verserna…';
+  try {
+    if (!VERSES.length) await loadVerses();
+    const refJ = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=123`);
+    const R = {}; refJ.forEach(e => R[e.ayah] = e);
+    const nAy = curSurah().numberOfAyahs, refEnd = Math.max(...refJ.map(e => e.end_time || 0)) / 1000;
+    const dur = uploadBuf.duration, rho0 = dur / refEnd;
+    const ctxA = Math.max(1, S.from - 6), ctxB = Math.min(nAy, S.to + 6);
+    const refB = []; for (let j = ctxA; j <= ctxB; j++) refB.push(R[j].start_time / 1000);
+    refB.push((ctxB < nAy ? R[ctxB + 1].start_time : R[ctxB].end_time) / 1000);
+    const j0 = S.from - ctxA, j1 = S.to + 1 - ctxA;
+    let fit = null, w0 = 0;
+    for (const M of [Math.max(30, 0.08 * dur), dur]) {
+      w0 = Math.max(0, rho0 * refB[j0] - M); const w1 = Math.min(dur, rho0 * refB[j1] + M);
+      const buf = sliceBuf(uploadBuf, w0, w1), P = pauseList(buf);
+      const f = alignBoundaries(P, refB, j0, buf.duration, rho0); f.P = P; f.w0 = w0;
+      if (!fit || f.score / f.cnt > fit.score / fit.cnt) fit = f;
+      if (f.score / f.cnt > 0.45) break;
+    }
+    const P = fit.P, snap = t => { let bp = null, bd = 1.2; P.forEach(p => { const d = t < p.s ? p.s - t : t > p.e ? t - p.e : 0; if (d < bd) { bd = d; bp = p; } }); return bp; };
+    const bounds = [];
+    for (let j = j0; j <= j1; j++) {
+      const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
+      bounds.push(fit.w0 + (p ? (j === j1 ? Math.min(p.e, p.s + 0.3) : Math.max(p.s, p.e - 0.12)) : t));
+    }
+    for (let i = 1; i < bounds.length; i++) bounds[i] = Math.max(bounds[i], bounds[i - 1] + 0.5);
+    UP_SYNC = {key: versesKey, bounds};
+    trimA = Math.max(0, bounds[0]); trimB = Math.min(dur, bounds[bounds.length - 1]);
+    $('#trimA').value = trimA; $('#trimB').value = trimB;
+    $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
+    AUDIO = []; buildTimeline(); draw0();
+    toast(fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
+  } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
+  btn.disabled = false; btn.textContent = old;
+};
 let trimSrc = null;
 $('#btnTrimPlay').onclick = async () => {
   if (!uploadBuf) return; const c = await ensureCtx();
@@ -759,7 +799,7 @@ $('#btnTrimPlay').onclick = async () => {
 };
 $('#audioFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { uploadBuf = await decode(await f.arrayBuffer()); setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
+  try { uploadBuf = await decode(await f.arrayBuffer()); UP_SYNC = null; setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
   catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); }
 };
 
@@ -780,8 +820,10 @@ function buildTimeline() {
   const pagesPer = VERSES.map(splitPages);
   let durs;
   if (S.audioMode === 'upload' && uploadBuf) {
-    const lens = VERSES.map(v => v.ar.length), sum = lens.reduce((a, b) => a + b, 0);
-    durs = lens.map(l => (trimB - trimA) * l / sum);
+    const B = UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.bounds.length === VERSES.length + 1 ? UP_SYNC.bounds : null;
+    if (B) { const k = (trimB - trimA) / (B[B.length - 1] - B[0]); durs = VERSES.map((v, i) => (B[i + 1] - B[i]) * k); }
+    else { const lens = VERSES.map(v => v.ar.length), sum = lens.reduce((a, b) => a + b, 0);
+    durs = lens.map(l => (trimB - trimA) * l / sum); }
   } else if (AUDIO.length === VERSES.length) durs = AUDIO.map(b => b.duration + gap());
   else durs = VERSES.map(v => Math.max(3, v.ar.split(/\s+/).length * 0.55));
   let t = 0.4;
