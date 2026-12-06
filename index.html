@@ -114,7 +114,8 @@ a{color:var(--acc2)}
       <button class="iconbtn" id="favBtn" style="flex:0 0 46px;width:46px;height:46px;font-size:22px" aria-label="Favorit">☆</button>
     </div>
     <p class="note" id="mqInfo"></p>
-    <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar (auto-synk). Låter början eller slutet fel? Justera nedan efter att du laddat verserna.</p>
+    <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar. Med AI-synk lyssnar appen på recitationen och hittar rätt vers automatiskt. Första gången laddas AI:n ner (ca 100 MB, helst på wifi).</p>
+    <div class="switch" id="aiSyncRow" style="display:none"><span>AI-synk: känner igen versen automatiskt (ca 100 MB första gången)</span><input type="checkbox" id="aiSync"></div>
     <div id="w2qSurahs"></div>
     <div id="adjBox" style="display:none">
       <label class="f">Justera början</label>
@@ -316,7 +317,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -408,7 +409,7 @@ function buildReciters() {
   if ([...sel.options].some(o => o.value === S.reciter)) sel.value = S.reciter;
   else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
   $('#adjBox').style.display = String(S.reciter).startsWith('w2q:') && W2Q_SYNC ? 'block' : 'none';
-  $('#w2qNote').style.display = String(S.reciter).startsWith('w2q:') ? 'block' : 'none';
+  $('#w2qNote').style.display = $('#aiSyncRow').style.display = String(S.reciter).startsWith('w2q:') ? '' : 'none';
   showW2QSurahs();
   renderFavs();
   if (q && !sel.options.length && q === w2qLastQ) {
@@ -454,7 +455,7 @@ const fontPrev = () => { $('#fontPreview').style.fontFamily = `"${S.font}", seri
 bindInput('dim', 'dim', pct, draw0); bindInput('font', 'font', null, () => { fontPrev(); loadFont().then(draw0); }); fontPrev();
 bindInput('size', 'size', pct, rebuildAndDraw); bindInput('tr', 'tr', null, invalidate);
 bindInput('wpp', 'wpp', v => v, rebuildAndDraw);
-bindInput('showSurah', 'showSurah', null, draw0); chips('mark', 'mark', draw0);
+bindInput('showSurah', 'showSurah', null, draw0); bindInput('aiSync', 'aiSync', null, () => { W2Q_SYNC = null; AUDIO = []; }); chips('mark', 'mark', draw0);
 bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
 bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
 chips('audioMode', 'audioMode', () => { showAudioMode(); invalidate(); });
@@ -707,12 +708,20 @@ async function loadW2QAudio(progress) {
     AS.push(Math.min(buf.duration, Math.max(0, p ? Math.max(p.s, p.e - 0.12) : t)));
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
-  W2Q_SYNC = {buf, AS, AE, j0, j1, shift: 0, quality: fit.score / fit.cnt};
+  let ai = 0;
+  if (S.aiSync !== false) {
+    try {
+      const r = await asrRefine(buf, P, AS.slice(j0, j1 + 1), S.from, (txt, k) => status(txt, 0.75 + 0.2 * k));
+      r.forEach((t, i) => { if (t == null) return; const j = j0 + i, p = snap(t); AS[j] = t; AE[j] = p ? Math.min(p.e, p.s + 0.3) : t + 0.1; ai++; });
+      dlog('ai refined', ai, 'of', r.length);
+    } catch (e) { dlog('ai failed', String(e), e && e.message, e && e.stack); toast('AI-synken kunde inte starta, vanlig synk används.', 5000); }
+  }
+  W2Q_SYNC = {buf, AS, AE, j0, j1, shift: 0, quality: ai ? 1 : fit.score / fit.cnt};
   w2qApplyShift();
   adjA = 0; adjB = 0; $('#adjA').value = 0; $('#adjB').value = 0; $('#adjAO').textContent = '0.0 s'; $('#adjBO').textContent = '0.0 s';
   sliceW2Q();
   $('#adjBox').style.display = 'block';
-  if (W2Q_SYNC.quality < 0.45) toast('Versgränserna kan vara lite osäkra här – lyssna och justera början/slutet vid behov.', 6000);
+  if (!ai && W2Q_SYNC.quality < 0.45) toast('Versgränserna kan vara lite osäkra här – lyssna och justera början/slutet vid behov.', 6000);
   progress && progress(1);
 }
 async function showW2QSurahs() {
@@ -729,6 +738,100 @@ async function showW2QSurahs() {
       S.surah = +c.dataset.n; $('#surah').value = S.surah; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs);
       $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); toast('Sura ' + S.surah + ' vald. Välj verser och tryck Ladda verserna.'); };
   } catch (e) {}
+}
+// ---------- AI verse recognition (Whisper tiny fine-tuned on Quran recitation, runs on the phone)
+const ASR_MODEL = 'omartariq612/whisper-tiny-ar-quran-onnx', ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+if (/[?&]debug/.test(location.search)) document.addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('beforeend', '<pre id="dbg" style="white-space:pre-wrap;font-size:11px;padding:8px"></pre>'));
+let asrP = null; const DBG = /[?&]debug/.test(location.search), dlog = (...a) => { if (!DBG) return; console.log(...a); const d = $('#dbg'); if (d) d.textContent += a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n'; };
+function getASR(progress) {
+  if (!asrP) asrP = (async () => {
+    const T = await import(ASR_LIB);
+    T.env.allowLocalModels = false;
+    const files = {};
+    return await T.pipeline('automatic-speech-recognition', ASR_MODEL, {device: 'wasm', dtype: {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]},
+      progress_callback: e => { if (e.status === 'progress' && e.total) { files[e.file] = [e.loaded, e.total]; const v = Object.values(files);
+        progress && progress(v.reduce((a, x) => a + x[0], 0) / Math.max(1, v.reduce((a, x) => a + x[1], 0))); } }});
+  })().catch(e => { asrP = null; throw e; });
+  return asrP;
+}
+const arNorm = t => (t || '').normalize('NFC').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^\u0621-\u064A]/g, '');
+function editSim(a, b, freeStart) {             // 1 = a matches b perfectly; trailing part of b is free, and leading part too if freeStart
+  a = a.slice(0, 45); if (a.length < 5) return 0; if (!freeStart) b = b.slice(0, a.length + 12);
+  let prev = Array.from({length: b.length + 1}, (_, j) => freeStart ? 0 : j), cur = new Array(b.length + 1);
+  for (let i = 1; i <= a.length; i++) { cur[0] = i;
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev]; }
+  let m = Infinity, end = 0; prev.forEach((v, j) => { if (v < m) { m = v; end = j; } }); editSim.end = end;
+  return 1 - m / a.length;
+}
+const prefixSim = (a, b) => editSim(a, b, false), insideSim = (a, b) => editSim(a, b, true);
+let SURAH_PLAIN = {};
+async function plainSurah(n) {
+  if (!SURAH_PLAIN[n]) {
+    const v = (await getJSON(`https://api.alquran.cloud/v1/surah/${n}/quran-simple-clean`)).data.ayahs.map(a => arNorm(a.text)), B = arNorm('بسم الله الرحمن الرحيم');
+    if (n !== 1 && v[0].startsWith(B)) v[0] = v[0].slice(B.length);   // the API puts the basmala in front of verse 1
+    SURAH_PLAIN[n] = v;
+  }
+  return SURAH_PLAIN[n];
+}
+async function to16k(buf, a, b) {
+  const sr = buf.sampleRate, i0 = Math.max(0, Math.floor(a * sr)), i1 = Math.min(buf.length, Math.floor(b * sr)), n = Math.max(1, i1 - i0);
+  const src = new AudioBuffer({length: n, sampleRate: sr, numberOfChannels: 1}), d = src.getChannelData(0), c0 = buf.getChannelData(0), c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : c0;
+  for (let i = 0; i < n; i++) d[i] = (c0[i0 + i] + c1[i0 + i]) * 0.5;
+  const oc = new OfflineAudioContext(1, Math.ceil(n * 16000 / sr), 16000), s = oc.createBufferSource(); s.buffer = src; s.connect(oc.destination); s.start();
+  return (await oc.startRendering()).getChannelData(0);
+}
+// For each verse start (and the end of the last verse) find the pause where the reciter really begins that verse.
+async function asrRefine(buf, P, est, firstAyah, progress) {
+  const asr = await getASR(k => progress && progress('Laddar AI-modellen (bara första gången)…', k * 0.5));
+  const plain = await plainSurah(S.surah), nAy = plain.length, V = n => plain[n - 1] || '', out = [];
+  const OPEN = arNorm('أعوذ بالله من الشيطان الرجيم') + (S.surah === 9 || S.surah === 1 ? '' : arNorm('بسم الله الرحمن الرحيم'));
+  const before = ay => ay > 1 ? V(ay - 1) : OPEN;                 // what is recited just before this verse
+  const cache = {}, hear = async t => { const k = t.toFixed(2); if (!(k in cache)) {
+    const r = await asr(await to16k(buf, t, t + 5.5), {language: 'arabic', task: 'transcribe'}); cache[k] = arNorm(r.text); dlog(`  t=${k} heard=${r.text}`); } return cache[k]; };
+  let delta = 0, lastT = -1, rate = 3.5, t0 = performance.now(), firstFound = null;   // rate = letters per second
+  for (let i = 0; i < est.length; i++) {
+    const ay = firstAyah + i; if (ay > nAy) { out.push(null); continue; }
+    let e0 = est[i] + delta; const all = [e0].concat(P.map(p => Math.max(p.s, p.e - 0.12))).filter(t => t > 0 && t < buf.duration - 2);
+    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0, best = null;
+    while (tries < 10) {
+      const c = all.filter(t => t >= lo && t <= hi && !(t.toFixed(2) in cache) && Math.abs(t - e0) < 70).sort((x, y) => Math.abs(x - e0) - Math.abs(y - e0))[0];
+      if (c == null) break; tries++;
+      progress && progress(`AI lyssnar efter vers ${ay}…`, 0.5 + 0.5 * (i + Math.min(tries, 6) / 7) / est.length);
+      const h = await hear(c);
+      const sT = prefixSim(h, V(ay) + V(ay + 1)), sP = Math.max(prefixSim(h, before(ay) + V(ay)), ay === 1 ? insideSim(h, OPEN) : 0), sN = prefixSim(h, V(ay + 1) + V(ay + 2));
+      dlog(`v${ay} t=${c.toFixed(2)} start=${sT.toFixed(2)} prevStart=${sP.toFixed(2)} nextStart=${sN.toFixed(2)}`);
+      const margin = sT - Math.max(sP, sN);
+      if (sT >= 0.75 && margin >= 0.15) {
+        found = c;
+        if (sT < 0.92) {                                   // maybe we started a word late: try the pause just before
+          const e = all.filter(t => t >= c - 3 && t <= c - 0.3 && t > lastT + 0.8 && !(t.toFixed(2) in cache)).sort((x, y) => y - x)[0];
+          if (e != null) { const h2 = await hear(e), s2 = prefixSim(h2, V(ay) + V(ay + 1));
+            const m2 = s2 - Math.max(prefixSim(h2, before(ay) + V(ay)), prefixSim(h2, V(ay + 1) + V(ay + 2)));
+            dlog(`  earlier? t=${e.toFixed(2)} start=${s2.toFixed(2)}`);
+            if (s2 >= sT - 0.05 && m2 >= 0.1 && insideSim(h2, before(ay)) < 0.6) found = e; }
+        }
+        break;
+      }
+      const inP = insideSim(h, before(ay)), endP = editSim.end;
+      const inT = h.length >= 8 ? insideSim(h, V(ay) + V(ay + 1)) : 0, endT = editSim.end;
+      if (inP >= 0.6 && inP >= inT) {                     // still in what comes before -> later; jump to where it should end
+        lo = c + 0.5; e0 = c + 4.5 + (before(ay).length - endP) / rate; dlog(`  -> before, expect ~${e0.toFixed(1)}`);
+      } else if (inT >= 0.7) {                            // already inside this verse (or the next) -> earlier
+        hi = c - 0.5; e0 = c - Math.max(0, endT - h.length) / rate; dlog(`  -> inside, expect ~${e0.toFixed(1)}`);
+      } else if (sT >= 0.6 && margin >= 0.1) {             // close: remember, try a little later
+        if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3);
+      }
+    }
+    if (found == null && best) found = best.t;
+    if (found != null) {
+      if (firstFound) { let n = 0; for (let a = firstFound.ay; a < ay; a++) n += V(a).length; rate = Math.min(9, Math.max(1.5, n / (found - firstFound.t))); } else firstFound = {ay, t: found};
+      out.push(found); delta = found - est[i]; lastT = found;
+    } else { out.push(null); }
+    dlog(`  v${ay} done at ${((performance.now() - t0) / 1000).toFixed(1)} s, rate ${rate.toFixed(2)}`);
+  }
+  return out;
 }
 function w2qApplyShift() {
   const W = W2Q_SYNC, a = W.j0 + W.shift, b = W.j1 + W.shift;
@@ -788,7 +891,7 @@ $('#btnUpSync').onclick = async () => {
     for (const M of [Math.max(30, 0.08 * dur), dur]) {
       w0 = Math.max(0, rho0 * refB[j0] - M); const w1 = Math.min(dur, rho0 * refB[j1] + M);
       const buf = sliceBuf(uploadBuf, w0, w1), P = pauseList(buf);
-      const f = alignBoundaries(P, refB, j0, buf.duration, rho0); f.P = P; f.w0 = w0;
+      const f = alignBoundaries(P, refB, j0, buf.duration, rho0); f.P = P; f.w0 = w0; f.buf = buf;
       if (!fit || f.score / f.cnt > fit.score / fit.cnt) fit = f;
       if (f.score / f.cnt > 0.45) break;
     }
@@ -798,13 +901,20 @@ $('#btnUpSync').onclick = async () => {
       const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
       bounds.push(fit.w0 + (p ? (j === j1 ? Math.min(p.e, p.s + 0.3) : Math.max(p.s, p.e - 0.12)) : t));
     }
+    let ai = 0;
+    if (S.aiSync !== false) {
+      try {
+        const r = await asrRefine(fit.buf, P, bounds.map(b => b - fit.w0), S.from, (txt, k) => { btn.textContent = txt; });
+        r.forEach((t, i) => { if (t == null) return; const p = snap(t); bounds[i] = fit.w0 + (p && i === r.length - 1 ? Math.min(p.e, p.s + 0.3) : t); ai++; });
+      } catch (e) { dlog('ai failed', String(e)); }
+    }
     for (let i = 1; i < bounds.length; i++) bounds[i] = Math.max(bounds[i], bounds[i - 1] + 0.5);
     UP_SYNC = {key: versesKey, bounds};
     trimA = Math.max(0, bounds[0]); trimB = Math.min(dur, bounds[bounds.length - 1]);
     $('#trimA').value = trimA; $('#trimB').value = trimB;
     $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
     AUDIO = []; buildTimeline(); draw0();
-    toast(fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
+    toast(!ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
   } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
   btn.disabled = false; btn.textContent = old;
 };
