@@ -773,7 +773,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07b';
+const APP_VER = '2026-12-07c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1289,17 +1289,27 @@ $('#suggest').onclick = e => { const c = e.target.closest('.chip'); if (!c) retu
 $('#btnSearch').onclick = () => { page = 1; search(); };
 $('#btnMore').onclick = () => { page++; search(true); };
 $('#q').onkeydown = e => { if (e.key === 'Enter') { page = 1; search(); } };
+const SEARCH_CACHE = {};
 async function searchApi(src, q, pg) {
   if (!S.worker) throw new Error('Lägg in din Worker-adress under ⚙ först.');
   const o = S.aspect === '16:9' ? 'landscape' : S.aspect === '1:1' ? 'square' : 'portrait';
-  const r = await fetch(`${S.worker.replace(/\/$/, '')}/${src}?q=${encodeURIComponent(q)}&page=${pg}&orientation=${o}`);
-  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Sökningen misslyckades');
-  return j.results;
+  const url = `${S.worker.replace(/\/$/, '')}/${src}?q=${encodeURIComponent(q)}&page=${pg}&orientation=${o}`;
+  if (SEARCH_CACHE[url]) return SEARCH_CACHE[url];
+  for (let attempt = 0; ; attempt++) {                       // Pixabay sometimes says 429 (too many requests): wait and try again
+    const r = await fetch(url); let j = {}; try { j = await r.json(); } catch (e) {}
+    if (r.ok) return SEARCH_CACHE[url] = j.results || [];
+    const busy = r.status === 429 || /\b429\b/.test(j.error || '');
+    if (busy && attempt < 2) { await new Promise(res => setTimeout(res, 2500 * (attempt + 1))); continue; }
+    if (busy) throw new Error(`${src === 'pixabay' ? 'Pixabay' : 'Pexels'} tar emot för många sökningar just nu. Vänta en minut och försök igen, eller byt till ${src === 'pixabay' ? 'Pexels' : 'Pixabay'}.`);
+    throw new Error(j.error || 'Sökningen misslyckades');
+  }
 }
 async function search(more) {
-  const q = $('#q').value.trim() || 'nature'; const src = $('#src').value;
-  try { const res = await searchApi(src, q, page); results = more ? results.concat(res) : res; renderResults(); $('#btnMore').style.display = res.length ? 'block' : 'none'; }
-  catch (e) { toast(e.message); }
+  const q = $('#q').value.trim() || 'nature'; const src = $('#src').value, btn = $('#btnMore');
+  if (more) { btn.disabled = true; btn.textContent = 'Hämtar fler…'; }
+  try { const res = await searchApi(src, q, page); results = more ? results.concat(res) : res; renderResults(); btn.style.display = res.length ? 'block' : 'none'; }
+  catch (e) { if (more) page--; toast(e.message, 6000); }
+  finally { btn.disabled = false; btn.textContent = 'Visa fler'; }
 }
 function renderResults() {
   $('#results').innerHTML = results.map((c, i) => { const k = selected.findIndex(s => s.id === c.id);
