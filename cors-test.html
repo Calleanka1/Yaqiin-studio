@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><body><pre id="o">running…</pre><script>
+(async()=>{const o=document.getElementById('o');let s='';
+const tests=[['w2q media range','https://media.way2quran.com/muhammad-abadh/hafs-an-asim/010.mp3',{headers:{Range:'bytes=0-9'}}],
+['w2q api','https://way2quran.com/api/public/v1/audio/muhammad-abadh/hafs-an-asim/10',{}],
+['mp3quran cdn range','https://cdn.mp3quran.net/audio/khalid-jalil/r1/010.mp3',{headers:{Range:'bytes=0-9'}}]];
+for(const [n,u,opt] of tests){try{const r=await fetch(u,opt);const b=await r.arrayBuffer();s+=n+': status '+r.status+' len '+b.byteLength+' CR='+r.headers.get('Content-Range')+' CL='+r.headers.get('Content-Length')+'\n';}catch(e){s+=n+': FAIL '+e+'\n';}}
+o.textContent=s;})();
+</script></body></html>
