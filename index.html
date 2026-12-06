@@ -791,6 +791,7 @@ async function asrInPage() {
     progress_callback: e => { if (e.status === 'progress' && e.total) { files[e.file] = [e.loaded, e.total]; const v = Object.values(files);
       asrProgress && asrProgress(v.reduce((a, x) => a + x[0], 0) / Math.max(1, v.reduce((a, x) => a + x[1], 0))); } }});
 }
+if (DBG && window.PerformanceObserver) try { new PerformanceObserver(l => l.getEntries().forEach(e => { if (e.duration > 80) dlog(`LONG ${Math.round(e.duration)} ms (${$('#statusText') ? $('#statusText').textContent : ''})`); })).observe({entryTypes: ['longtask']}); } catch (e) {}
 function getASR(progress) {
   asrProgress = progress || null;
   if (!asrP) asrP = (async () => {
