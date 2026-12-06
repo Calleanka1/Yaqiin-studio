@@ -110,7 +110,8 @@ a{color:var(--acc2)}
       <button class="iconbtn" id="favBtn" style="flex:0 0 46px;width:46px;height:46px;font-size:22px" aria-label="Favorit">☆</button>
     </div>
     <p class="note" id="mqInfo"></p>
-    <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar (auto-synk) och visar källan i videon. Låter början eller slutet fel? Justera nedan efter att du laddat verserna.</p>
+    <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar (auto-synk). Låter början eller slutet fel? Justera nedan efter att du laddat verserna.</p>
+    <div id="w2qSurahs"></div>
     <div id="adjBox" style="display:none">
       <label class="f">Justera början</label>
       <div class="range"><input type="range" id="adjA" min="-3" max="3" step="0.1" value="0"><output id="adjAO">0.0 s</output></div>
@@ -379,6 +380,7 @@ function buildReciters() {
   else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
   $('#adjBox').style.display = String(S.reciter).startsWith('w2q:') && W2Q_SYNC ? 'block' : 'none';
   $('#w2qNote').style.display = String(S.reciter).startsWith('w2q:') ? 'block' : 'none';
+  showW2QSurahs();
   renderFavs();
   if (q && !sel.options.length && q === w2qLastQ) {
     $('#mqInfo').innerHTML = 'Hittade ingen qari som heter så. Den qarin finns inte i de öppna Koran-databaserna. <button class="chip" id="goUpload" style="margin-top:6px">Använd egen ljudfil i stället</button>';
@@ -459,7 +461,7 @@ async function loadSurahs() {
   } catch (e) { toast('Kunde inte hämta listan med suror. Kontrollera internet.'); return; }
   $('#surah').innerHTML = SURAHS.map(s => `<option value="${s.number}">${s.number}. ${esc(s.englishName)} – ${esc(s.name)}</option>`).join('');
   $('#surah').value = S.surah; clampAyat();
-  $('#surah').onchange = () => { S.surah = +$('#surah').value; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs); $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); };
+  $('#surah').onchange = () => { S.surah = +$('#surah').value; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs); $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); };
 }
 const curSurah = () => SURAHS.find(s => s.number === S.surah) || {numberOfAyahs:286, name:'', englishName:''};
 function clampAyat() { const m = curSurah().numberOfAyahs; $('#from').max = $('#to').max = m; }
@@ -681,6 +683,21 @@ async function loadW2QAudio(progress) {
   $('#adjBox').style.display = 'block';
   if (W2Q_SYNC.quality < 0.45) toast('Versgränserna kan vara lite osäkra här – lyssna och justera början/slutet vid behov.', 6000);
   progress && progress(1);
+}
+async function showW2QSurahs() {
+  const box = $('#w2qSurahs'); box.innerHTML = '';
+  if (!String(S.reciter).startsWith('w2q:')) return;
+  try {
+    const [slug, rec0] = S.reciter.slice(4).split('|'), info = await w2qReciter(slug), recs = info.recitations || [];
+    const r = recs.find(x => x.slug === rec0) || recs.find(x => x.slug === 'hafs-an-asim') || recs[0];
+    if (!r || r.surahs.length >= 114 || !String(S.reciter).startsWith('w2q:' + slug)) return;
+    const name = n => (SURAHS.find(x => x.number === n) || {englishName: ''}).englishName;
+    box.innerHTML = `<p class="note" style="margin-bottom:0">${esc(reciterName(S.reciter))} finns i ${r.surahs.length} suror. Tryck för att välja:</p><div class="chips">` +
+      r.surahs.map(n => `<button class="chip${n === S.surah ? ' on' : ''}" data-n="${n}">${n}. ${esc(name(n))}</button>`).join('') + '</div>';
+    box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return;
+      S.surah = +c.dataset.n; $('#surah').value = S.surah; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs);
+      $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); toast('Sura ' + S.surah + ' vald. Välj verser och tryck Ladda verserna.'); };
+  } catch (e) {}
 }
 function sliceW2Q() {
   const {buf, starts, ends} = W2Q_SYNC;
