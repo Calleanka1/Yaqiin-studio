@@ -782,6 +782,8 @@ async function to16k(buf, a, b) {
 async function asrRefine(buf, P, est, firstAyah, progress) {
   const asr = await getASR(k => progress && progress('Laddar AI-modellen (bara första gången)…', k * 0.5));
   const plain = await plainSurah(S.surah), nAy = plain.length, V = n => plain[n - 1] || '', out = [];
+  const OPEN = arNorm('أعوذ بالله من الشيطان الرجيم') + (S.surah === 9 ? '' : arNorm('بسم الله الرحمن الرحيم'));
+  const before = ay => ay > 1 ? V(ay - 1) : OPEN;                 // what is recited just before this verse
   const cache = {}, hear = async t => { const k = t.toFixed(2); if (!(k in cache)) {
     const r = await asr(await to16k(buf, t, t + 5.5), {language: 'arabic', task: 'transcribe'}); cache[k] = arNorm(r.text); dlog(`  t=${k} heard=${r.text}`); } return cache[k]; };
   let delta = 0, lastT = -1, rate = 3.5, t0 = performance.now(), firstFound = null;   // rate = letters per second
@@ -794,14 +796,14 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
       if (c == null) break; tries++;
       progress && progress(`AI lyssnar efter vers ${ay}…`, 0.5 + 0.5 * (i + Math.min(tries, 6) / 7) / est.length);
       const h = await hear(c);
-      const sT = prefixSim(h, V(ay) + V(ay + 1)), sP = prefixSim(h, V(ay - 1) + V(ay)), sN = prefixSim(h, V(ay + 1) + V(ay + 2));
+      const sT = prefixSim(h, V(ay) + V(ay + 1)), sP = Math.max(prefixSim(h, before(ay) + V(ay)), ay === 1 ? insideSim(h, OPEN) : 0), sN = prefixSim(h, V(ay + 1) + V(ay + 2));
       dlog(`v${ay} t=${c.toFixed(2)} start=${sT.toFixed(2)} prevStart=${sP.toFixed(2)} nextStart=${sN.toFixed(2)}`);
       const margin = sT - Math.max(sP, sN);
       if (sT >= 0.75 && margin >= 0.15) { found = c; break; }
       if (sT >= 0.5 && margin >= 0.1) { if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3); continue; }  // close: try a little later
-      if (ay > 1 && insideSim(h, V(ay - 1)) >= 0.6) { lo = c + 0.5;                     // still in the verse before -> later; jump to where it should end
-        const left = V(ay - 1).length - editSim.end; e0 = c + 4.5 + left / rate; dlog(`  -> ${left} letters left, expect ~${e0.toFixed(1)}`); }
-      else if (insideSim(h, V(ay) + V(ay + 1)) >= 0.6) hi = c - 0.5;                    // already inside this verse or the next -> earlier
+      if (insideSim(h, before(ay)) >= 0.6) { lo = c + 0.5;                     // still in the verse before -> later; jump to where it should end
+        const left = before(ay).length - editSim.end; e0 = c + 4.5 + left / rate; dlog(`  -> ${left} letters left, expect ~${e0.toFixed(1)}`); }
+      else if (h.length >= 8 && insideSim(h, V(ay) + V(ay + 1)) >= 0.7) hi = c - 0.5;                    // already inside this verse or the next -> earlier
     }
     if (found == null && best) found = best.t;
     if (found != null) {
