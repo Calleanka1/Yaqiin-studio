@@ -768,7 +768,11 @@ function editSim(a, b, freeStart) {             // 1 = a matches b perfectly; tr
 const prefixSim = (a, b) => editSim(a, b, false), insideSim = (a, b) => editSim(a, b, true);
 let SURAH_PLAIN = {};
 async function plainSurah(n) {
-  if (!SURAH_PLAIN[n]) SURAH_PLAIN[n] = (await getJSON(`https://api.alquran.cloud/v1/surah/${n}/quran-simple-clean`)).data.ayahs.map(a => arNorm(a.text));
+  if (!SURAH_PLAIN[n]) {
+    const v = (await getJSON(`https://api.alquran.cloud/v1/surah/${n}/quran-simple-clean`)).data.ayahs.map(a => arNorm(a.text)), B = arNorm('بسم الله الرحمن الرحيم');
+    if (n !== 1 && v[0].startsWith(B)) v[0] = v[0].slice(B.length);   // the API puts the basmala in front of verse 1
+    SURAH_PLAIN[n] = v;
+  }
   return SURAH_PLAIN[n];
 }
 async function to16k(buf, a, b) {
@@ -782,7 +786,7 @@ async function to16k(buf, a, b) {
 async function asrRefine(buf, P, est, firstAyah, progress) {
   const asr = await getASR(k => progress && progress('Laddar AI-modellen (bara första gången)…', k * 0.5));
   const plain = await plainSurah(S.surah), nAy = plain.length, V = n => plain[n - 1] || '', out = [];
-  const OPEN = arNorm('أعوذ بالله من الشيطان الرجيم') + (S.surah === 9 ? '' : arNorm('بسم الله الرحمن الرحيم'));
+  const OPEN = arNorm('أعوذ بالله من الشيطان الرجيم') + (S.surah === 9 || S.surah === 1 ? '' : arNorm('بسم الله الرحمن الرحيم'));
   const before = ay => ay > 1 ? V(ay - 1) : OPEN;                 // what is recited just before this verse
   const cache = {}, hear = async t => { const k = t.toFixed(2); if (!(k in cache)) {
     const r = await asr(await to16k(buf, t, t + 5.5), {language: 'arabic', task: 'transcribe'}); cache[k] = arNorm(r.text); dlog(`  t=${k} heard=${r.text}`); } return cache[k]; };
