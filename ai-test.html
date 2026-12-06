@@ -756,14 +756,15 @@ function getASR(progress) {
 }
 const arNorm = t => (t || '').normalize('NFC').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^\u0621-\u064A]/g, '');
-function prefixSim(a, b) {                        // how well a matches the start of b (1 = perfect), free tail in b
-  a = a.slice(0, 45); if (a.length < 5) return 0; b = b.slice(0, a.length + 12);
-  let prev = Array.from({length: b.length + 1}, (_, j) => j), cur = new Array(b.length + 1);
+function editSim(a, b, freeStart) {             // 1 = a matches b perfectly; trailing part of b is free, and leading part too if freeStart
+  a = a.slice(0, 45); if (a.length < 5) return 0; if (!freeStart) b = b.slice(0, a.length + 12);
+  let prev = Array.from({length: b.length + 1}, (_, j) => freeStart ? 0 : j), cur = new Array(b.length + 1);
   for (let i = 1; i <= a.length; i++) { cur[0] = i;
     for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     [prev, cur] = [cur, prev]; }
-  return 1 - Math.min(...prev.slice(Math.max(0, a.length - 12))) / a.length;
+  return 1 - Math.min(...prev) / a.length;
 }
+const prefixSim = (a, b) => editSim(a, b, false), insideSim = (a, b) => editSim(a, b, true);
 let SURAH_PLAIN = {};
 async function plainSurah(n) {
   if (!SURAH_PLAIN[n]) SURAH_PLAIN[n] = (await getJSON(`https://api.alquran.cloud/v1/surah/${n}/quran-simple-clean`)).data.ayahs.map(a => arNorm(a.text));
@@ -779,24 +780,26 @@ async function to16k(buf, a, b) {
 // For each verse start (and the end of the last verse) find the pause where the reciter really begins that verse.
 async function asrRefine(buf, P, est, firstAyah, progress) {
   const asr = await getASR(k => progress && progress('Laddar AI-modellen (bara första gången)…', k * 0.5));
-  const plain = await plainSurah(S.surah), nAy = plain.length, out = [];
-  const cand = p => Math.max(p.s, p.e - 0.12);
+  const plain = await plainSurah(S.surah), nAy = plain.length, V = n => plain[n - 1] || '', out = [];
+  const cache = {}, hear = async t => { const k = t.toFixed(2); if (!(k in cache)) {
+    const r = await asr(await to16k(buf, t, t + 5.5), {language: 'arabic', task: 'transcribe'}); cache[k] = arNorm(r.text); dlog(`  t=${k} heard=${r.text}`); } return cache[k]; };
   let delta = 0, lastT = -1;
   for (let i = 0; i < est.length; i++) {
     const ay = firstAyah + i; if (ay > nAy) { out.push(null); continue; }
-    const target = plain[ay - 1] + (plain[ay] || ''), e0 = est[i] + delta;
-    const cs = [e0].concat(P.map(cand)).filter(t => t > lastT + 0.8 && t < buf.duration - 1 && Math.abs(t - e0) < 35)
-      .sort((x, y) => Math.abs(x - e0) - Math.abs(y - e0)).slice(0, 7);
-    let best = {sc: -1};
-    for (let k = 0; k < cs.length; k++) {
-      progress && progress(`AI lyssnar efter vers ${ay}…`, 0.5 + 0.5 * (i + k / cs.length) / est.length);
-      const r = await asr(await to16k(buf, cs[k], cs[k] + 5.5), {language: 'arabic', task: 'transcribe'});
-      const heard = arNorm(r.text), sc = prefixSim(heard, target);
-      dlog(`v${ay} t=${cs[k].toFixed(2)} sc=${sc.toFixed(2)} heard=${r.text}`);
-      if (sc > best.sc) best = {sc, t: cs[k]};
-      if (sc >= 0.62) break;
+    const e0 = est[i] + delta, all = [e0].concat(P.map(p => Math.max(p.s, p.e - 0.12))).filter(t => t > 0 && t < buf.duration - 2);
+    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0;
+    while (tries < 10) {
+      const c = all.filter(t => t >= lo && t <= hi && !(t.toFixed(2) in cache) && Math.abs(t - e0) < 70).sort((x, y) => Math.abs(x - e0) - Math.abs(y - e0))[0];
+      if (c == null) break; tries++;
+      progress && progress(`AI lyssnar efter vers ${ay}…`, 0.5 + 0.5 * (i + Math.min(tries, 6) / 7) / est.length);
+      const h = await hear(c);
+      const sT = prefixSim(h, V(ay) + V(ay + 1)), sP = prefixSim(h, V(ay - 1) + V(ay)), sN = prefixSim(h, V(ay + 1) + V(ay + 2));
+      dlog(`v${ay} t=${c.toFixed(2)} start=${sT.toFixed(2)} prevStart=${sP.toFixed(2)} nextStart=${sN.toFixed(2)}`);
+      if (sT >= 0.6 && sT >= Math.max(sP, sN) + 0.1) { found = c; break; }
+      if (insideSim(h, V(ay - 1)) >= 0.6 && ay > 1) lo = c + 0.5;                       // still in the verse before -> later
+      else if (insideSim(h, V(ay) + V(ay + 1)) >= 0.6) hi = c - 0.5;                    // already inside this verse or the next -> earlier
     }
-    if (best.sc >= 0.45) { out.push(best.t); delta = best.t - est[i]; lastT = best.t; } else { out.push(null); lastT = Math.max(lastT, e0); }
+    if (found != null) { out.push(found); delta = found - est[i]; lastT = found; } else { out.push(null); }
   }
   return out;
 }
