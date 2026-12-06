@@ -803,11 +803,26 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
       const sT = prefixSim(h, V(ay) + V(ay + 1)), sP = Math.max(prefixSim(h, before(ay) + V(ay)), ay === 1 ? insideSim(h, OPEN) : 0), sN = prefixSim(h, V(ay + 1) + V(ay + 2));
       dlog(`v${ay} t=${c.toFixed(2)} start=${sT.toFixed(2)} prevStart=${sP.toFixed(2)} nextStart=${sN.toFixed(2)}`);
       const margin = sT - Math.max(sP, sN);
-      if (sT >= 0.75 && margin >= 0.15) { found = c; break; }
-      if (sT >= 0.5 && margin >= 0.1) { if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3); continue; }  // close: try a little later
-      if (insideSim(h, before(ay)) >= 0.6) { lo = c + 0.5;                     // still in the verse before -> later; jump to where it should end
-        const left = before(ay).length - editSim.end; e0 = c + 4.5 + left / rate; dlog(`  -> ${left} letters left, expect ~${e0.toFixed(1)}`); }
-      else if (h.length >= 8 && insideSim(h, V(ay) + V(ay + 1)) >= 0.7) hi = c - 0.5;                    // already inside this verse or the next -> earlier
+      if (sT >= 0.75 && margin >= 0.15) {
+        found = c;
+        if (sT < 0.92) {                                   // maybe we started a word late: try the pause just before
+          const e = all.filter(t => t >= c - 3 && t <= c - 0.3 && t > lastT + 0.8 && !(t.toFixed(2) in cache)).sort((x, y) => y - x)[0];
+          if (e != null) { const h2 = await hear(e), s2 = prefixSim(h2, V(ay) + V(ay + 1));
+            const m2 = s2 - Math.max(prefixSim(h2, before(ay) + V(ay)), prefixSim(h2, V(ay + 1) + V(ay + 2)));
+            dlog(`  earlier? t=${e.toFixed(2)} start=${s2.toFixed(2)}`);
+            if (s2 >= sT - 0.05 && m2 >= 0.1 && insideSim(h2, before(ay)) < 0.6) found = e; }
+        }
+        break;
+      }
+      const inP = insideSim(h, before(ay)), endP = editSim.end;
+      const inT = h.length >= 8 ? insideSim(h, V(ay) + V(ay + 1)) : 0, endT = editSim.end;
+      if (inP >= 0.6 && inP >= inT) {                     // still in what comes before -> later; jump to where it should end
+        lo = c + 0.5; e0 = c + 4.5 + (before(ay).length - endP) / rate; dlog(`  -> before, expect ~${e0.toFixed(1)}`);
+      } else if (inT >= 0.7) {                            // already inside this verse (or the next) -> earlier
+        hi = c - 0.5; e0 = c - Math.max(0, endT - h.length) / rate; dlog(`  -> inside, expect ~${e0.toFixed(1)}`);
+      } else if (sT >= 0.6 && margin >= 0.1) {             // close: remember, try a little later
+        if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3);
+      }
     }
     if (found == null && best) found = best.t;
     if (found != null) {
