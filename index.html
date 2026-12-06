@@ -122,6 +122,9 @@ a{color:var(--acc2)}
       <label class="f">Justera slutet</label>
       <div class="range"><input type="range" id="adjB" min="-3" max="3" step="0.1" value="0"><output id="adjBO">0.0 s</output></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="btnAdjPlay">▶ Lyssna</button></div>
+      <label class="f">Läser qarin en annan vers än texten?</label>
+      <div class="row"><button class="btn" id="btnShiftBack">⏪ En vers bakåt</button><button class="btn" id="btnShiftFwd">En vers framåt ⏩</button></div>
+      <p class="note" id="shiftNote">Lyssna först. Hör du versen <i>före</i> den du valt, tryck "En vers framåt". Hör du versen <i>efter</i>, tryck "En vers bakåt".</p>
     </div>
   </div>
   <div id="uploadBox" style="display:none">
@@ -698,13 +701,14 @@ async function loadW2QAudio(progress) {
     if (fit.score / fit.cnt > 0.45) break;
   }
   const P = fit.P, snap = t => { let bp = null, bd = 1.2; P.forEach(p => { const d = t < p.s ? p.s - t : t > p.e ? t - p.e : 0; if (d < bd) { bd = d; bp = p; } }); return bp; };
-  const starts = [], ends = [];
-  for (let j = j0; j <= j1; j++) {
+  const AS = [], AE = [];                       // boundaries for every context verse, so the user can shift by whole verses
+  for (let j = 0; j < refB.length; j++) {
     const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
-    starts.push(p ? Math.max(p.s, p.e - 0.12) : t);
-    ends.push(p ? Math.min(p.e, p.s + 0.3) : t);
+    AS.push(Math.min(buf.duration, Math.max(0, p ? Math.max(p.s, p.e - 0.12) : t)));
+    AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
-  W2Q_SYNC = {buf, starts, ends, quality: fit.score / fit.cnt};
+  W2Q_SYNC = {buf, AS, AE, j0, j1, shift: 0, quality: fit.score / fit.cnt};
+  w2qApplyShift();
   adjA = 0; adjB = 0; $('#adjA').value = 0; $('#adjB').value = 0; $('#adjAO').textContent = '0.0 s'; $('#adjBO').textContent = '0.0 s';
   sliceW2Q();
   $('#adjBox').style.display = 'block';
@@ -726,6 +730,21 @@ async function showW2QSurahs() {
       $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); toast('Sura ' + S.surah + ' vald. Välj verser och tryck Ladda verserna.'); };
   } catch (e) {}
 }
+function w2qApplyShift() {
+  const W = W2Q_SYNC, a = W.j0 + W.shift, b = W.j1 + W.shift;
+  W.starts = W.AS.slice(a, b + 1); W.ends = W.AE.slice(a, b + 1);
+  $('#btnShiftBack').disabled = W.j0 + W.shift - 1 < 0;
+  $('#btnShiftFwd').disabled = W.j1 + W.shift + 1 >= W.AS.length;
+}
+function shiftW2Q(d) {
+  const W = W2Q_SYNC; if (!W) return;
+  const na = W.j0 + W.shift + d, nb = W.j1 + W.shift + d;
+  if (na < 0 || nb >= W.AS.length || W.AE[nb] - W.AS[na] < 1) return toast('Det går inte att flytta längre åt det hållet.');
+  W.shift += d; w2qApplyShift(); sliceW2Q(); buildTimeline(); draw0();
+  toast(W.shift === 0 ? 'Tillbaka till automatiskt läge.' : `Ljudet flyttat ${Math.abs(W.shift)} vers ${W.shift < 0 ? 'bakåt' : 'framåt'}. Tryck ▶ Lyssna.`);
+}
+$('#btnShiftBack').onclick = () => shiftW2Q(-1);
+$('#btnShiftFwd').onclick = () => shiftW2Q(1);
 function sliceW2Q() {
   const {buf, starts, ends} = W2Q_SYNC;
   AUDIO = VERSES.map((v, i) => sliceBuf(buf, starts[i] + (i === 0 ? adjA : 0), ends[i + 1] + (i === VERSES.length - 1 ? adjB : 0)));
