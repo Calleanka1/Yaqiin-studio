@@ -315,6 +315,8 @@ const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'onl
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
+if (String(S.reciter || '').startsWith('w2q:ahmed-shaaban-ghazal')) S.reciter = DEF.reciter;
+S.favs = (S.favs || []).filter(v => !v.startsWith('w2q:ahmed-shaaban-ghazal'));
 const save = () => { try { localStorage.setItem('yaqiin-studio', JSON.stringify(S)); } catch (e) {} };
 
 let SURAHS = [];          // {number,name,englishName,numberOfAyahs}
@@ -387,7 +389,7 @@ function buildReciters() {
   const favOpts = favs.map(v => ({v, n: reciterName(v), a: reciterName(v, true)})).filter(f => f.n && ok(f.n + ' ' + f.a));
   const pop = MQ.filter(r => POPULAR.includes(r.id) && notFav('mq:' + r.id) && ok(r.latin + ' ' + r.name)).sort((a, b) => POPULAR.indexOf(a.id) - POPULAR.indexOf(b.id));
   const w2qOpt = r => `<option value="w2q:${esc(r.slug)}">${esc(r.en)} – ${esc(r.ar)}</option>`;
-  const wPin = W2Q_PINNED.filter(r => notFav('w2q:' + r.slug) && ok(r.en + ' ' + r.ar + ' ebada obada abadh mossad musaad shaaban'));
+  const wPin = W2Q_PINNED.filter(r => notFav('w2q:' + r.slug) && ok(r.en + ' ' + r.ar + ' ebada obada abadh mossad musaad'));
   const wFound = q ? W2Q_FOUND.filter(r => notFav('w2q:' + r.slug)) : [];
   const ea = RECITERS.filter(r => notFav(r[0]) && ok(r[1] + ' ' + r[2]));
   const rest = MQ.filter(r => !POPULAR.includes(r.id) && notFav('mq:' + r.id) && ok(r.latin + ' ' + r.name));
@@ -612,7 +614,6 @@ const W2Q_API = 'https://way2quran.com/api/public/v1';
 const W2Q_PINNED = [
   {slug: 'muhammad-abadh', en: 'Muhammad Ebada', ar: 'محمد عبادة'},
   {slug: 'abdul-rahman-musaad', en: 'Abdul Rahman Mossad', ar: 'عبد الرحمن مسعد'},
-  {slug: 'ahmed-shaaban-ghazal', en: 'Ahmed Shaaban Ghazal', ar: 'أحمد شعبان غزال'},
 ];
 let W2Q_FOUND = [], W2Q_INFO = {}, W2Q_CREDIT = null, W2Q_SYNC = null, adjA = 0, adjB = 0;
 const w2qName = slug => W2Q_PINNED.concat(W2Q_FOUND).find(r => r.slug === slug);
