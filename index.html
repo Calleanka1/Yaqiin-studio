@@ -895,21 +895,24 @@ function wrap(text, maxW) {
   if (line) lines.push(line); return lines;
 }
 let curClip = -1, prevClip = -1, clipSwitch = -10;
-function pageAt(t) { for (const p of TIMELINE) if (t >= p.start && t < p.end) return p; return null; }
+function pageAt(t) { let last = null; for (const p of TIMELINE) { if (t >= p.start && t < p.end) return p; if (p.start <= t) last = p; } return last; }
+let lastV = null;
 
 function render(t, live) {
   const T = TEMPLATES[S.template] || TEMPLATES.standard;
-  const p = pageAt(t) || (t < (TIMELINE[0] ? TIMELINE[0].start : 0) ? null : TIMELINE[TIMELINE.length - 1]);
+  const p = pageAt(t);
   // background
   let drawn = false;
   if (S.bgMode === 'clips' && videos.length) {
     const want = p ? p.idx % videos.length : 0;
     if (want !== curClip) { prevClip = curClip; curClip = want; clipSwitch = t;
-      const v = videos[curClip]; if (live && v) { try { v.currentTime = 0; } catch (e) {} v.play().catch(() => {}); } }
+      const v = videos[curClip]; if (live && v) v.play().catch(() => {}); }
     const k = ease((t - clipSwitch) / 0.8);
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     if (k < 1 && prevClip >= 0) drawVideo(videos[prevClip], 1, t);
     drawn = drawVideo(videos[curClip], k < 1 && prevClip >= 0 ? k : 1, t);
+    if (drawn) lastV = videos[curClip];
+    else if (lastV) drawn = drawVideo(lastV, 1, t);   // new clip not ready yet: keep showing the previous one
     if (k >= 1 && prevClip >= 0) { const pv = videos[prevClip]; if (live && pv && pv !== videos[curClip]) pv.pause(); prevClip = -1; }
   }
   if (!drawn) drawBuiltin(t, T);
@@ -972,7 +975,7 @@ function render(t, live) {
   // fade out at the end
   if (TOTAL && t > TOTAL - 0.8) { g.fillStyle = `rgba(0,0,0,${ease((t - (TOTAL - 0.8)) / 0.8)})`; g.fillRect(0, 0, W, H); }
 }
-function draw0() { curClip = -1; prevClip = -1; const t = TIMELINE[0] ? TIMELINE[0].start + 0.6 : 0; render(t, false); }
+function draw0() { curClip = -1; lastV = null; prevClip = -1; const t = TIMELINE[0] ? TIMELINE[0].start + 0.6 : 0; render(t, false); }
 
 let fontReady = false;
 async function loadFont() {
@@ -1032,7 +1035,7 @@ function syncVideos() {
     const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url;
     v.src = proxy(light); v.addEventListener('error', () => { if (light !== c.url && !v._fb) { v._fb = 1; v.src = proxy(c.url); } });
     v.addEventListener('loadeddata', draw0, {once: true}); return v; });
-  curClip = -1;
+  curClip = -1; lastV = null;
 }
 function renderCredits() {
   $('#credits').innerHTML = (selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '') +
@@ -1103,7 +1106,7 @@ async function run(record) {
   const c = await ensureCtx();
   const {inp, dest} = graph(c, true);
   videos.forEach(v => { v.pause(); try { v.currentTime = 0; } catch (e) {} });
-  curClip = -1; prevClip = -1;
+  curClip = -1; lastV = null; prevClip = -1;
   let rec = null, chunks = [], mime = '';
   if (record) {
     const fps = 30, stream = cv.captureStream(fps);
