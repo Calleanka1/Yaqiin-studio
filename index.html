@@ -193,6 +193,7 @@ a{color:var(--acc2)}
   <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
   <div class="switch"><span>Visa versnummer ۝</span><input type="checkbox" id="showNum" checked></div>
   <div class="switch"><span>Visa qarins namn</span><input type="checkbox" id="showReciter"></div>
+  <div class="switch"><span>Visa ljudkällan i videon</span><input type="checkbox" id="showCredit"></div>
   <div class="switch"><span>Visa Yaqiin-loggan i videon</span><input type="checkbox" id="showLogo" checked></div>
   <label class="f" for="wm">Vattenmärke (t.ex. ditt konto)</label>
   <input type="text" id="wm" placeholder="@mittkonto">
@@ -288,7 +289,7 @@ const TEMPLATES = {
 };
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Amiri Quran', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], showSurah:true, showNum:true, showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
+  favs:[], showCredit:false, showSurah:true, showNum:true, showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('yaqiin-studio', JSON.stringify(S)); } catch (e) {} };
@@ -421,7 +422,7 @@ bindInput('dim', 'dim', pct, draw0); bindInput('font', 'font', null, () => loadF
 bindInput('size', 'size', pct, rebuildAndDraw); bindInput('tr', 'tr', null, invalidate);
 bindInput('wpp', 'wpp', v => v, rebuildAndDraw);
 bindInput('showSurah', 'showSurah', null, draw0); bindInput('showNum', 'showNum', null, rebuildAndDraw);
-bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('wm', 'wm', null, draw0);
+bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
 bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
 chips('audioMode', 'audioMode', () => { showAudioMode(); invalidate(); });
 chips('bgMode', 'bgMode', () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none'; draw0(); });
@@ -871,7 +872,7 @@ function render(t, live) {
   }
   // logo + watermark
   const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
-  if (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
+  if (S.showCredit && String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
     g.direction = 'ltr'; g.font = `${Math.round(16 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.65);
     g.fillText('Ljud: ' + W2Q_CREDIT.text, W / 2, H - (T.bars ? H * 0.075 : H * 0.018));
   }
@@ -948,7 +949,11 @@ function syncVideos() {
 }
 function renderCredits() {
   $('#credits').innerHTML = (selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '') +
-    (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>` : '');
+    (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>
+      <div style="margin-top:10px"><b>Källa att klistra in i ditt inlägg:</b><pre id="creditTxt" style="white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0">${esc(reciterName(S.reciter, true))} 🎧 Ljud: ${esc(W2Q_CREDIT.text)}\n${esc(W2Q_CREDIT.url)}</pre>
+      <button class="btn" id="btnCopyCredit" style="width:100%">Kopiera källtexten</button></div>` : '');
+  const cb = $('#btnCopyCredit');
+  if (cb) cb.onclick = () => navigator.clipboard.writeText($('#creditTxt').textContent).then(() => toast('Källtexten är kopierad.'), () => toast('Markera texten och kopiera den manuellt.'));
 }
 $('#btnAuto').onclick = async () => {
   try {
