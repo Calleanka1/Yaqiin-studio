@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080808">
+<title>Yaqiin Studio</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Yaqiin Studio">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Reem+Kufi:wght@500&family=Noto+Naskh+Arabic:wght@500&family=Lateef&family=Aref+Ruqaa&family=Noto+Kufi+Arabic:wght@500&family=Noto+Nastaliq+Urdu&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:'Uthmanic Hafs';src:url('https://cdn.jsdelivr.net/gh/thetruetruth/quran-data-kfgqpc@main/hafs/font/hafs.18.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'Uthman Taha Naskh';src:url('https://cdn.jsdelivr.net/gh/mustafa0x/qpc-fonts@f93bf5f3/various-woff2/UthmanTN1%20Ver10.woff2') format('woff2');font-display:swap}
+</style>
+<style>
+:root{--bg:#080808;--panel:#15130f;--line:#2e2a21;--ink:#f3ede0;--mute:#a59d8c;--acc:#d6a948;--acc2:#f2d58a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+header h1{font-size:18px;margin:0;flex:1;font-weight:600;display:flex;align-items:center;gap:10px;letter-spacing:.02em}
+header h1 img{height:40px;width:auto}
+header h1 b{color:var(--acc)}
+.iconbtn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px;display:grid;place-items:center;cursor:pointer}
+#stage{display:flex;justify-content:center;padding:0 14px}
+#wrap{position:relative;border-radius:18px;overflow:hidden;background:#000;box-shadow:0 10px 40px #0008}
+#cv{display:block;width:100%;height:100%}
+#status{position:absolute;left:10px;right:10px;bottom:10px;background:#000a;border-radius:10px;padding:8px 10px;font-size:13px;display:none}
+#status .bar{height:4px;background:#ffffff22;border-radius:4px;margin-top:6px;overflow:hidden}
+#status .bar i{display:block;height:100%;width:0;background:var(--acc)}
+.controls{display:flex;gap:10px;padding:12px 14px}
+.btn{flex:1;min-height:48px;border-radius:14px;border:0;font:600 16px Inter,sans-serif;cursor:pointer;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.btn.primary{background:var(--acc);color:#1a0f02;border-color:var(--acc)}
+.btn:disabled{opacity:.5}
+nav{display:flex;gap:6px;padding:0 14px;position:sticky;top:0;background:var(--bg);z-index:5;padding-bottom:8px}
+nav button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:600 13px Inter,sans-serif;cursor:pointer}
+nav button.on{color:var(--ink);border-color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc)}
+section.tab{display:none;padding:6px 14px 40px}
+section.tab.on{display:block}
+label.f{display:block;margin:12px 0 4px;font-size:13px;color:var(--mute)}
+select,input[type=text],input[type=number],input[type=url],input[type=password]{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:16px;padding:8px 12px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.range{display:flex;align-items:center;gap:10px}.range input{flex:1;accent-color:var(--acc)}.range output{width:44px;text-align:right;font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{min-height:38px;padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:14px;cursor:pointer}
+.chip.on{background:var(--acc);color:#1a0f02;border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.thumb{position:relative;aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:#000;border:2px solid transparent;cursor:pointer}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb.on{border-color:var(--acc)}
+.thumb b{position:absolute;top:6px;right:6px;background:var(--acc);color:#1a0f02;border-radius:10px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px}
+.thumb small{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10px;background:#0009;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tpl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.tpl button{min-height:64px;border-radius:12px;border:2px solid var(--line);color:#fff;font:600 13px Inter,sans-serif;cursor:pointer;text-shadow:0 1px 3px #000}
+.tpl button.on{border-color:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin:8px 0}
+.warn{font-size:13px;color:#ffcf9a;background:#3a2410;border-radius:10px;padding:8px 10px;margin:8px 0}
+.switch{display:flex;align-items:center;justify-content:space-between;min-height:46px;border-bottom:1px solid var(--line)}
+.switch input{width:22px;height:22px;accent-color:var(--acc)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;display:none;z-index:50;max-width:90vw}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--ink);width:min(520px,92vw);padding:18px}
+dialog::backdrop{background:#000a}
+a{color:var(--acc2)}
+#result video{width:100%;border-radius:12px;margin-top:10px;max-height:60vh;background:#000}
+@media (min-width:900px){main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);max-width:1200px;margin:0 auto;gap:10px}#left{position:sticky;top:0;height:100vh}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="left">
+  <header>
+    <h1><img src="logo-mark.png" alt="">Yaqiin <b>Studio</b></h1>
+    <button class="iconbtn" id="btnSettings" aria-label="Inställningar">⚙</button>
+  </header>
+  <div id="stage"><div id="wrap"><canvas id="cv" width="720" height="1280"></canvas>
+    <div id="status"><span id="statusText"></span><div class="bar"><i id="statusBar"></i></div></div></div></div>
+  <div class="controls">
+    <button class="btn" id="btnPlay">▶ Förhandsvisa</button>
+    <button class="btn primary" id="btnExport">⬇ Skapa video</button>
+  </div>
+</div>
+<div id="right">
+<nav>
+  <button data-tab="t1" class="on">Vers & ljud</button>
+  <button data-tab="t2">Bakgrund</button>
+  <button data-tab="t3">Text</button>
+  <button data-tab="t4">Export</button>
+</nav>
+
+<section class="tab on" id="t1">
+  <label class="f" for="surah">Sura</label>
+  <select id="surah"><option>Laddar suror…</option></select>
+  <div class="row">
+    <div><label class="f" for="from">Från vers</label><input type="number" id="from" min="1" value="43" inputmode="numeric"></div>
+    <div><label class="f" for="to">Till vers</label><input type="number" id="to" min="1" value="43" inputmode="numeric"></div>
+  </div>
+  <label class="f">Recitation</label>
+  <div class="chips" id="audioMode">
+    <button class="chip on" data-v="online">Qari online</button>
+    <button class="chip" data-v="upload">Egen ljudfil</button>
+  </div>
+  <div id="onlineBox">
+    <label class="f" for="rq">Qari</label>
+    <input type="text" id="rq" placeholder="Sök qari, t.ex. Jalil eller الجليل">
+    <div class="chips" id="favChips"></div>
+    <div class="row" style="margin-top:8px">
+      <select id="reciter"></select>
+      <button class="iconbtn" id="favBtn" style="flex:0 0 46px;width:46px;height:46px;font-size:22px" aria-label="Favorit">☆</button>
+    </div>
+    <p class="note" id="mqInfo"></p>
+    <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar. Med AI-synk lyssnar appen på recitationen och hittar rätt vers automatiskt. Första gången laddas AI:n ner (ca 100 MB, helst på wifi).</p>
+    <div class="switch" id="aiSyncRow" style="display:none"><span>AI-synk: känner igen versen automatiskt (ca 100 MB första gången)</span><input type="checkbox" id="aiSync"></div>
+    <div id="w2qSurahs"></div>
+    <div id="adjBox" style="display:none">
+      <label class="f">Justera början</label>
+      <div class="range"><input type="range" id="adjA" min="-3" max="3" step="0.1" value="0"><output id="adjAO">0.0 s</output></div>
+      <label class="f">Justera slutet</label>
+      <div class="range"><input type="range" id="adjB" min="-3" max="3" step="0.1" value="0"><output id="adjBO">0.0 s</output></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="btnAdjPlay">▶ Lyssna</button></div>
+      <label class="f">Läser qarin en annan vers än texten?</label>
+      <div class="row"><button class="btn" id="btnShiftBack">⏪ En vers bakåt</button><button class="btn" id="btnShiftFwd">En vers framåt ⏩</button></div>
+      <p class="note" id="shiftNote">Lyssna först. Hör du versen <i>före</i> den du valt, tryck "En vers framåt". Hör du versen <i>efter</i>, tryck "En vers bakåt".</p>
+    </div>
+  </div>
+  <div id="uploadBox" style="display:none">
+    <label class="f" for="audioFile">Ljudfil (mp3, m4a, wav – eller ett videoklipp)</label>
+    <input type="file" id="audioFile" accept="audio/*,video/*">
+    <div id="trimBox" style="display:none">
+      <label class="f">Klipp ljudet – start</label>
+      <div class="range"><input type="range" id="trimA" min="0" max="1" step="0.1" value="0"><output id="trimAO">0.0 s</output></div>
+      <label class="f">Klipp ljudet – slut</label>
+      <div class="range"><input type="range" id="trimB" min="0" max="1" step="0.1" value="1"><output id="trimBO">0.0 s</output></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="btnTrimPlay">▶ Lyssna på urklippet</button></div>
+      <button class="btn" id="btnUpSync" style="width:100%;margin-top:10px">✨ Hitta verserna automatiskt</button>
+      <p class="note" id="upSyncNote">Är filen en hel sura (t.ex. 078.mp3)? Välj sura och verser ovan och tryck på knappen, så klipps verserna ut och texten synkas.</p>
+    </div>
+    <p class="note">Annars: välj verserna ovan och klipp ljudet så att det bara innehåller just de verserna.</p>
+  </div>
+  <div class="switch"><span>Moskéeko (reverb)</span><input type="checkbox" id="reverb"></div>
+  <div class="range"><span class="note" style="width:70px">Styrka</span><input type="range" id="reverbAmt" min="0" max="1" step="0.05" value="0.35"><output id="reverbAmtO">35%</output></div>
+  <div class="switch"><span>Höj volymen</span><input type="checkbox" id="boost"></div>
+  <div class="range"><span class="note" style="width:70px">Nivå</span><input type="range" id="boostAmt" min="1" max="3" step="0.1" value="1.6"><output id="boostAmtO">1.6x</output></div>
+  <button class="btn" id="btnLoad" style="width:100%;margin-top:14px">Ladda verserna</button>
+  <p class="note" id="verseInfo"></p>
+</section>
+
+<section class="tab" id="t2">
+  <label class="f">Mall</label>
+  <div class="tpl" id="templates"></div>
+  <label class="f">Bakgrund</label>
+  <div class="chips" id="bgMode">
+    <button class="chip on" data-v="builtin">Animerad (inbyggd)</button>
+    <button class="chip" data-v="clips">Videoklipp</button>
+  </div>
+  <div id="clipsBox" style="display:none">
+    <div class="warn" id="noWorker">Lägg in din Worker-adress under ⚙ för att söka klipp från Pexels och Pixabay.</div>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="q" placeholder="Sök klipp, t.ex. clouds">
+      <select id="src" style="flex:0 0 120px"><option value="pexels">Pexels</option><option value="pixabay">Pixabay</option></select>
+    </div>
+    <div class="chips" id="suggest"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="btnSearch">Sök</button>
+      <button class="btn" id="btnAuto">✨ Välj åt mig</button>
+    </div>
+    <p class="note">Tryck på klipp för att välja dem. De visas i den ordning du väljer, ett per textsida. Klippens eget ljud tas alltid bort.</p>
+    <div class="grid" id="results"></div>
+    <button class="btn" id="btnMore" style="width:100%;margin-top:10px;display:none">Visa fler</button>
+  </div>
+  <label class="f">Mörka ner bakgrunden</label>
+  <div class="range"><input type="range" id="dim" min="0" max="0.85" step="0.05" value="0.45"><output id="dimO">45%</output></div>
+</section>
+
+<section class="tab" id="t3">
+  <label class="f" for="font">Arabiskt typsnitt</label>
+  <select id="font"></select>
+  <p class="note" id="fontPreview" style="font-size:30px;direction:rtl;text-align:center;color:var(--ink);margin:8px 0;line-height:1.9">﴿إِذۡ جَآءَهَا ٱلۡمُرۡسَلُونَ﴾</p>
+  <label class="f">Textstorlek</label>
+  <div class="range"><input type="range" id="size" min="0.6" max="1.6" step="0.05" value="1"><output id="sizeO">100%</output></div>
+  <label class="f" for="tr">Översättning</label>
+  <select id="tr">
+    <option value="sv.bernstrom">Svenska (Bernström)</option>
+    <option value="en.sahih">English (Sahih International)</option>
+    <option value="none">Ingen</option>
+  </select>
+  <label class="f">Textens placering</label>
+  <div class="chips" id="pos">
+    <button class="chip" data-v="top">Upptill</button>
+    <button class="chip on" data-v="center">Mitten</button>
+    <button class="chip" data-v="bottom">Nertill</button>
+  </div>
+  <label class="f">Max ord per sida (långa verser delas upp)</label>
+  <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
+  <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
+  <label class="f">Versmarkering</label>
+  <div class="chips" id="mark">
+    <button class="chip" data-v="ring">Versnummer <span style="font-family:'Uthmanic Hafs'">۝٤٣</span></button>
+    <button class="chip" data-v="brackets">Parenteser <span style="font-family:'Uthmanic Hafs'">﴿ ﴾</span></button>
+    <button class="chip" data-v="both">Båda</button>
+    <button class="chip" data-v="none">Inget</button>
+  </div>
+  <div class="switch"><span>Visa qarins namn</span><input type="checkbox" id="showReciter"></div>
+  <div class="switch"><span>Visa ljudkällan i videon</span><input type="checkbox" id="showCredit"></div>
+  <div class="switch"><span>Visa Yaqiin-loggan i videon</span><input type="checkbox" id="showLogo" checked></div>
+  <label class="f" for="wm">Vattenmärke (t.ex. ditt konto)</label>
+  <input type="text" id="wm" placeholder="@mittkonto">
+</section>
+
+<section class="tab" id="t4">
+  <label class="f">Format</label>
+  <div class="chips" id="aspect">
+    <button class="chip on" data-v="9:16">9:16 Reels/TikTok</button>
+    <button class="chip" data-v="1:1">1:1 Inlägg</button>
+    <button class="chip" data-v="16:9">16:9 YouTube</button>
+  </div>
+  <label class="f">Kvalitet</label>
+  <div class="chips" id="quality">
+    <button class="chip on" data-v="720">720p (snabbare)</button>
+    <button class="chip" data-v="1080">1080p</button>
+  </div>
+  <p class="note">Videon spelas in i realtid: en vers på 20 sekunder tar ungefär 20 sekunder. Håll skärmen på och stanna i appen under tiden.</p>
+  <div id="result"></div>
+  <div id="credits" class="note"></div>
+</section>
+</div>
+</main>
+
+<dialog id="dlgSettings">
+  <h3 style="margin-top:0">Inställningar</h3>
+  <label class="f" for="worker">Din Worker-adress (Cloudflare)</label>
+  <input type="url" id="worker" placeholder="https://yaqiin-proxy.dittnamn.workers.dev">
+  <p class="note">Behövs för videoklipp från Pexels/Pixabay och för att ljudet alltid ska gå att spela in. Se guiden i README.</p>
+  <div class="row" style="margin-top:14px">
+    <button class="btn" id="btnTestWorker">Testa</button>
+    <button class="btn primary" id="btnCloseSettings">Spara</button>
+  </div>
+  <p class="note" id="workerTest"></p>
+</dialog>
+<div id="toast"></div>
+
+<script>
+{
+// ---------------- state ----------------
+const $ = s => document.querySelector(s);
+const RECITERS = [
+  ['Alafasy_128kbps','Mishary Rashid Alafasy','مشاري راشد العفاسي'],
+  ['Abdul_Basit_Murattal_192kbps','Abdul Basit (murattal)','عبد الباسط عبد الصمد'],
+  ['Abdul_Basit_Mujawwad_128kbps','Abdul Basit (mujawwad)','عبد الباسط عبد الصمد'],
+  ['Minshawy_Murattal_128kbps','Muhammad Siddiq al-Minshawi','محمد صديق المنشاوي'],
+  ['Minshawy_Mujawwad_192kbps','al-Minshawi (mujawwad)','محمد صديق المنشاوي'],
+  ['Husary_128kbps','Mahmoud Khalil al-Husary','محمود خليل الحصري'],
+  ['Husary_Muallim_128kbps','al-Husary (muallim)','محمود خليل الحصري'],
+  ['Abdurrahmaan_As-Sudais_192kbps','Abdurrahman as-Sudais','عبد الرحمن السديس'],
+  ['Saood_ash-Shuraym_128kbps','Saud ash-Shuraim','سعود الشريم'],
+  ['MaherAlMuaiqly128kbps','Maher al-Muaiqly','ماهر المعيقلي'],
+  ['Yasser_Ad-Dussary_128kbps','Yasser ad-Dosari','ياسر الدوسري'],
+  ['Nasser_Alqatami_128kbps','Nasser al-Qatami','ناصر القطامي'],
+  ['Ghamadi_40kbps','Saad al-Ghamdi','سعد الغامدي'],
+  ['Hudhaify_128kbps','Ali al-Hudhaify','علي الحذيفي'],
+  ['Abu_Bakr_Ash-Shaatree_128kbps','Abu Bakr ash-Shatri','أبو بكر الشاطري'],
+  ['Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net','Ahmed al-Ajmi','أحمد بن علي العجمي'],
+  ['Hani_Rifai_192kbps','Hani ar-Rifai','هاني الرفاعي'],
+  ['Muhammad_Ayyoub_128kbps','Muhammad Ayyub','محمد أيوب'],
+  ['Muhammad_Jibreel_128kbps','Muhammad Jibreel','محمد جبريل'],
+  ['Mohammad_al_Tablaway_128kbps','Muhammad at-Tablawi','محمد الطبلاوي'],
+  ['Abdullah_Basfar_192kbps','Abdullah Basfar','عبد الله بصفر'],
+  ['Abdullaah_3awwaad_Al-Juhaynee_128kbps','Abdullah al-Juhany','عبد الله عواد الجهني'],
+  ['Salah_Al_Budair_128kbps','Salah al-Budair','صلاح البدير'],
+  ['Salaah_AbdulRahman_Bukhatir_128kbps','Salah Bukhatir','صلاح بوخاطر'],
+  ['Khaalid_Abdullaah_al-Qahtaanee_192kbps','Khalid al-Qahtani','خالد القحطاني'],
+  ['Abdullah_Matroud_128kbps','Abdullah Matroud','عبد الله مطرود'],
+  ['Muhsin_Al_Qasim_192kbps','Muhsin al-Qasim','محسن القاسم'],
+  ['Fares_Abbad_64kbps','Fares Abbad','فارس عباد'],
+  ['Ali_Jaber_64kbps','Ali Jaber','علي جابر'],
+  ['Ayman_Sowaid_64kbps','Ayman Suwaid','أيمن سويد'],
+  ['Ahmed_Neana_128kbps','Ahmed Neana','أحمد نعينع'],
+  ['Mustafa_Ismail_48kbps','Mustafa Ismail','مصطفى إسماعيل'],
+  ['Sahl_Yassin_128kbps','Sahl Yassin','سهل ياسين'],
+  ['Yaser_Salamah_128kbps','Yaser Salamah','ياسر سلامة'],
+  ['Akram_AlAlaqimy_128kbps','Akram al-Alaqimy','أكرم العلاقمي'],
+  ['Ali_Hajjaj_AlSuesy_128kbps','Ali Hajjaj as-Suesy','علي حجاج السويسي'],
+  ['khalefa_al_tunaiji_64kbps','Khalifa at-Tunaiji','خليفة الطنيجي'],
+  ['Muhammad_AbdulKareem_128kbps','Muhammad Abdulkareem','محمد عبد الكريم'],
+  ['aziz_alili_128kbps','Aziz Alili','عزيز عليلي'],
+  ['Karim_Mansoori_40kbps','Karim Mansoori','كريم منصوري'],
+  ['Ibrahim_Akhdar_64kbps','Ibrahim al-Akhdar','إبراهيم الأخضر'],
+];
+const TEMPLATES = {
+  yaqiin:{name:'Yaqiin guld', top:'#17120a', bot:'#000000', glow:'#d6a948', text:'#f7eed9', hl:'#e2b655', tr:'#cfc3a8', particles:'#f2d58a', bars:false},
+  standard:{name:'Standard', top:'#14213b', bot:'#070b16', glow:'#f0872d', text:'#f6efe2', hl:'#f0872d', tr:'#d5d9e3', particles:'#ffb46b', bars:false},
+  dark:{name:'Mörk elegant', top:'#0d0d10', bot:'#000000', glow:'#c9a45c', text:'#f3e9d2', hl:'#c9a45c', tr:'#bdb6a6', particles:'#e6cf9a', bars:false},
+  light:{name:'Ljus', top:'#f6efe3', bot:'#e7dcc8', glow:'#ffffff', text:'#2b2116', hl:'#b5651d', tr:'#5c5144', particles:'#ffffff', bars:false, lightBg:true},
+  cinema:{name:'Filmisk', top:'#1b1410', bot:'#050404', glow:'#ff9a4d', text:'#fff6e8', hl:'#ffb469', tr:'#e2d6c6', particles:'#ffcf9a', bars:true},
+  nature:{name:'Natur', top:'#1f3b2d', bot:'#0a140f', glow:'#cfe8a0', text:'#f4f8ef', hl:'#cfe8a0', tr:'#dfe8d6', particles:'#e8ffd0', bars:false},
+  calm:{name:'Lugn', top:'#1d2b4a', bot:'#3b2f56', glow:'#a7b8ff', text:'#f3f4ff', hl:'#b9c6ff', tr:'#d9dcf2', particles:'#cfd8ff', bars:false},
+};
+const FONTS = [
+  // name, label, line height, has the ۝ ayah ring, needs plain (non-Uthmani) text
+  ['Uthmanic Hafs', 'Uthmanic Hafs – Madinah-mushaf', 2.0, true, false],
+  ['Amiri Quran', 'Amiri Quran', 1.9, true, false],
+  ['Uthman Taha Naskh', 'Uthman Taha Naskh', 1.85, false, true],
+  ['Scheherazade New', 'Scheherazade', 1.75, true, false],
+  ['Noto Naskh Arabic', 'Noto Naskh', 1.75, true, false],
+  ['Amiri', 'Amiri (naskh)', 1.75, true, false],
+  ['Lateef', 'Lateef', 1.75, true, false],
+  ['Noto Nastaliq Urdu', 'Nastaliq', 2.3, true, false],
+  ['Aref Ruqaa', 'Ruqʿa (dekorativ)', 1.8, false, false],
+  ['Noto Kufi Arabic', 'Kufi', 1.8, true, false],
+  ['Reem Kufi', 'Reem Kufi (modern)', 1.8, false, false],
+];
+const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
+const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
+  template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
+let S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
+if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
+if (String(S.reciter || '').startsWith('w2q:ahmed-shaaban-ghazal')) S.reciter = DEF.reciter;
+S.favs = (S.favs || []).filter(v => !v.startsWith('w2q:ahmed-shaaban-ghazal'));
+const save = () => { try { localStorage.setItem('yaqiin-studio', JSON.stringify(S)); } catch (e) {} };
+
+let SURAHS = [];          // {number,name,englishName,numberOfAyahs}
+let VERSES = [];          // {n, ar, tr}
+let AUDIO = [];           // AudioBuffer per verse (online) or [one buffer] (upload)
+let TIMELINE = [];        // pages: {start,end,ar,tr,num,last,idx}
+let TOTAL = 0;
+let uploadBuf = null, trimA = 0, trimB = 0, UP_SYNC = null;
+let MQ = [];              // mp3quran reciters with verse timings
+let selected = [];        // chosen clips: {id,src,thumb,url,author,page}
+let videos = [];          // HTMLVideoElement per selected clip
+let results = [], page = 1;
+let ctx = null;           // AudioContext
+let running = null;       // {stop()}
+let versesKey = '';
+
+const toast = (m, ms = 3500) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); };
+const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const pad3 = n => String(n).padStart(3, '0');
+const proxy = url => S.worker ? S.worker.replace(/\/$/, '') + '/media?url=' + encodeURIComponent(url) : url;
+async function fetchAny(url, opts) {
+  const wantRange = !!(opts && opts.headers && opts.headers.Range);
+  try {
+    const ac = new AbortController(), r = await fetch(url, Object.assign({signal: ac.signal}, opts));
+    if (r.ok && (!wantRange || r.status === 206)) return r;
+    ac.abort();
+  } catch (e) {}
+  if (!S.worker) throw new Error('Ljudet blockerades av webbläsaren. Lägg in din Worker-adress under ⚙.');
+  const r = await fetch(proxy(url), opts);
+  if (r.status === 403) throw new Error('Din Worker tillåter inte den här sajten än. Se instruktionen om mp3quran.net.');
+  if (!r.ok) throw new Error('Kunde inte hämta ljudet (' + r.status + ').');
+  return r;
+}
+async function fetchJSONAny(url) { return (await fetchAny(url)).json(); }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------------- UI wiring ----------------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === b.dataset.tab));
+});
+function chips(id, key, cb) {
+  const box = $('#' + id);
+  const set = v => box.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === String(v)));
+  set(S[key]);
+  box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return;
+    S[key] = isNaN(+c.dataset.v) || c.dataset.v.includes(':') ? c.dataset.v : +c.dataset.v; set(S[key]); save(); cb && cb(); };
+}
+function bindInput(id, key, fmt, cb) {
+  const el = $('#' + id), out = $('#' + id + 'O');
+  if (el.type === 'checkbox') el.checked = !!S[key]; else el.value = S[key];
+  const upd = () => { S[key] = el.type === 'checkbox' ? el.checked : (el.type === 'range' || el.type === 'number') ? +el.value : el.value;
+    if (out) out.textContent = fmt(S[key]); save(); cb && cb(); };
+  if (out) out.textContent = fmt(S[key]);
+  el.addEventListener('input', upd); el.addEventListener('change', upd);
+}
+const pct = v => Math.round(v * 100) + '%';
+const POPULAR = [20, 92, 123, 217, 221, 245, 259, 273, 219, 86, 12, 54];
+const latin = folder => (folder.split('/audio/')[1] || '').split('/')[0].split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+function reciterName(v, ar) {
+  if (String(v).startsWith('w2q:')) { const r = w2qName(v.slice(4).split('|')[0]); return r ? (ar ? r.ar : r.en) : ''; }
+  if (String(v).startsWith('mq:')) { const r = MQ.find(r => 'mq:' + r.id === v); return r ? (ar ? r.name : r.latin) : ''; }
+  const r = RECITERS.find(r => r[0] === v); return r ? (ar ? r[2] : r[1]) : '';
+}
+function buildReciters() {
+  const q = ($('#rq').value || '').trim().toLowerCase();
+  const ok = t => !q || t.toLowerCase().includes(q);
+  const mqOpt = r => `<option value="mq:${r.id}">${esc(r.latin)} – ${esc(r.name)}${r.rewaya && r.rewaya !== 'حفص عن عاصم' ? ' (' + esc(r.rewaya) + ')' : ''}</option>`;
+  const favs = S.favs || [], notFav = v => !favs.includes(v);
+  const favOpts = favs.map(v => ({v, n: reciterName(v), a: reciterName(v, true)})).filter(f => f.n && ok(f.n + ' ' + f.a));
+  const pop = MQ.filter(r => POPULAR.includes(r.id) && notFav('mq:' + r.id) && ok(r.latin + ' ' + r.name)).sort((a, b) => POPULAR.indexOf(a.id) - POPULAR.indexOf(b.id));
+  const w2qOpt = r => `<option value="w2q:${esc(r.slug)}">${esc(r.en)} – ${esc(r.ar)}</option>`;
+  const wPin = W2Q_PINNED.filter(r => notFav('w2q:' + r.slug) && ok(r.en + ' ' + r.ar + ' ebada obada abadh mossad musaad'));
+  const wFound = q ? W2Q_FOUND.filter(r => notFav('w2q:' + r.slug)) : [];
+  const ea = RECITERS.filter(r => notFav(r[0]) && ok(r[1] + ' ' + r[2]));
+  const rest = MQ.filter(r => !POPULAR.includes(r.id) && notFav('mq:' + r.id) && ok(r.latin + ' ' + r.name));
+  const sel = $('#reciter');
+  sel.innerHTML = (favOpts.length ? `<optgroup label="⭐ Mina favoriter">${favOpts.map(f => `<option value="${esc(f.v)}">${esc(f.n)} – ${esc(f.a)}</option>`).join('')}</optgroup>` : '') + (pop.length ? `<optgroup label="Populära">${pop.map(mqOpt).join('')}</optgroup>` : '') +
+    (wPin.length ? `<optgroup label="Unga qurra (auto-synk)">${wPin.map(w2qOpt).join('')}</optgroup>` : '') +
+    (ea.length ? `<optgroup label="Klassiska (per vers)">${ea.map(r => `<option value="${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('')}</optgroup>` : '') +
+    (rest.length ? `<optgroup label="Fler qurra (mp3quran)">${rest.map(mqOpt).join('')}</optgroup>` : '') +
+    (wFound.length ? `<optgroup label="Fler från Way2Quran (auto-synk)">${wFound.map(w2qOpt).join('')}</optgroup>` : '');
+  if (q) w2qSearch(q);
+  if ([...sel.options].some(o => o.value === S.reciter)) sel.value = S.reciter;
+  else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
+  $('#adjBox').style.display = String(S.reciter).startsWith('w2q:') && W2Q_SYNC ? 'block' : 'none';
+  $('#w2qNote').style.display = $('#aiSyncRow').style.display = String(S.reciter).startsWith('w2q:') ? '' : 'none';
+  showW2QSurahs();
+  renderFavs();
+  if (q && !sel.options.length && q === w2qLastQ) {
+    $('#mqInfo').innerHTML = 'Hittade ingen qari som heter så. Den qarin finns inte i de öppna Koran-databaserna. <button class="chip" id="goUpload" style="margin-top:6px">Använd egen ljudfil i stället</button>';
+    $('#goUpload').onclick = () => { $('#rq').value = ''; buildReciters(); document.querySelector('#audioMode .chip[data-v=upload]').click(); };
+    return;
+  }
+  $('#mqInfo').textContent = MQ.length ? `${RECITERS.length + MQ.length} qurra att välja bland.` : 'Laddar fler qurra…';
+}
+async function loadMQ() {
+  let cached = null; try { cached = JSON.parse(localStorage.getItem('yaqiin-mq') || 'null'); } catch (e) {}
+  if (cached && Date.now() - cached.t < 7 * 864e5) MQ = cached.list;
+  else {
+    try {
+      const j = await fetchJSONAny('https://www.mp3quran.net/api/v3/ayat_timing/reads');
+      MQ = j.map(r => ({id: r.id, name: r.name, rewaya: r.rewaya, folder: r.folder_url, latin: latin(r.folder_url)}));
+      try { localStorage.setItem('yaqiin-mq', JSON.stringify({t: Date.now(), list: MQ})); } catch (e) {}
+    } catch (e) { $('#mqInfo').textContent = 'Kunde inte hämta fler qurra just nu.'; }
+  }
+  buildReciters();
+}
+function renderFavs() {
+  const favs = (S.favs || []).filter(v => reciterName(v));
+  $('#favChips').innerHTML = favs.map(v => `<button class="chip${v === S.reciter ? ' on' : ''}" data-v="${esc(v)}">⭐ ${esc(reciterName(v))}</button>`).join('');
+  const isFav = (S.favs || []).includes(S.reciter);
+  $('#favBtn').textContent = isFav ? '★' : '☆'; $('#favBtn').style.color = isFav ? 'var(--acc)' : '';
+  $('#favBtn').title = isFav ? 'Ta bort från favoriter' : 'Spara som favorit';
+}
+function pickReciter(v) { S.reciter = v; save(); AUDIO = []; versesKey = ''; W2Q_SYNC = null; $('#rq').value = ''; buildReciters(); }
+$('#favChips').onclick = e => { const c = e.target.closest('.chip'); if (c) { pickReciter(c.dataset.v); toast(reciterName(c.dataset.v) + ' vald.', 1500); } };
+$('#favBtn').onclick = () => {
+  const favs = S.favs = S.favs || [], i = favs.indexOf(S.reciter);
+  if (i >= 0) { favs.splice(i, 1); toast('Borttagen från favoriter.', 1500); } else { favs.push(S.reciter); toast('⭐ ' + reciterName(S.reciter) + ' sparad som favorit.', 1800); }
+  save(); buildReciters();
+};
+$('#rq').addEventListener('input', buildReciters);
+$('#reciter').addEventListener('change', () => { S.reciter = $('#reciter').value; save(); AUDIO = []; versesKey = ''; W2Q_SYNC = null; buildReciters(); });
+bindInput('from', 'from', null, invalidate); bindInput('to', 'to', null, invalidate);
+bindInput('reverb', 'reverb'); bindInput('reverbAmt', 'reverbAmt', pct);
+bindInput('boost', 'boost'); bindInput('boostAmt', 'boostAmt', v => v.toFixed(1) + 'x');
+$('#font').innerHTML = FONTS.map(f => `<option value="${f[0]}">${f[1]}</option>`).join('');
+const fontPrev = () => { $('#fontPreview').style.fontFamily = `"${S.font}", serif`; };
+bindInput('dim', 'dim', pct, draw0); bindInput('font', 'font', null, () => { fontPrev(); loadFont().then(draw0); }); fontPrev();
+bindInput('size', 'size', pct, rebuildAndDraw); bindInput('tr', 'tr', null, invalidate);
+bindInput('wpp', 'wpp', v => v, rebuildAndDraw);
+bindInput('showSurah', 'showSurah', null, draw0); bindInput('aiSync', 'aiSync', null, () => { W2Q_SYNC = null; AUDIO = []; }); chips('mark', 'mark', draw0);
+bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
+bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
+chips('audioMode', 'audioMode', () => { showAudioMode(); invalidate(); });
+chips('bgMode', 'bgMode', () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none'; draw0(); });
+chips('pos', 'pos', draw0); chips('aspect', 'aspect', resize); chips('quality', 'quality', resize);
+$('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none';
+$('#noWorker').style.display = S.worker ? 'none' : 'block';
+function showAudioMode() { $('#onlineBox').style.display = S.audioMode === 'online' ? 'block' : 'none'; $('#uploadBox').style.display = S.audioMode === 'upload' ? 'block' : 'none'; }
+showAudioMode();
+
+$('#templates').innerHTML = Object.entries(TEMPLATES).map(([k, t]) =>
+  `<button data-v="${k}" style="background:linear-gradient(${t.top},${t.bot})"><span style="color:${t.hl}">${esc(t.name)}</span></button>`).join('');
+const setTpl = () => $('#templates').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.template));
+setTpl();
+$('#templates').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.template = b.dataset.v; setTpl(); save(); draw0(); };
+
+$('#btnSettings').onclick = () => $('#dlgSettings').showModal();
+$('#btnCloseSettings').onclick = () => $('#dlgSettings').close();
+$('#btnTestWorker').onclick = async () => {
+  const o = $('#workerTest'); o.textContent = 'Testar…';
+  try { const r = await fetch(S.worker.replace(/\/$/, '') + '/ping'); const j = await r.json();
+    o.textContent = `Fungerar! Pexels: ${j.pexels ? 'nyckel finns' : 'saknar nyckel'}, Pixabay: ${j.pixabay ? 'nyckel finns' : 'saknar nyckel'}.`;
+  } catch (e) { o.textContent = 'Fick inget svar. Kontrollera adressen (den ska börja med https://).'; }
+};
+
+function invalidate() { versesKey = ''; VERSES = []; AUDIO = []; TIMELINE = []; W2Q_SYNC = null; $('#verseInfo').textContent = ''; }
+
+// ---------------- data ----------------
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); }
+async function loadSurahs() {
+  try {
+    let cached = null; try { cached = JSON.parse(localStorage.getItem('ayat-surahs') || 'null'); } catch (e) {}
+    SURAHS = cached || (await getJSON('https://api.alquran.cloud/v1/surah')).data.map(s => ({number:s.number, name:s.name, englishName:s.englishName, numberOfAyahs:s.numberOfAyahs}));
+    try { localStorage.setItem('ayat-surahs', JSON.stringify(SURAHS)); } catch (e) {}
+  } catch (e) { toast('Kunde inte hämta listan med suror. Kontrollera internet.'); return; }
+  $('#surah').innerHTML = SURAHS.map(s => `<option value="${s.number}">${s.number}. ${esc(s.englishName)} – ${esc(s.name)}</option>`).join('');
+  $('#surah').value = S.surah; clampAyat();
+  $('#surah').onchange = () => { S.surah = +$('#surah').value; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs); $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); };
+}
+const curSurah = () => SURAHS.find(s => s.number === S.surah) || {numberOfAyahs:286, name:'', englishName:''};
+function clampAyat() { const m = curSurah().numberOfAyahs; $('#from').max = $('#to').max = m; }
+
+async function loadVerses() {
+  const n = curSurah().numberOfAyahs;
+  S.from = Math.max(1, Math.min(n, S.from | 0)); S.to = Math.max(S.from, Math.min(n, S.to | 0, S.from + 29));
+  $('#from').value = S.from; $('#to').value = S.to; save();
+  const key = [S.surah, S.from, S.to, S.tr].join('|');
+  if (key === versesKey && VERSES.length) return;
+  const eds = ['quran-uthmani', 'en.sahih'].concat(S.tr === 'none' || S.tr === 'en.sahih' ? [] : [S.tr]).join(',');
+  const pick = (j, id) => (j.data.find(d => d.edition && d.edition.identifier === id) || {}).text || '';
+  const list = [];
+  for (let a = S.from; a <= S.to; a++) list.push(a);
+  const out = await Promise.all(list.map(a => getJSON(`https://api.alquran.cloud/v1/ayah/${S.surah}:${a}/editions/${eds}`)));
+  VERSES = out.map((j, i) => {
+    let ar = pick(j, 'quran-uthmani').trim();
+    const num = list[i];
+    if (num === 1 && S.surah !== 1 && S.surah !== 9) {   // the API prefixes the basmala to verse 1
+      const w = ar.split(/\s+/); if (w[0].startsWith('بِسْمِ') || w[0].startsWith('بِّسْمِ')) ar = w.slice(4).join(' ');
+    }
+    const en = pick(j, 'en.sahih').trim();
+    return {n: num, ar, en, tr: S.tr === 'none' ? '' : S.tr === 'en.sahih' ? en : pick(j, S.tr).trim()};
+  });
+  versesKey = key; AUDIO = [];
+}
+
+async function ensureCtx() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') await ctx.resume();
+  return ctx;
+}
+async function decode(buf) { const c = await ensureCtx(); return await new Promise((res, rej) => c.decodeAudioData(buf, res, rej)); }
+async function loadAudio(progress) {
+  if (S.audioMode === 'upload') {
+    if (!uploadBuf) throw new Error('Välj en ljudfil först (fliken Vers & ljud).');
+    AUDIO = [sliceBuf(uploadBuf, trimA, trimB)]; return;
+  }
+  if (AUDIO.length === VERSES.length && AUDIO.length) return;
+  if (String(S.reciter).startsWith('mq:')) return loadMQAudio(progress);
+  if (String(S.reciter).startsWith('w2q:')) return loadW2QAudio(progress);
+  let done = 0;
+  AUDIO = await Promise.all(VERSES.map(async v => {
+    const url = `https://everyayah.com/data/${S.reciter}/${pad3(S.surah)}${pad3(v.n)}.mp3`;
+    let r;
+    try { r = await fetch(proxy(url)); } catch (e) { throw new Error(S.worker ? 'Kunde inte hämta ljudet.' : 'Ljudet blockerades av webbläsaren. Lägg in din Worker-adress under ⚙.'); }
+    if (!r.ok) throw new Error('Ljudet för vers ' + v.n + ' saknas hos denna qari (' + r.status + ').');
+    const b = await decode(await r.arrayBuffer());
+    progress && progress(++done / VERSES.length);
+    return b;
+  }));
+}
+function sliceBuf(buf, a, b, fadeIn = true, fadeOut = true) {
+  const c = ctx, sr = buf.sampleRate;
+  const i0 = Math.max(0, Math.round(a * sr)), i1 = Math.min(buf.length, Math.round(b * sr)), n = Math.max(1, i1 - i0);
+  const out = c.createBuffer(buf.numberOfChannels, n, sr), fade = Math.min(Math.floor(sr * 0.02), n >> 2);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = out.getChannelData(ch); d.set(buf.getChannelData(ch).subarray(i0, i0 + n));
+    for (let i = 0; i < fade; i++) { const k = i / fade; if (fadeIn) d[i] *= k; if (fadeOut) d[n - 1 - i] *= k; }
+  }
+  return out;
+}
+// MP3 helpers: find where a given millisecond sits in the file, so only that part is downloaded.
+const BR1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], BR2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+const SR = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]};
+function mp3Info(b, i) {
+  const ver = (b[i + 1] >> 3) & 3, bri = b[i + 2] >> 4, sri = (b[i + 2] >> 2) & 3, mono = (b[i + 3] >> 6) === 3;
+  const info = {bitrate: (ver === 3 ? BR1 : BR2)[bri] || 0, sr: (SR[ver] || SR[3])[sri] || 44100, spf: ver === 3 ? 1152 : 576};
+  const side = ver === 3 ? (mono ? 17 : 32) : (mono ? 9 : 17), x = i + 4 + side;
+  const tag = String.fromCharCode(b[x], b[x + 1], b[x + 2], b[x + 3]);
+  if (tag === 'Xing' || tag === 'Info') {
+    const fl = (b[x + 4] << 24 | b[x + 5] << 16 | b[x + 6] << 8 | b[x + 7]) >>> 0; let p = x + 8;
+    const rd = () => { const v = (b[p] << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]) >>> 0; p += 4; return v; };
+    if (fl & 1) info.frames = rd(); if (fl & 2) info.bytes = rd(); if (fl & 4) { info.toc = Array.from(b.subarray(p, p + 100)); p += 100; }
+    info.vbr = tag === 'Xing';
+  }
+  return info;
+}
+async function mp3Map(url, durHint) {
+  let r = await fetchAny(url, {headers: {Range: 'bytes=0-9'}});
+  let size = parseInt((r.headers.get('Content-Range') || '').split('/')[1]) || 0;
+  const h = new Uint8Array(await r.arrayBuffer());
+  let start = 0;
+  if (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) start = 10 + ((h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | (h[9] & 127)) + (h[5] & 0x10 ? 10 : 0);
+  r = await fetchAny(url, {headers: {Range: `bytes=${start}-${start + 8191}`}});
+  const fb = new Uint8Array(await r.arrayBuffer());
+  let i = 0; while (i < fb.length - 4 && !(fb[i] === 0xFF && (fb[i + 1] & 0xE0) === 0xE0 && (fb[i + 2] >> 4) !== 15)) i++;
+  start += i;
+  if (!size) { try { const hr = await fetch(url, {method: 'HEAD'}); size = +hr.headers.get('Content-Length') || 0; } catch (e) {} }
+  const info = mp3Info(fb, i);
+  let at, dur = 0;
+  if (info.vbr && info.toc && info.bytes && info.frames) {
+    dur = info.frames * info.spf / info.sr * 1000;
+    at = ms => { const p = Math.max(0, Math.min(99.99, ms / dur * 100)), k = Math.floor(p), a = info.toc[k], b = k < 99 ? info.toc[k + 1] : 256; return start + Math.round((a + (b - a) * (p - k)) / 256 * info.bytes); };
+  } else if (info.bitrate && !info.vbr) { at = ms => start + Math.round(ms * info.bitrate / 8); if (size) dur = (size - start) * 8 / info.bitrate; }
+  else { dur = durHint || 1; at = ms => start + Math.round((size - start) * ms / dur); }
+  const clampB = b => Math.max(start, size ? Math.min(size - 1, b) : b);
+  return {url, start, size, dur, at, clampB};
+}
+async function fetchRange(map, ms0, ms1) {
+  const b0 = map.clampB(map.at(ms0)), b1 = map.clampB(map.at(ms1));
+  const key = `${map.url}#${b0}-${b1}`;            // keep downloaded pieces, so the next load is instant
+  let ab = null, store = null;
+  try { store = await caches.open('yaqiin-audio'); const hit = await store.match(key); if (hit) ab = await hit.arrayBuffer(); } catch (e) {}
+  if (!ab) {
+    const r = await fetchAny(map.url, {headers: {Range: `bytes=${b0}-${b1}`}}); ab = await r.arrayBuffer();
+    try { if (store) await store.put(key, new Response(ab.slice(0))); } catch (e) {}
+  }
+  return decode(ab);
+}
+async function loadMQAudio(progress) {
+  const rec = MQ.find(r => 'mq:' + r.id === S.reciter);
+  if (!rec) throw new Error('Qarin hittades inte. Välj en annan.');
+  const timing = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=${rec.id}`);
+  const T = {}; timing.forEach(e => T[e.ayah] = e);
+  if (!T[S.from] || !T[S.to]) throw new Error('Den här qarin saknar tidsdata för sura ' + S.surah + '. Välj en annan qari.');
+  progress && progress(0.15);
+  const map = await mp3Map(rec.folder + pad3(S.surah) + '.mp3', Math.max(...timing.map(e => e.end_time || 0)));
+  progress && progress(0.3);
+  const s0 = T[S.from].start_time, e0 = T[S.to].end_time, a0 = Math.max(0, s0 - 1500);
+  const buf = await fetchRange(map, a0, e0 + 1200);
+  progress && progress(0.9);
+  const off = (s0 - a0) / 1000;
+  AUDIO = VERSES.map(v => sliceBuf(buf, off + (T[v.n].start_time - s0) / 1000, off + (T[v.n].end_time - s0) / 1000));
+  progress && progress(1);
+}
+
+// ---------- Way2Quran: whole-surah recordings without verse timings -> automatic verse sync
+const W2Q_API = 'https://way2quran.com/api/public/v1';
+const W2Q_PINNED = [
+  {slug: 'muhammad-abadh', en: 'Muhammad Ebada', ar: 'محمد عبادة'},
+  {slug: 'abdul-rahman-musaad', en: 'Abdul Rahman Mossad', ar: 'عبد الرحمن مسعد'},
+];
+let W2Q_FOUND = [], W2Q_INFO = {}, W2Q_CREDIT = null, W2Q_SYNC = null, adjA = 0, adjB = 0;
+const w2qName = slug => W2Q_PINNED.concat(W2Q_FOUND).find(r => r.slug === slug);
+async function w2qReciter(slug) {
+  if (!W2Q_INFO[slug]) W2Q_INFO[slug] = (await (await fetch(`${W2Q_API}/reciters/${slug}`)).json()).data;
+  return W2Q_INFO[slug];
+}
+let w2qTimer = 0, w2qLastQ = '';
+function w2qSearch(q) {
+  if (q.length < 3 || q === w2qLastQ) return; clearTimeout(w2qTimer);
+  w2qTimer = setTimeout(async () => {
+    w2qLastQ = q;
+    try {
+      const j = await (await fetch(`${W2Q_API}/reciters?q=${encodeURIComponent(q)}&pageSize=20`)).json();
+      W2Q_FOUND = (j.data || []).filter(r => !W2Q_PINNED.some(p => p.slug === r.slug)).map(r => ({slug: r.slug, en: r.nameEn, ar: r.nameAr}));
+      buildReciters();
+    } catch (e) {}
+  }, 350);
+}
+function pauseList(buf) {
+  const sr = buf.sampleRate, hop = Math.round(sr * 0.02), a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : a;
+  const n = Math.floor(buf.length / hop), env = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = i * hop, e = k + hop; k < e; k++) { const v = (a[k] + b[k]) * 0.5; s += v * v; } env[i] = Math.sqrt(s / hop); }
+  const srt = Array.from(env).sort((x, y) => x - y), p10 = srt[Math.floor(n * 0.1)], med = srt[Math.floor(n * 0.5)];
+  const thr = Math.max(p10 * 3, med * 0.12, 1e-4), out = [];
+  let i0 = -1;
+  for (let i = 0; i <= n; i++) {
+    const quiet = i < n && env[i] < thr;
+    if (quiet && i0 < 0) i0 = i;
+    if (!quiet && i0 >= 0) { if (i - i0 >= 12) out.push({s: i0 * 0.02, e: i * 0.02}); i0 = -1; }
+  }
+  return out;
+}
+// Fit the reference reciter's verse boundaries onto the pauses of this recording.
+function alignBoundaries(P, refT, j0, len, rho0) {
+  const step = 0.05, N = Math.ceil(len / step) + 1, D = new Float32Array(N).fill(99);
+  P.forEach(p => { for (let i = Math.max(0, Math.floor((p.s - 3) / step)); i < Math.min(N, Math.ceil((p.e + 3) / step)); i++) {
+    const t = i * step, d = t < p.s - 0.15 ? p.s - 0.15 - t : t > p.e + 0.15 ? t - p.e - 0.15 : 0; if (d < D[i]) D[i] = d; } });
+  const g = d => Math.exp(-(d / 0.5) * (d / 0.5));
+  let best = {score: -1};
+  for (let k = -15; k <= 15; k++) {
+    const rho = rho0 * (1 + k * 0.01);
+    for (let i = 0; i < N; i++) {
+      const s0 = i * step; let sc = 0, cnt = 0;
+      for (const t of refT) { const x = s0 + rho * (t - refT[j0]); if (x < 0 || x > len) continue; const ii = Math.round(x / step); sc += g(D[ii]); cnt++; }
+      if (cnt >= 3 && sc > best.score) best = {score: sc, s0, rho, cnt};
+    }
+  }
+  return best;
+}
+async function loadW2QAudio(progress) {
+  const [slug, rec0] = S.reciter.slice(4).split('|');
+  const info = await w2qReciter(slug);
+  const recs = info.recitations || [];
+  const recObj = recs.find(r => r.slug === rec0) || recs.find(r => r.slug === 'hafs-an-asim') || recs[0];
+  if (!recObj || !recObj.surahs.includes(S.surah)) throw new Error(`${info.nameEn} har inte sura ${S.surah} hos Way2Quran. Finns: ${(recObj ? recObj.surahs : []).join(', ')}.`);
+  const a = (await (await fetch(`${W2Q_API}/audio/${slug}/${recObj.slug}/${S.surah}`)).json()).data;
+  W2Q_CREDIT = a.credit; progress && progress(0.1);
+  const refJ = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=123`);
+  const R = {}; refJ.forEach(e => R[e.ayah] = e);
+  const nAy = curSurah().numberOfAyahs, refEnd = Math.max(...refJ.map(e => e.end_time || 0));
+  const map = await mp3Map(a.url, refEnd);
+  progress && progress(0.2);
+  if (!map.dur) throw new Error('Kunde inte läsa ljudfilens längd.');
+  const rho0 = map.dur / refEnd;                                         // tempo vs. reference reciter
+  const ctxA = Math.max(1, S.from - 6), ctxB = Math.min(nAy, S.to + 6);
+  const refB = []; for (let j = ctxA; j <= ctxB; j++) refB.push(R[j].start_time / 1000);
+  refB.push((ctxB < nAy ? R[ctxB + 1].start_time : R[ctxB].end_time) / 1000);
+  const j0 = S.from - ctxA, j1 = S.to + 1 - ctxA;
+  let fit = null, buf = null, w0 = 0;
+  for (const M of [Math.max(45, 0.06 * rho0 * refB[j0]), Math.max(120, 0.15 * rho0 * refB[j0])]) {
+    const est0 = rho0 * refB[j0], est1 = rho0 * refB[j1];
+    w0 = Math.max(0, est0 - M); const w1 = Math.min(map.dur / 1000, est1 + M);
+    progress && progress(0.3);
+    buf = await fetchRange(map, w0 * 1000, w1 * 1000);
+    progress && progress(0.75);
+    const P = pauseList(buf);
+    fit = alignBoundaries(P, refB, j0, buf.duration, rho0);
+    fit.P = P;
+    if (fit.score / fit.cnt > 0.45) break;
+  }
+  const P = fit.P, snap = t => { let bp = null, bd = 1.2; P.forEach(p => { const d = t < p.s ? p.s - t : t > p.e ? t - p.e : 0; if (d < bd) { bd = d; bp = p; } }); return bp; };
+  const AS = [], AE = [];                       // boundaries for every context verse, so the user can shift by whole verses
+  for (let j = 0; j < refB.length; j++) {
+    const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
+    AS.push(Math.min(buf.duration, Math.max(0, p ? Math.max(p.s, p.e - 0.12) : t)));
+    AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
+  }
+  let ai = 0;
+  const SK = 'yaqiin-sync', skey = [S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
+  const saved = S.aiSync !== false && syncDB[skey];
+  if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
+  else if (S.aiSync !== false) {
+    try {
+      const r = await asrRefine(buf, P, AS.slice(j0, j1 + 1), S.from, (txt, k) => status(txt, 0.75 + 0.2 * k));
+      r.forEach((t, i) => { if (t == null) return; const j = j0 + i, p = snap(t); AS[j] = t; AE[j] = p ? Math.min(p.e, p.s + 0.3) : t + 0.1; ai++; });
+      dlog('ai refined', ai, 'of', r.length);
+      if (ai) { syncDB[skey] = {AS, AE, ai, t: Date.now()};
+        const ks = Object.keys(syncDB).sort((a, b) => syncDB[b].t - syncDB[a].t); ks.slice(60).forEach(k => delete syncDB[k]);
+        try { localStorage.setItem(SK, JSON.stringify(syncDB)); } catch (e) {} }
+    } catch (e) { dlog('ai failed', String(e), e && e.message, e && e.stack); toast('AI-synken kunde inte starta, vanlig synk används.', 5000); }
+  }
+  W2Q_SYNC = {buf, AS, AE, j0, j1, shift: 0, quality: ai ? 1 : fit.score / fit.cnt};
+  w2qApplyShift();
+  adjA = 0; adjB = 0; $('#adjA').value = 0; $('#adjB').value = 0; $('#adjAO').textContent = '0.0 s'; $('#adjBO').textContent = '0.0 s';
+  sliceW2Q();
+  if (S.aiSync !== false && ai) { try { await phraseSync((txt, k) => status(txt, 0.75 + 0.2 * k)); } catch (e) { dlog('phrase sync failed', String(e)); } }
+  $('#adjBox').style.display = 'block';
+  if (!ai && W2Q_SYNC.quality < 0.45) toast('Versgränserna kan vara lite osäkra här – lyssna och justera början/slutet vid behov.', 6000);
+  progress && progress(1);
+}
+async function showW2QSurahs() {
+  const box = $('#w2qSurahs'); box.innerHTML = '';
+  if (!String(S.reciter).startsWith('w2q:')) return;
+  try {
+    const [slug, rec0] = S.reciter.slice(4).split('|'), info = await w2qReciter(slug), recs = info.recitations || [];
+    const r = recs.find(x => x.slug === rec0) || recs.find(x => x.slug === 'hafs-an-asim') || recs[0];
+    if (!r || r.surahs.length >= 114 || !String(S.reciter).startsWith('w2q:' + slug)) return;
+    const name = n => (SURAHS.find(x => x.number === n) || {englishName: ''}).englishName;
+    box.innerHTML = `<p class="note" style="margin-bottom:0">${esc(reciterName(S.reciter))} finns i ${r.surahs.length} suror. Tryck för att välja:</p><div class="chips">` +
+      r.surahs.map(n => `<button class="chip${n === S.surah ? ' on' : ''}" data-n="${n}">${n}. ${esc(name(n))}</button>`).join('') + '</div>';
+    box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return;
+      S.surah = +c.dataset.n; $('#surah').value = S.surah; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs);
+      $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); toast('Sura ' + S.surah + ' vald. Välj verser och tryck Ladda verserna.'); };
+  } catch (e) {}
+}
+// ---------- AI verse recognition (Whisper tiny fine-tuned on Quran recitation, runs on the phone)
+const ASR_MODEL = 'omartariq612/whisper-tiny-ar-quran-onnx', ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+if (/[?&]debug/.test(location.search)) document.addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('beforeend', '<pre id="dbg" style="white-space:pre-wrap;font-size:11px;padding:8px"></pre>'));
+let asrP = null; const DBG = /[?&]debug/.test(location.search), dlog = (...a) => { if (!DBG) return; console.log(...a); const d = $('#dbg'); if (d) d.textContent += a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n'; };
+function getASR(progress) {
+  if (!asrP) asrP = (async () => {
+    const T = await import(ASR_LIB);
+    T.env.allowLocalModels = false;
+    const files = {};
+    return await T.pipeline('automatic-speech-recognition', ASR_MODEL, {device: 'wasm', dtype: {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]},
+      progress_callback: e => { if (e.status === 'progress' && e.total) { files[e.file] = [e.loaded, e.total]; const v = Object.values(files);
+        progress && progress(v.reduce((a, x) => a + x[0], 0) / Math.max(1, v.reduce((a, x) => a + x[1], 0))); } }});
+  })().catch(e => { asrP = null; throw e; });
+  return asrP;
+}
+const arNorm = t => (t || '').normalize('NFC').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^\u0621-\u064A]/g, '');
+function editSim(a, b, freeStart) {             // 1 = a matches b perfectly; trailing part of b is free, and leading part too if freeStart
+  a = a.slice(0, 45); if (a.length < 5) return 0; if (!freeStart) b = b.slice(0, a.length + 12);
+  let prev = Array.from({length: b.length + 1}, (_, j) => freeStart ? 0 : j), cur = new Array(b.length + 1);
+  for (let i = 1; i <= a.length; i++) { cur[0] = i;
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev]; }
+  let m = Infinity, end = 0; prev.forEach((v, j) => { if (v < m) { m = v; end = j; } }); editSim.end = end;
+  return 1 - m / a.length;
+}
+const prefixSim = (a, b) => editSim(a, b, false), insideSim = (a, b) => editSim(a, b, true);
+let SURAH_PLAIN = {};
+async function plainSurah(n) {
+  if (!SURAH_PLAIN[n]) {
+    const v = (await getJSON(`https://api.alquran.cloud/v1/surah/${n}/quran-simple-clean`)).data.ayahs.map(a => arNorm(a.text)), B = arNorm('بسم الله الرحمن الرحيم');
+    if (n !== 1 && v[0].startsWith(B)) v[0] = v[0].slice(B.length);   // the API puts the basmala in front of verse 1
+    SURAH_PLAIN[n] = v;
+  }
+  return SURAH_PLAIN[n];
+}
+async function to16k(buf, a, b) {
+  const sr = buf.sampleRate, i0 = Math.max(0, Math.floor(a * sr)), i1 = Math.min(buf.length, Math.floor(b * sr)), n = Math.max(1, i1 - i0);
+  const src = new AudioBuffer({length: n, sampleRate: sr, numberOfChannels: 1}), d = src.getChannelData(0), c0 = buf.getChannelData(0), c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : c0;
+  for (let i = 0; i < n; i++) d[i] = (c0[i0 + i] + c1[i0 + i]) * 0.5;
+  const oc = new OfflineAudioContext(1, Math.ceil(n * 16000 / sr), 16000), s = oc.createBufferSource(); s.buffer = src; s.connect(oc.destination); s.start();
+  return (await oc.startRendering()).getChannelData(0);
+}
+// For each verse start (and the end of the last verse) find the pause where the reciter really begins that verse.
+async function asrRefine(buf, P, est, firstAyah, progress) {
+  const asr = await getASR(k => progress && progress('Laddar AI-modellen (bara första gången)…', k * 0.5));
+  const plain = await plainSurah(S.surah), nAy = plain.length, V = n => plain[n - 1] || '', out = [];
+  const OPEN = arNorm('أعوذ بالله من الشيطان الرجيم') + (S.surah === 9 || S.surah === 1 ? '' : arNorm('بسم الله الرحمن الرحيم'));
+  const before = ay => ay > 1 ? V(ay - 1) : OPEN;                 // what is recited just before this verse
+  const cache = {}, hear = async t => { const k = t.toFixed(2); if (!(k in cache)) {
+    const r = await asr(await to16k(buf, t, t + 5.5), {language: 'arabic', task: 'transcribe'}); cache[k] = arNorm(r.text); dlog(`  t=${k} heard=${r.text}`); } return cache[k]; };
+  let delta = 0, lastT = -1, rate = 3.5, t0 = performance.now(), firstFound = null;   // rate = letters per second
+  for (let i = 0; i < est.length; i++) {
+    const ay = firstAyah + i; if (ay > nAy) { out.push(null); continue; }
+    let e0 = est[i] + delta; const all = [e0].concat(P.map(p => Math.max(p.s, p.e - 0.12))).filter(t => t > 0 && t < buf.duration - 2);
+    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0, best = null;
+    while (tries < 10) {
+      const c = all.filter(t => t >= lo && t <= hi && !(t.toFixed(2) in cache) && Math.abs(t - e0) < 70).sort((x, y) => Math.abs(x - e0) - Math.abs(y - e0))[0];
+      if (c == null) break; tries++;
+      progress && progress(`AI lyssnar efter vers ${ay}…`, 0.5 + 0.5 * (i + Math.min(tries, 6) / 7) / est.length);
+      const h = await hear(c);
+      const sT = prefixSim(h, V(ay) + V(ay + 1)), sP = Math.max(prefixSim(h, before(ay) + V(ay)), ay === 1 ? insideSim(h, OPEN) : 0), sN = prefixSim(h, V(ay + 1) + V(ay + 2));
+      dlog(`v${ay} t=${c.toFixed(2)} start=${sT.toFixed(2)} prevStart=${sP.toFixed(2)} nextStart=${sN.toFixed(2)}`);
+      const margin = sT - Math.max(sP, sN);
+      if (sT >= 0.75 && margin >= 0.15) {
+        found = c;
+        if (sT < 0.92) {                                   // maybe we started a word late: try the pause just before
+          const e = all.filter(t => t >= c - 3 && t <= c - 0.3 && t > lastT + 0.8 && !(t.toFixed(2) in cache)).sort((x, y) => y - x)[0];
+          if (e != null) { const h2 = await hear(e), s2 = prefixSim(h2, V(ay) + V(ay + 1));
+            const m2 = s2 - Math.max(prefixSim(h2, before(ay) + V(ay)), prefixSim(h2, V(ay + 1) + V(ay + 2)));
+            dlog(`  earlier? t=${e.toFixed(2)} start=${s2.toFixed(2)}`);
+            if (s2 >= sT - 0.05 && m2 >= 0.1 && insideSim(h2, before(ay)) < 0.6) found = e; }
+        }
+        break;
+      }
+      const inP = insideSim(h, before(ay)), endP = editSim.end;
+      const inT = h.length >= 8 ? insideSim(h, V(ay) + V(ay + 1)) : 0, endT = editSim.end;
+      if (inP >= 0.6 && inP >= inT) {                     // still in what comes before -> later; jump to where it should end
+        lo = c + 0.5; e0 = c + 4.5 + (before(ay).length - endP) / rate; dlog(`  -> before, expect ~${e0.toFixed(1)}`);
+      } else if (inT >= 0.7) {                            // already inside this verse (or the next) -> earlier
+        hi = c - 0.5; e0 = c - Math.max(0, endT - h.length) / rate; dlog(`  -> inside, expect ~${e0.toFixed(1)}`);
+      } else if (sT >= 0.6 && margin >= 0.1) {             // close: remember, try a little later
+        if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3);
+      }
+    }
+    if (found == null && best) found = best.t;
+    if (found != null) {
+      if (firstFound) { let n = 0; for (let a = firstFound.ay; a < ay; a++) n += V(a).length; rate = Math.min(9, Math.max(1.5, n / (found - firstFound.t))); } else firstFound = {ay, t: found};
+      out.push(found); delta = found - est[i]; lastT = found;
+    } else { out.push(null); }
+    dlog(`  v${ay} done at ${((performance.now() - t0) / 1000).toFixed(1)} s, rate ${rate.toFixed(2)}`);
+  }
+  return out;
+}
+// Where in the verse is the reciter? Matches heard words anywhere in the text, so repeated phrases are found too.
+function locate(a, b) {
+  if (a.length < 4 || !b.length) return {sim: 0, start: 0, end: 0};
+  a = a.slice(0, 220);
+  let prev = new Array(b.length + 1).fill(0), pst = Array.from({length: b.length + 1}, (_, j) => j), cur = new Array(b.length + 1), cst = new Array(b.length + 1);
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i; cst[0] = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const d = prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), up = prev[j] + 1, lf = cur[j - 1] + 1;
+      if (d <= up && d <= lf) { cur[j] = d; cst[j] = pst[j - 1]; } else if (up <= lf) { cur[j] = up; cst[j] = pst[j]; } else { cur[j] = lf; cst[j] = cst[j - 1]; }
+    }
+    [prev, cur] = [cur, prev]; [pst, cst] = [cst, pst];
+  }
+  let m = Infinity, end = 0; prev.forEach((v, j) => { if (v < m) { m = v; end = j; } });
+  return {sim: 1 - m / a.length, start: pst[end], end};
+}
+async function phraseSync(progress) {
+  const W = W2Q_SYNC; if (!W || !W.B) return;
+  const plain = await plainSurah(S.surah), PK = 'yaqiin-phr';
+  let db = {}; try { db = JSON.parse(localStorage.getItem(PK) || '{}'); } catch (e) {}
+  const todo = VERSES.map((v, i) => i).filter(i => splitPages(VERSES[i]).length > 1);
+  W.PHR = [];
+  for (const [n, i] of todo.entries()) {
+    const a = W.B[i], b = W.B[i + 1], vt = plain[VERSES[i].n - 1] || '';
+    const key = [S.reciter, S.surah, VERSES[i].n, Math.round(a * 10), Math.round(b * 10), W.buf.length].join('|');
+    if (db[key]) { W.PHR[i] = db[key]; continue; }
+    const sub = sliceBuf(W.buf, a, b, false, false), P = pauseList(sub).filter(p => p.e - p.s >= 0.3);
+    let cuts = [0].concat(P.map(p => (p.s + p.e) / 2)).concat([sub.duration]), segs = [];
+    for (let k = 0; k < cuts.length - 1; k++) {
+      const s0 = cuts[k], s1 = cuts[k + 1];
+      if (segs.length && s1 - s0 < 1.2) segs[segs.length - 1][1] = s1; else segs.push([s0, s1]);
+    }
+    segs = segs.flatMap(([s0, s1]) => { const o = []; for (let x = s0; x < s1; x += 25) o.push([x, Math.min(s1, x + 25)]); return o; });
+    const asr = await getASR(), chunks = [];
+    for (const [k, [s0, s1]] of segs.entries()) {
+      progress && progress(`AI följer texten i vers ${VERSES[i].n}…`, (n + k / segs.length) / todo.length);
+      const r = await asr(await to16k(W.buf, a + s0, a + s1), {language: 'arabic', task: 'transcribe'});
+      const h = arNorm(r.text), L = locate(h, vt);
+      dlog(`  v${VERSES[i].n} ${s0.toFixed(1)}-${s1.toFixed(1)} sim=${L.sim.toFixed(2)} ${L.start}-${L.end}/${vt.length} ${r.text}`);
+      chunks.push({t0: a + s0, t1: a + s1, s: L.start, e: L.end, ok: L.sim >= 0.5 && h.length >= 4});
+    }
+    W.PHR[i] = db[key] = {vlen: vt.length, chunks, t: Date.now()};
+  }
+  const ks = Object.keys(db).sort((x, y) => db[y].t - db[x].t); ks.slice(150).forEach(k => delete db[k]);
+  try { localStorage.setItem(PK, JSON.stringify(db)); } catch (e) {}
+}
+// Page timing inside one verse from the phrase data: the text follows the reciter, also when he repeats.
+function phrasePages(i, pages, dur) {
+  const W = W2Q_SYNC, ph = W && W.PHR && W.PHR[i];
+  if (!ph || !W.B || S.audioMode !== 'online' || pages.length < 2) return null;
+  const base = W.B[i], lens = pages.map(p => arNorm(p.ar).length), tot = lens.reduce((a, b) => a + b, 0) || 1;
+  const off = [0]; lens.forEach(l => off.push(off[off.length - 1] + l / tot * ph.vlen));
+  const pageAtL = x => { for (let k = 0; k < pages.length; k++) if (x < off[k + 1]) return k; return pages.length - 1; };
+  let seq = [], lastK = 0;
+  ph.chunks.forEach(c => {
+    const t0 = c.t0 - base, t1 = c.t1 - base;
+    if (!c.ok || c.e <= c.s) { seq.push({k: lastK, a: t0, b: t1}); return; }
+    for (let k = pageAtL(c.s); k < pages.length; k++) {
+      const lo = Math.max(c.s, off[k]), hi = Math.min(c.e, off[k + 1]); if (hi <= lo) { if (off[k] >= c.e) break; continue; }
+      seq.push({k, a: t0 + (t1 - t0) * (lo - c.s) / (c.e - c.s), b: t0 + (t1 - t0) * (hi - c.s) / (c.e - c.s)}); lastK = k;
+    }
+  });
+  if (!seq.length) return null;
+  const m = [];                                   // merge same page, drop flickers shorter than 0.7 s
+  seq.forEach(x => { const l = m[m.length - 1]; if (l && (l.k === x.k || x.b - x.a < 0.7)) l.b = x.b; else m.push({...x}); });
+  m[0].a = 0; m.forEach((x, j) => { if (j) x.a = m[j - 1].b = (m[j - 1].b + x.a) / 2; }); m[m.length - 1].b = dur;
+  return m.filter(x => x.b - x.a > 0.05);
+}
+function w2qApplyShift() {
+  const W = W2Q_SYNC, a = W.j0 + W.shift, b = W.j1 + W.shift;
+  W.starts = W.AS.slice(a, b + 1); W.ends = W.AE.slice(a, b + 1);
+  $('#btnShiftBack').disabled = W.j0 + W.shift - 1 < 0;
+  $('#btnShiftFwd').disabled = W.j1 + W.shift + 1 >= W.AS.length;
+}
+function shiftW2Q(d) {
+  const W = W2Q_SYNC; if (!W) return;
+  const na = W.j0 + W.shift + d, nb = W.j1 + W.shift + d;
+  if (na < 0 || nb >= W.AS.length || W.AE[nb] - W.AS[na] < 1) return toast('Det går inte att flytta längre åt det hållet.');
+  W.shift += d; W.PHR = null; w2qApplyShift(); sliceW2Q(); buildTimeline(); draw0();
+  toast(W.shift === 0 ? 'Tillbaka till automatiskt läge.' : `Ljudet flyttat ${Math.abs(W.shift)} vers ${W.shift < 0 ? 'bakåt' : 'framåt'}. Tryck ▶ Lyssna.`);
+}
+$('#btnShiftBack').onclick = () => shiftW2Q(-1);
+$('#btnShiftFwd').onclick = () => shiftW2Q(1);
+function sliceW2Q() {
+  const {buf, starts, ends} = W2Q_SYNC;
+  // One continuous piece of the recording, cut only where the verses change: no gaps, no clicks between verses.
+  const n = VERSES.length, B = starts.slice(0, n + 1);
+  B[0] = Math.max(0, starts[0] + adjA); B[n] = Math.min(buf.duration, ends[n] + adjB);
+  for (let i = 1; i <= n; i++) B[i] = Math.max(B[i], B[i - 1] + 0.3);
+  W2Q_SYNC.B = B;
+  AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1));
+}
+function setupTrim() {
+  const d = uploadBuf.duration; trimA = 0; trimB = d;
+  ['trimA', 'trimB'].forEach(id => { const el = $('#' + id); el.max = d.toFixed(1); });
+  $('#trimA').value = 0; $('#trimB').value = d.toFixed(1);
+  $('#trimAO').textContent = '0.0 s'; $('#trimBO').textContent = d.toFixed(1) + ' s';
+  $('#trimBox').style.display = 'block';
+}
+$('#trimA').oninput = () => { trimA = Math.min(+$('#trimA').value, trimB - 0.5); $('#trimA').value = trimA; $('#trimAO').textContent = trimA.toFixed(1) + ' s'; buildTimeline(); };
+$('#trimB').oninput = () => { trimB = Math.max(+$('#trimB').value, trimA + 0.5); $('#trimB').value = trimB; $('#trimBO').textContent = trimB.toFixed(1) + ' s'; buildTimeline(); };
+['adjA', 'adjB'].forEach(id => $('#' + id).addEventListener('input', () => {
+  const v = +$('#' + id).value; if (id === 'adjA') adjA = v; else adjB = v;
+  $('#' + id + 'O').textContent = (v > 0 ? '+' : '') + v.toFixed(1) + ' s';
+  if (W2Q_SYNC) { sliceW2Q(); buildTimeline(); }
+}));
+let adjSrc = null;
+$('#btnAdjPlay').onclick = async () => {
+  if (!AUDIO.length) return; const c = await ensureCtx();
+  if (adjSrc) { adjSrc.forEach(x => { try { x.stop(); } catch (e) {} }); adjSrc = null; $('#btnAdjPlay').textContent = '▶ Lyssna'; return; }
+  let t = c.currentTime + 0.05; adjSrc = AUDIO.map(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(t); t += b.duration + gap(); return s; });
+  $('#btnAdjPlay').textContent = '■ Stoppa'; adjSrc[adjSrc.length - 1].onended = () => { adjSrc = null; $('#btnAdjPlay').textContent = '▶ Lyssna'; };
+};
+// Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
+$('#btnUpSync').onclick = async () => {
+  if (!uploadBuf) return toast('Välj en ljudfil först.');
+  const btn = $('#btnUpSync'), old = btn.textContent; btn.disabled = true; btn.textContent = 'Letar efter verserna…';
+  try {
+    if (!VERSES.length) await loadVerses();
+    const refJ = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=123`);
+    const R = {}; refJ.forEach(e => R[e.ayah] = e);
+    const nAy = curSurah().numberOfAyahs, refEnd = Math.max(...refJ.map(e => e.end_time || 0)) / 1000;
+    const dur = uploadBuf.duration, rho0 = dur / refEnd;
+    const ctxA = Math.max(1, S.from - 6), ctxB = Math.min(nAy, S.to + 6);
+    const refB = []; for (let j = ctxA; j <= ctxB; j++) refB.push(R[j].start_time / 1000);
+    refB.push((ctxB < nAy ? R[ctxB + 1].start_time : R[ctxB].end_time) / 1000);
+    const j0 = S.from - ctxA, j1 = S.to + 1 - ctxA;
+    let fit = null, w0 = 0;
+    for (const M of [Math.max(30, 0.08 * dur), dur]) {
+      w0 = Math.max(0, rho0 * refB[j0] - M); const w1 = Math.min(dur, rho0 * refB[j1] + M);
+      const buf = sliceBuf(uploadBuf, w0, w1), P = pauseList(buf);
+      const f = alignBoundaries(P, refB, j0, buf.duration, rho0); f.P = P; f.w0 = w0; f.buf = buf;
+      if (!fit || f.score / f.cnt > fit.score / fit.cnt) fit = f;
+      if (f.score / f.cnt > 0.45) break;
+    }
+    const P = fit.P, snap = t => { let bp = null, bd = 1.2; P.forEach(p => { const d = t < p.s ? p.s - t : t > p.e ? t - p.e : 0; if (d < bd) { bd = d; bp = p; } }); return bp; };
+    const bounds = [];
+    for (let j = j0; j <= j1; j++) {
+      const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
+      bounds.push(fit.w0 + (p ? (j === j1 ? Math.min(p.e, p.s + 0.3) : Math.max(p.s, p.e - 0.12)) : t));
+    }
+    let ai = 0;
+    if (S.aiSync !== false) {
+      try {
+        const r = await asrRefine(fit.buf, P, bounds.map(b => b - fit.w0), S.from, (txt, k) => { btn.textContent = txt; });
+        r.forEach((t, i) => { if (t == null) return; const p = snap(t); bounds[i] = fit.w0 + (p && i === r.length - 1 ? Math.min(p.e, p.s + 0.3) : t); ai++; });
+      } catch (e) { dlog('ai failed', String(e)); }
+    }
+    for (let i = 1; i < bounds.length; i++) bounds[i] = Math.max(bounds[i], bounds[i - 1] + 0.5);
+    UP_SYNC = {key: versesKey, bounds};
+    trimA = Math.max(0, bounds[0]); trimB = Math.min(dur, bounds[bounds.length - 1]);
+    $('#trimA').value = trimA; $('#trimB').value = trimB;
+    $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
+    AUDIO = []; buildTimeline(); draw0();
+    toast(!ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
+  } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
+  btn.disabled = false; btn.textContent = old;
+};
+let trimSrc = null;
+$('#btnTrimPlay').onclick = async () => {
+  if (!uploadBuf) return; const c = await ensureCtx();
+  if (trimSrc) { try { trimSrc.stop(); } catch (e) {} trimSrc = null; $('#btnTrimPlay').textContent = '▶ Lyssna på urklippet'; return; }
+  trimSrc = c.createBufferSource(); trimSrc.buffer = uploadBuf; trimSrc.connect(c.destination);
+  trimSrc.start(0, trimA, trimB - trimA); $('#btnTrimPlay').textContent = '■ Stoppa';
+  trimSrc.onended = () => { trimSrc = null; $('#btnTrimPlay').textContent = '▶ Lyssna på urklippet'; };
+};
+$('#audioFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { uploadBuf = await decode(await f.arrayBuffer()); UP_SYNC = null; setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
+  catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); }
+};
+
+// ---------------- timeline ----------------
+function splitPages(v) {
+  const w = v.ar.split(/\s+/).filter(Boolean);
+  const pages = Math.max(1, Math.ceil(w.length / S.wpp));
+  const per = Math.ceil(w.length / pages);
+  const out = [];
+  for (let i = 0; i < pages; i++) out.push(w.slice(i * per, (i + 1) * per).join(' '));
+  const tw = (v.tr || '').split(/\s+/).filter(Boolean), tper = Math.ceil(tw.length / pages);
+  return out.map((ar, i) => ({ar, tr: tw.slice(i * tper, (i + 1) * tper).join(' '), num: v.n, last: i === pages - 1}));
+}
+const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && String(S.reciter).startsWith('w2q:') ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
+function buildTimeline() {
+  TIMELINE = []; TOTAL = 0;
+  if (!VERSES.length) return;
+  const pagesPer = VERSES.map(splitPages);
+  let durs;
+  if (S.audioMode === 'upload' && uploadBuf) {
+    const B = UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.bounds.length === VERSES.length + 1 ? UP_SYNC.bounds : null;
+    if (B) { const k = (trimB - trimA) / (B[B.length - 1] - B[0]); durs = VERSES.map((v, i) => (B[i + 1] - B[i]) * k); }
+    else { const lens = VERSES.map(v => v.ar.length), sum = lens.reduce((a, b) => a + b, 0);
+    durs = lens.map(l => (trimB - trimA) * l / sum); }
+  } else if (AUDIO.length === VERSES.length) durs = AUDIO.map(b => b.duration + gap());
+  else durs = VERSES.map(v => Math.max(3, v.ar.split(/\s+/).length * 0.55));
+  let t = 0.4;
+  VERSES.forEach((v, i) => {
+    const pages = pagesPer[i], tot = pages.reduce((a, p) => a + p.ar.length, 0);
+    const follow = String(S.reciter).startsWith('w2q:') && phrasePages(i, pages, durs[i]);
+    if (follow) follow.forEach(x => TIMELINE.push(Object.assign({start: t + x.a, end: t + x.b, idx: TIMELINE.length}, pages[x.k])));
+    else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length}, p)); s += d; }); }
+    t += durs[i];
+  });
+  TOTAL = t + 1.2;
+}
+function rebuildAndDraw() { buildTimeline(); draw0(); }
+
+// ---------------- canvas ----------------
+const cv = $('#cv'), g = cv.getContext('2d');
+const LOGO = new Image(); LOGO.src = 'logo-mark.png'; LOGO.onload = () => draw0();
+let W = 720, H = 1280;
+function resize(qPreview) {
+  const q = qPreview || S.quality, [a, b] = S.aspect.split(':').map(Number);
+  if (a < b) { W = q; H = Math.round(q * b / a); } else if (a > b) { H = q; W = Math.round(q * a / b); } else { W = H = q; }
+  W -= W % 2; H -= H % 2; cv.width = W; cv.height = H;
+  fitStage(); if (!qPreview) draw0();
+}
+function fitStage() {
+  const wide = innerWidth >= 900;
+  const maxH = wide ? innerHeight - 160 : Math.min(innerHeight * 0.5, 560), maxW = wide ? 640 : innerWidth - 28;
+  const k = Math.min(maxW / W, maxH / H);
+  $('#wrap').style.width = Math.round(W * k) + 'px'; $('#wrap').style.height = Math.round(H * k) + 'px';
+}
+addEventListener('resize', fitStage);
+
+const PARTS = Array.from({length: 46}, (_, i) => ({x: (i * 0.6180339) % 1, y: (i * 0.4142135) % 1, r: 1 + (i % 5) * 0.7, sp: 0.012 + (i % 7) * 0.004, ph: i * 1.7}));
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+
+function drawBuiltin(t, T) {
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, T.top); gr.addColorStop(1, T.bot);
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const cx = W * (0.5 + 0.08 * Math.sin(t * 0.15)), cy = H * (0.62 + 0.03 * Math.cos(t * 0.11));
+  const rg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.55);
+  rg.addColorStop(0, hexA(T.glow, T.lightBg ? 0.55 : 0.28)); rg.addColorStop(1, hexA(T.glow, 0));
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  // soft light rays
+  g.save(); g.translate(cx, -H * 0.1); g.globalCompositeOperation = T.lightBg ? 'source-over' : 'lighter';
+  for (let i = 0; i < 5; i++) {
+    const a = -0.35 + i * 0.17 + 0.04 * Math.sin(t * 0.3 + i);
+    g.rotate(0); g.beginPath(); g.moveTo(0, 0);
+    g.lineTo(Math.sin(a - 0.03) * H * 1.3, Math.cos(a - 0.03) * H * 1.3); g.lineTo(Math.sin(a + 0.03) * H * 1.3, Math.cos(a + 0.03) * H * 1.3);
+    g.closePath(); g.fillStyle = hexA(T.glow, 0.035 + 0.02 * Math.sin(t * 0.5 + i * 2)); g.fill();
+  }
+  g.restore();
+  const s = Math.min(W, H) / 720;
+  PARTS.forEach(p => {
+    const y = ((p.y - t * p.sp) % 1 + 1) % 1, x = p.x + 0.02 * Math.sin(t * 0.5 + p.ph);
+    const a = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.3 + p.ph));
+    g.beginPath(); g.arc(x * W, y * H, p.r * s * 1.6, 0, 6.283); g.fillStyle = hexA(T.particles, a * (T.lightBg ? 0.9 : 0.8)); g.fill();
+  });
+}
+function drawVideo(v, alpha, t) {
+  if (!v || v.readyState < 2 || !v.videoWidth) return false;
+  const k = Math.max(W / v.videoWidth, H / v.videoHeight) * (1.03 + 0.03 * Math.sin(t * 0.05));
+  const w = v.videoWidth * k, h = v.videoHeight * k;
+  g.globalAlpha = alpha; g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); g.globalAlpha = 1;
+  return true;
+}
+function wrap(text, maxW) {
+  const words = text.split(/\s+/).filter(Boolean), lines = []; let line = '';
+  for (const w of words) { const test = line ? line + ' ' + w : w; if (g.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test; }
+  if (line) lines.push(line); return lines;
+}
+let curClip = -1, prevClip = -1, clipSwitch = -10;
+function pageAt(t) { let last = null; for (const p of TIMELINE) { if (t >= p.start && t < p.end) return p; if (p.start <= t) last = p; } return last; }
+let lastV = null;
+
+let OVL = {key: '', cv: null}; const TXL = new Map();
+function overlayLayer(T) {
+  const key = [W, H, S.template, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
+  if (OVL.key === key) return OVL.cv;
+  const cv2 = OVL.cv && OVL.cv.width === W && OVL.cv.height === H ? OVL.cv : document.createElement('canvas'); cv2.width = W; cv2.height = H;
+  const g = cv2.getContext('2d'), u = Math.min(W, H) / 720; g.clearRect(0, 0, W, H);
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${T.lightBg ? 0.15 : 0.45})`); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  if (T.bars) { g.fillStyle = '#000'; const bh = H * 0.07; g.fillRect(0, 0, W, bh); g.fillRect(0, H - bh, W, bh); }
+  g.textAlign = 'center'; g.direction = 'rtl'; g.textBaseline = 'alphabetic';
+  const topY = H * (T.bars ? 0.13 : 0.08);
+  if (S.showSurah) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(curSurah().name || '', W / 2, topY); }
+  if (S.showReciter && S.audioMode === 'online') { g.font = `${Math.round(24 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.tr, 0.8); g.fillText(reciterName(S.reciter, true) || '', W / 2, topY + 40 * u); }
+  const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
+  if (S.showCredit && String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
+    g.direction = 'ltr'; g.font = `${Math.round(16 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.65);
+    g.fillText('Ljud: ' + W2Q_CREDIT.text, W / 2, H - (T.bars ? H * 0.075 : H * 0.018));
+  }
+  if (S.showLogo && LOGO.complete && LOGO.naturalWidth) {
+    const lh = 64 * u, lw = LOGO.naturalWidth * lh / LOGO.naturalHeight;
+    g.globalAlpha = 0.9; g.drawImage(LOGO, (W - lw) / 2, baseY - lh - (S.wm ? 34 * u : 0), lw, lh); g.globalAlpha = 1;
+  }
+  if (S.wm) { g.direction = 'ltr'; g.font = `600 ${Math.round(22 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.7); g.fillText(S.wm, W / 2, H - (T.bars ? H * 0.1 : H * 0.05)); }
+  OVL = {key, cv: cv2}; return cv2;
+}
+function textLayer(p, T) {
+  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady].join('|');
+  const hit = TXL.get(key); if (hit) return hit;
+  const u = Math.min(W, H) / 720, mg = document.createElement('canvas').getContext('2d');
+  let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
+  const F = fontInfo(), mk = S.mark || 'ring';
+  let body = fontReady && !F[4] ? p.ar : plain(p.ar);
+  if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
+  const num = fontReady && F[3] ? ' \u06DD' + arDigits(p.num) : ' \uFD3F' + arDigits(p.num) + '\uFD3E';
+  const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
+  const wrapW = (text, maxW) => { const words = text.split(/\s+/).filter(Boolean), out = []; let line = '';
+    for (const w of words) { const test = line ? line + ' ' + w : w; if (mg.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test; }
+    if (line) out.push(line); return out; };
+  let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size)), tlh, blockH;
+  const maxH = H * (T.bars ? 0.56 : 0.62);
+  for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
+    mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; lines = wrapW(ar, W * 0.84); lh = fs * F[2];
+    trLines = []; if (p.tr && S.tr !== 'none') { mg.font = `${tfs}px Inter, sans-serif`; mg.direction = 'ltr'; trLines = wrapW(p.tr, W * 0.8); }
+    tlh = tfs * 1.4; blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
+    if (blockH <= maxH) break; fs = Math.round(fs * 0.9); tfs = Math.max(Math.round(16 * u), Math.round(tfs * 0.92));
+  }
+  let y0 = S.pos === 'top' ? H * 0.2 : S.pos === 'bottom' ? H * 0.82 - blockH : (H - blockH) / 2;
+  y0 = Math.max(H * 0.12, Math.min(y0, H * 0.84 - blockH));
+  const pad = Math.round(50 * u), cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = Math.ceil(blockH + pad * 2);
+  const g = cv2.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`;
+  g.shadowColor = T.lightBg ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.65)'; g.shadowBlur = 18 * u;
+  lines.forEach((l, i) => { g.fillStyle = i === lines.length - 1 && lines.length > 1 ? T.hl : T.text; g.fillText(l, W / 2, pad + lh * (i + 0.8)); });
+  if (trLines.length) {
+    g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = T.tr; g.shadowBlur = 10 * u;
+    const ty = pad + lines.length * lh + 30 * u;
+    trLines.forEach((l, i) => g.fillText(l, W / 2, ty + tlh * (i + 0.8)));
+  }
+  const L = {cv: cv2, y: y0 - pad}; TXL.set(key, L);
+  if (TXL.size > 6) TXL.delete(TXL.keys().next().value);
+  return L;
+}
+function render(t, live) {
+  const T = TEMPLATES[S.template] || TEMPLATES.standard;
+  const p = pageAt(t);
+  // background
+  let drawn = false;
+  if (S.bgMode === 'clips' && videos.length) {
+    const want = p ? p.idx % videos.length : 0;
+    if (want !== curClip) { prevClip = curClip; curClip = want; clipSwitch = t;
+      const v = videos[curClip]; if (live && v) v.play().catch(() => {}); }
+    const k = ease((t - clipSwitch) / 0.8);
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    if (k < 1 && prevClip >= 0) drawVideo(videos[prevClip], 1, t);
+    drawn = drawVideo(videos[curClip], k < 1 && prevClip >= 0 ? k : 1, t);
+    if (drawn) lastV = videos[curClip];
+    else if (lastV) drawn = drawVideo(lastV, 1, t);   // new clip not ready yet: keep showing the previous one
+    if (k >= 1 && prevClip >= 0) { const pv = videos[prevClip]; if (live && pv && pv !== videos[curClip]) pv.pause(); prevClip = -1; }
+  }
+  if (!drawn) drawBuiltin(t, T);
+  // dim, then the cached layers (drawing text with shadows every frame is what made phones stutter)
+  g.fillStyle = T.lightBg ? hexA('#ffffff', S.dim * 0.6) : `rgba(0,0,0,${S.dim})`; g.fillRect(0, 0, W, H);
+  g.drawImage(overlayLayer(T), 0, 0);
+  const u = Math.min(W, H) / 720;
+  if (p) {
+    const fin = ease((t - p.start) / 0.45), fout = 1 - ease((t - (p.end - 0.3)) / 0.3);
+    const isLastPage = p === TIMELINE[TIMELINE.length - 1];
+    const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
+    if (a > 0.003) { const L = textLayer(p, T); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
+  } else if (!TIMELINE.length) {
+    g.textAlign = 'center'; g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
+    g.fillText('Välj vers och tryck "Ladda verserna"', W / 2, H / 2);
+  }
+  // fade out at the end
+  if (TOTAL && t > TOTAL - 0.8) { g.fillStyle = `rgba(0,0,0,${ease((t - (TOTAL - 0.8)) / 0.8)})`; g.fillRect(0, 0, W, H); }
+}
+function draw0() { curClip = -1; lastV = null; prevClip = -1; const t = TIMELINE[0] ? TIMELINE[0].start + 0.6 : 0; render(t, false); }
+
+let fontReady = false;
+async function loadFont() {
+  try { const r = await Promise.all([document.fonts.load(`64px "${S.font}"`, 'بسم'), document.fonts.load('30px Amiri', 'بسم'), document.fonts.load('28px Inter')]);
+    fontReady = r[0].length > 0; } catch (e) { fontReady = false; }
+}
+// If the Quran font could not load, swap the Uthmani-only marks for ordinary ones so the text still reads correctly.
+const plain = s => s.replace(/\u06E1/g, '\u0652').replace(/\u0671/g, '\u0627').replace(/[\u06D6-\u06DC\u06DF\u06E0\u06E2-\u06ED]/g, '');
+
+// ---------------- clips ----------------
+const THEMES = [
+  [/light|lamp|guid|sun|bright|dawn|morning/i, 'sunrise light'], [/dark|night|blind/i, 'night sky'],
+  [/star|heaven|sky/i, 'starry sky'], [/rain|water|cloud/i, 'rain clouds'], [/sea|ocean|ship|wave/i, 'ocean waves'],
+  [/river|stream|spring/i, 'river'], [/garden|paradise|fruit|tree/i, 'green garden'], [/mountain/i, 'mountains'],
+  [/earth|land|ground/i, 'landscape aerial'], [/desert|sand/i, 'desert dunes'], [/fire|hell|punish/i, 'storm'],
+  [/wind|storm|thunder|lightning/i, 'thunderstorm'], [/death|grave|life|creat/i, 'sunset clouds'], [/mercy|forgiv|repent/i, 'calm lake'],
+];
+function suggestions() {
+  const words = new Set();
+  VERSES.forEach(v => THEMES.forEach(([re, q]) => { if (re.test(v.tr) || re.test(v.en || '')) words.add(q); }));
+  ['clouds', 'nature', 'ocean', 'mountains', 'forest', 'night sky', 'rain', 'desert'].forEach(w => words.size < 9 && words.add(w));
+  return [...words];
+}
+function renderSuggest() {
+  $('#suggest').innerHTML = suggestions().map(w => `<button class="chip" data-q="${esc(w)}">${esc(w)}</button>`).join('');
+}
+$('#suggest').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; $('#q').value = c.dataset.q; page = 1; search(); };
+$('#btnSearch').onclick = () => { page = 1; search(); };
+$('#btnMore').onclick = () => { page++; search(true); };
+$('#q').onkeydown = e => { if (e.key === 'Enter') { page = 1; search(); } };
+async function searchApi(src, q, pg) {
+  if (!S.worker) throw new Error('Lägg in din Worker-adress under ⚙ först.');
+  const o = S.aspect === '16:9' ? 'landscape' : S.aspect === '1:1' ? 'square' : 'portrait';
+  const r = await fetch(`${S.worker.replace(/\/$/, '')}/${src}?q=${encodeURIComponent(q)}&page=${pg}&orientation=${o}`);
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Sökningen misslyckades');
+  return j.results;
+}
+async function search(more) {
+  const q = $('#q').value.trim() || 'nature'; const src = $('#src').value;
+  try { const res = await searchApi(src, q, page); results = more ? results.concat(res) : res; renderResults(); $('#btnMore').style.display = res.length ? 'block' : 'none'; }
+  catch (e) { toast(e.message); }
+}
+function renderResults() {
+  $('#results').innerHTML = results.map((c, i) => { const k = selected.findIndex(s => s.id === c.id);
+    return `<div class="thumb${k >= 0 ? ' on' : ''}" data-i="${i}"><img loading="lazy" src="${esc(c.thumb)}" alt="">${k >= 0 ? `<b>${k + 1}</b>` : ''}<small>${esc(c.author)} · ${esc(c.src)}</small></div>`; }).join('');
+}
+$('#results').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; toggleClip(results[+el.dataset.i]); };
+function toggleClip(c) {
+  const k = selected.findIndex(s => s.id === c.id);
+  if (k >= 0) selected.splice(k, 1); else selected.push(c);
+  syncVideos(); renderResults(); renderCredits();
+}
+function syncVideos() {
+  videos.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+  videos = selected.map(c => { const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
+    const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url;
+    v.src = proxy(light); v.addEventListener('error', () => { if (light !== c.url && !v._fb) { v._fb = 1; v.src = proxy(c.url); } });
+    v.addEventListener('loadeddata', draw0, {once: true}); return v; });
+  curClip = -1; lastV = null;
+}
+function renderCredits() {
+  $('#credits').innerHTML = (selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '') +
+    (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>
+      <div style="margin-top:10px"><b>Källa att klistra in i ditt inlägg:</b><pre id="creditTxt" style="white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0">${esc(reciterName(S.reciter, true))} 🎧 Ljud: ${esc(W2Q_CREDIT.text)}\n${esc(W2Q_CREDIT.url)}</pre>
+      <button class="btn" id="btnCopyCredit" style="width:100%">Kopiera källtexten</button></div>` : '');
+  const cb = $('#btnCopyCredit');
+  if (cb) cb.onclick = () => navigator.clipboard.writeText($('#creditTxt').textContent).then(() => toast('Källtexten är kopierad.'), () => toast('Markera texten och kopiera den manuellt.'));
+}
+$('#btnAuto').onclick = async () => {
+  try {
+    if (!VERSES.length) await loadVerses();
+    const qs = suggestions().slice(0, 3); const need = Math.max(1, TIMELINE.length || VERSES.length);
+    const pool = [];
+    for (const q of qs) { const r = await searchApi($('#src').value, q, 1); pool.push(...r.slice(0, 3)); }
+    selected = pool.slice(0, Math.min(need, 6)); results = pool; syncVideos(); renderResults(); renderCredits();
+    toast(selected.length + ' klipp valda. Tryck på ett klipp för att ta bort det.');
+  } catch (e) { toast(e.message); }
+};
+
+// ---------------- audio graph ----------------
+function impulse(c, sec, decay) {
+  const len = c.sampleRate * sec, b = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
+  return b;
+}
+function graph(c, toSpeakers) {
+  const inp = c.createGain(); inp.gain.value = S.boost ? S.boostAmt : 1;
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -6; comp.ratio.value = 8;
+  const out = c.createGain();
+  inp.connect(out);
+  if (S.reverb) { const conv = c.createConvolver(); conv.buffer = impulse(c, 2.6, 2.4); const wet = c.createGain(); wet.gain.value = S.reverbAmt * 0.8; inp.connect(conv); conv.connect(wet); wet.connect(out); }
+  out.connect(comp);
+  const dest = c.createMediaStreamDestination(); comp.connect(dest);
+  if (toSpeakers) comp.connect(c.destination);
+  return {inp, dest};
+}
+function schedule(c, inp, t0) {
+  const srcs = [];
+  if (S.audioMode === 'upload') { const s = c.createBufferSource(); s.buffer = AUDIO[0]; s.connect(inp); s.start(t0 + TIMELINE[0].start); srcs.push(s); }
+  else { let t = 0.4; AUDIO.forEach(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(inp); s.start(t0 + t); srcs.push(s); t += b.duration + gap(); }); }
+  return srcs;
+}
+
+// ---------------- prepare / play / export ----------------
+function status(txt, k) { $('#status').style.display = txt ? 'block' : 'none'; $('#statusText').textContent = txt || ''; $('#statusBar').style.width = Math.round((k || 0) * 100) + '%'; }
+async function prepare() {
+  await ensureCtx();
+  status('Hämtar verserna…', 0.05);
+  await loadVerses();
+  status('Hämtar recitationen…', 0.15);
+  await loadAudio(k => status('Hämtar recitationen…', 0.15 + 0.6 * k));
+  buildTimeline(); renderSuggest(); renderCredits();
+  await loadFont();
+  if (S.bgMode === 'clips' && videos.length) {
+    status('Laddar videoklippen…', 0.85);
+    await Promise.all(videos.map(v => v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, {once: true}); v.addEventListener('error', r, {once: true}); setTimeout(r, 15000); })));
+    if (videos.some(v => v.readyState < 2)) toast('Något klipp gick inte att ladda, den inbyggda bakgrunden används där.');
+  }
+  status('');
+  $('#verseInfo').textContent = `${curSurah().englishName} ${S.from}–${S.to} · ${VERSES.length} vers · ${TOTAL.toFixed(1)} s`;
+}
+$('#btnLoad').onclick = async () => { try { await prepare(); draw0(); toast('Klart! Tryck på Förhandsvisa.'); } catch (e) { status(''); toast(e.message || String(e), 6000); } };
+
+async function run(record) {
+  if (running) { running.stop(); return; }
+  try { await prepare(); } catch (e) { status(''); toast(e.message || String(e), 6000); return; }
+  const c = await ensureCtx();
+  const {inp, dest} = graph(c, true);
+  videos.forEach(v => { v.pause(); try { v.currentTime = 0; } catch (e) {} });
+  curClip = -1; lastV = null; prevClip = -1;
+  if (!record && S.quality > 540) resize(540);        // preview in a lighter size: smooth on phones, the export stays sharp
+  let rec = null, chunks = [], mime = '';
+  if (record) {
+    const fps = 30, stream = cv.captureStream(fps);
+    dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+    const types = ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs="vp9,opus"', 'video/webm;codecs="vp8,opus"', 'video/webm'];
+    mime = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+    try { rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: S.quality >= 1080 ? 10e6 : 6e6, audioBitsPerSecond: 160e3}); }
+    catch (e) { toast('Din webbläsare kan inte spela in video. Prova Chrome eller Safari.'); return; }
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  }
+  let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  const t0 = c.currentTime + 0.15;
+  const srcs = schedule(c, inp, t0);
+  if (rec) rec.start(500);
+  let raf = 0, stopped = false;
+  const btn = record ? $('#btnExport') : $('#btnPlay'), other = record ? $('#btnPlay') : $('#btnExport');
+  const label = btn.textContent; btn.textContent = '■ Stoppa'; other.disabled = true;
+  let finish = async (complete) => {
+    if (stopped) return; stopped = true; cancelAnimationFrame(raf);
+    srcs.forEach(s => { try { s.stop(); } catch (e) {} }); videos.forEach(v => v.pause());
+    btn.textContent = label; other.disabled = false; running = null; status(''); if (lock) lock.release().catch(() => {});
+    if (!record && S.quality > 540) resize();
+    if (rec) {
+      await new Promise(r => { rec.onstop = r; rec.stop(); });
+      if (complete) deliver(new Blob(chunks, {type: (mime || 'video/webm').split(';')[0]}));
+    }
+    draw0();
+  };
+  running = {stop: () => finish(false)};
+  const onHide = () => { if (document.hidden && record && !stopped) { finish(false); toast('Inspelningen avbröts eftersom appen lämnades. Håll appen öppen tills videon är klar.', 7000); } };
+  document.addEventListener('visibilitychange', onHide);
+  const fin0 = finish; finish = async c => { document.removeEventListener('visibilitychange', onHide); return fin0(c); };
+  let lastDraw = 0;
+  const loop = (now) => {
+    const t = c.currentTime - t0;
+    if (!now || now - lastDraw >= 31) { lastDraw = now || 0; render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
+    if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', t / TOTAL); }
+    if (t >= TOTAL) { finish(true); return; }
+    raf = requestAnimationFrame(loop);
+  };
+  loop();
+}
+$('#btnPlay').onclick = () => run(false);
+$('#btnExport').onclick = () => run(true);
+
+function deliver(blob) {
+  const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+  const name = `${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}.${ext}`.replace(/[^\w.-]+/g, '-');
+  if (window._lastUrl) URL.revokeObjectURL(window._lastUrl);
+  const url = window._lastUrl = URL.createObjectURL(blob);
+  const file = new File([blob], name, {type: blob.type});
+  const canShare = navigator.canShare && navigator.canShare({files: [file]});
+  $('#result').innerHTML = `<p class="note">Klar! ${(blob.size / 1048576).toFixed(1)} MB, ${ext.toUpperCase()}.</p>
+    <video src="${url}" controls playsinline></video>
+    <div class="row" style="margin-top:10px">
+      <a class="btn primary" style="display:grid;place-items:center;text-decoration:none" href="${url}" download="${esc(name)}">Spara video</a>
+      ${canShare ? '<button class="btn" id="btnShare">Dela…</button>' : ''}
+    </div>
+    ${ext === 'webm' ? '<p class="note">WebM fungerar på YouTube och TikTok. Instagram vill ha MP4 – konvertera i t.ex. CapCut om det behövs.</p>' : ''}`;
+  if (canShare) $('#btnShare').onclick = () => navigator.share({files: [file], title: name}).catch(() => {});
+  document.querySelector('nav button[data-tab="t4"]').click();
+  toast('Videon är klar!');
+}
+
+// ---------------- start ----------------
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+resize();
+loadFont().then(draw0);
+loadSurahs();
+buildReciters();
+loadMQ();
+}
+</script>
+</body>
+</html>
