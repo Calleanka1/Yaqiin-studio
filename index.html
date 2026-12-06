@@ -886,7 +886,7 @@ async function phraseSync(progress) {
       const r = await asr(await to16k(W.buf, a + s0, a + s1), {language: 'arabic', task: 'transcribe'});
       const h = arNorm(r.text), L = locate(h, vt);
       dlog(`  v${VERSES[i].n} ${s0.toFixed(1)}-${s1.toFixed(1)} sim=${L.sim.toFixed(2)} ${L.start}-${L.end}/${vt.length} ${r.text}`);
-      chunks.push({t0: a + s0, t1: a + s1, s: L.start, e: L.end, ok: L.sim >= 0.5 && h.length >= 4});
+      chunks.push({t0: a + s0, t1: a + s1, s: L.start, e: L.end, ok: L.sim >= 0.65 && h.length >= 6});
     }
     W.PHR[i] = db[key] = {vlen: vt.length, chunks, t: Date.now()};
   }
