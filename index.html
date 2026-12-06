@@ -102,13 +102,22 @@ a{color:var(--acc2)}
     <button class="chip" data-v="upload">Egen ljudfil</button>
   </div>
   <div id="onlineBox">
-    <label class="f" for="reciter">Qari</label>
-    <select id="reciter"></select>
+    <label class="f" for="rq">Qari</label>
+    <input type="text" id="rq" placeholder="Sök qari, t.ex. Jalil eller الجليل">
+    <select id="reciter" style="margin-top:8px"></select>
+    <p class="note" id="mqInfo"></p>
   </div>
   <div id="uploadBox" style="display:none">
     <label class="f" for="audioFile">Ljudfil (mp3, m4a, wav – eller ett videoklipp)</label>
     <input type="file" id="audioFile" accept="audio/*,video/*">
-    <p class="note">Texten fördelas över ljudets längd efter hur lång varje vers är. Klipp ljudfilen så att den bara innehåller de valda verserna.</p>
+    <div id="trimBox" style="display:none">
+      <label class="f">Klipp ljudet – start</label>
+      <div class="range"><input type="range" id="trimA" min="0" max="1" step="0.1" value="0"><output id="trimAO">0.0 s</output></div>
+      <label class="f">Klipp ljudet – slut</label>
+      <div class="range"><input type="range" id="trimB" min="0" max="1" step="0.1" value="1"><output id="trimBO">0.0 s</output></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="btnTrimPlay">▶ Lyssna på urklippet</button></div>
+    </div>
+    <p class="note">Välj verserna ovan och klipp ljudet så att det bara innehåller just de verserna. Texten fördelas sedan över ljudet efter hur lång varje vers är.</p>
   </div>
   <div class="switch"><span>Moskéeko (reverb)</span><input type="checkbox" id="reverb"></div>
   <div class="range"><span class="note" style="width:70px">Styrka</span><input type="range" id="reverbAmt" min="0" max="1" step="0.05" value="0.35"><output id="reverbAmtO">35%</output></div>
@@ -277,7 +286,8 @@ let VERSES = [];          // {n, ar, tr}
 let AUDIO = [];           // AudioBuffer per verse (online) or [one buffer] (upload)
 let TIMELINE = [];        // pages: {start,end,ar,tr,num,last,idx}
 let TOTAL = 0;
-let uploadBuf = null;
+let uploadBuf = null, trimA = 0, trimB = 0;
+let MQ = [];              // mp3quran reciters with verse timings
 let selected = [];        // chosen clips: {id,src,thumb,url,author,page}
 let videos = [];          // HTMLVideoElement per selected clip
 let results = [], page = 1;
@@ -289,6 +299,20 @@ const toast = (m, ms = 3500) => { const t = $('#toast'); t.textContent = m; t.st
 const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const pad3 = n => String(n).padStart(3, '0');
 const proxy = url => S.worker ? S.worker.replace(/\/$/, '') + '/media?url=' + encodeURIComponent(url) : url;
+async function fetchAny(url, opts) {
+  const wantRange = !!(opts && opts.headers && opts.headers.Range);
+  try {
+    const ac = new AbortController(), r = await fetch(url, Object.assign({signal: ac.signal}, opts));
+    if (r.ok && (!wantRange || r.status === 206)) return r;
+    ac.abort();
+  } catch (e) {}
+  if (!S.worker) throw new Error('Ljudet blockerades av webbläsaren. Lägg in din Worker-adress under ⚙.');
+  const r = await fetch(proxy(url), opts);
+  if (r.status === 403) throw new Error('Din Worker tillåter inte den här sajten än. Se instruktionen om mp3quran.net.');
+  if (!r.ok) throw new Error('Kunde inte hämta ljudet (' + r.status + ').');
+  return r;
+}
+async function fetchJSONAny(url) { return (await fetchAny(url)).json(); }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------------- UI wiring ----------------
@@ -312,8 +336,41 @@ function bindInput(id, key, fmt, cb) {
   el.addEventListener('input', upd); el.addEventListener('change', upd);
 }
 const pct = v => Math.round(v * 100) + '%';
-$('#reciter').innerHTML = RECITERS.map(r => `<option value="${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('');
-bindInput('reciter', 'reciter', null, () => { AUDIO = []; versesKey = ''; });
+const POPULAR = [20, 92, 123, 217, 221, 245, 259, 273, 219, 86, 12, 54];
+const latin = folder => (folder.split('/audio/')[1] || '').split('/')[0].split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+function reciterName(v, ar) {
+  if (String(v).startsWith('mq:')) { const r = MQ.find(r => 'mq:' + r.id === v); return r ? (ar ? r.name : r.latin) : ''; }
+  const r = RECITERS.find(r => r[0] === v); return r ? (ar ? r[2] : r[1]) : '';
+}
+function buildReciters() {
+  const q = ($('#rq').value || '').trim().toLowerCase();
+  const ok = t => !q || t.toLowerCase().includes(q);
+  const mqOpt = r => `<option value="mq:${r.id}">${esc(r.latin)} – ${esc(r.name)}${r.rewaya && r.rewaya !== 'حفص عن عاصم' ? ' (' + esc(r.rewaya) + ')' : ''}</option>`;
+  const pop = MQ.filter(r => POPULAR.includes(r.id) && ok(r.latin + ' ' + r.name)).sort((a, b) => POPULAR.indexOf(a.id) - POPULAR.indexOf(b.id));
+  const ea = RECITERS.filter(r => ok(r[1] + ' ' + r[2]));
+  const rest = MQ.filter(r => !POPULAR.includes(r.id) && ok(r.latin + ' ' + r.name));
+  const sel = $('#reciter');
+  sel.innerHTML = (pop.length ? `<optgroup label="Populära">${pop.map(mqOpt).join('')}</optgroup>` : '') +
+    (ea.length ? `<optgroup label="Klassiska (per vers)">${ea.map(r => `<option value="${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('')}</optgroup>` : '') +
+    (rest.length ? `<optgroup label="Fler qurra (mp3quran)">${rest.map(mqOpt).join('')}</optgroup>` : '');
+  if ([...sel.options].some(o => o.value === S.reciter)) sel.value = S.reciter;
+  else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
+  $('#mqInfo').textContent = MQ.length ? `${RECITERS.length + MQ.length} qurra att välja bland.` : 'Laddar fler qurra…';
+}
+async function loadMQ() {
+  let cached = null; try { cached = JSON.parse(localStorage.getItem('yaqiin-mq') || 'null'); } catch (e) {}
+  if (cached && Date.now() - cached.t < 7 * 864e5) MQ = cached.list;
+  else {
+    try {
+      const j = await fetchJSONAny('https://www.mp3quran.net/api/v3/ayat_timing/reads');
+      MQ = j.map(r => ({id: r.id, name: r.name, rewaya: r.rewaya, folder: r.folder_url, latin: latin(r.folder_url)}));
+      try { localStorage.setItem('yaqiin-mq', JSON.stringify({t: Date.now(), list: MQ})); } catch (e) {}
+    } catch (e) { $('#mqInfo').textContent = 'Kunde inte hämta fler qurra just nu.'; }
+  }
+  buildReciters();
+}
+$('#rq').addEventListener('input', buildReciters);
+$('#reciter').addEventListener('change', () => { S.reciter = $('#reciter').value; save(); AUDIO = []; versesKey = ''; });
 bindInput('from', 'from', null, invalidate); bindInput('to', 'to', null, invalidate);
 bindInput('reverb', 'reverb'); bindInput('reverbAmt', 'reverbAmt', pct);
 bindInput('boost', 'boost'); bindInput('boostAmt', 'boostAmt', v => v.toFixed(1) + 'x');
@@ -395,9 +452,10 @@ async function decode(buf) { const c = await ensureCtx(); return await new Promi
 async function loadAudio(progress) {
   if (S.audioMode === 'upload') {
     if (!uploadBuf) throw new Error('Välj en ljudfil först (fliken Vers & ljud).');
-    AUDIO = [uploadBuf]; return;
+    AUDIO = [sliceBuf(uploadBuf, trimA, trimB)]; return;
   }
   if (AUDIO.length === VERSES.length && AUDIO.length) return;
+  if (String(S.reciter).startsWith('mq:')) return loadMQAudio(progress);
   let done = 0;
   AUDIO = await Promise.all(VERSES.map(async v => {
     const url = `https://everyayah.com/data/${S.reciter}/${pad3(S.surah)}${pad3(v.n)}.mp3`;
@@ -409,9 +467,86 @@ async function loadAudio(progress) {
     return b;
   }));
 }
+function sliceBuf(buf, a, b) {
+  const c = ctx, sr = buf.sampleRate;
+  const i0 = Math.max(0, Math.floor(a * sr)), i1 = Math.min(buf.length, Math.ceil(b * sr)), n = Math.max(1, i1 - i0);
+  const out = c.createBuffer(buf.numberOfChannels, n, sr), fade = Math.min(Math.floor(sr * 0.02), n >> 2);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = out.getChannelData(ch); d.set(buf.getChannelData(ch).subarray(i0, i0 + n));
+    for (let i = 0; i < fade; i++) { const k = i / fade; d[i] *= k; d[n - 1 - i] *= k; }
+  }
+  return out;
+}
+// MP3 helpers: find where a given millisecond sits in the file, so only that part is downloaded.
+const BR1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], BR2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+const SR = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]};
+function mp3Info(b, i) {
+  const ver = (b[i + 1] >> 3) & 3, bri = b[i + 2] >> 4, sri = (b[i + 2] >> 2) & 3, mono = (b[i + 3] >> 6) === 3;
+  const info = {bitrate: (ver === 3 ? BR1 : BR2)[bri] || 0, sr: (SR[ver] || SR[3])[sri] || 44100, spf: ver === 3 ? 1152 : 576};
+  const side = ver === 3 ? (mono ? 17 : 32) : (mono ? 9 : 17), x = i + 4 + side;
+  const tag = String.fromCharCode(b[x], b[x + 1], b[x + 2], b[x + 3]);
+  if (tag === 'Xing' || tag === 'Info') {
+    const fl = (b[x + 4] << 24 | b[x + 5] << 16 | b[x + 6] << 8 | b[x + 7]) >>> 0; let p = x + 8;
+    const rd = () => { const v = (b[p] << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]) >>> 0; p += 4; return v; };
+    if (fl & 1) info.frames = rd(); if (fl & 2) info.bytes = rd(); if (fl & 4) { info.toc = Array.from(b.subarray(p, p + 100)); p += 100; }
+    info.vbr = tag === 'Xing';
+  }
+  return info;
+}
+async function loadMQAudio(progress) {
+  const rec = MQ.find(r => 'mq:' + r.id === S.reciter);
+  if (!rec) throw new Error('Qarin hittades inte. Välj en annan.');
+  const timing = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=${rec.id}`);
+  const T = {}; timing.forEach(e => T[e.ayah] = e);
+  if (!T[S.from] || !T[S.to]) throw new Error('Den här qarin saknar tidsdata för sura ' + S.surah + '. Välj en annan qari.');
+  progress && progress(0.15);
+  const url = rec.folder + pad3(S.surah) + '.mp3';
+  let r = await fetchAny(url, {headers: {Range: 'bytes=0-9'}});
+  const total = parseInt((r.headers.get('Content-Range') || '').split('/')[1]) || 0;
+  const h = new Uint8Array(await r.arrayBuffer());
+  let start = 0;
+  if (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) start = 10 + ((h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | (h[9] & 127)) + (h[5] & 0x10 ? 10 : 0);
+  r = await fetchAny(url, {headers: {Range: `bytes=${start}-${start + 8191}`}});
+  const fb = new Uint8Array(await r.arrayBuffer());
+  let i = 0; while (i < fb.length - 4 && !(fb[i] === 0xFF && (fb[i + 1] & 0xE0) === 0xE0 && (fb[i + 2] >> 4) !== 15)) i++;
+  start += i;
+  const info = mp3Info(fb, i), lastEnd = Math.max(...timing.map(e => e.end_time || 0));
+  let at;
+  if (info.vbr && info.toc && info.bytes && info.frames) {
+    const dur = info.frames * info.spf / info.sr * 1000;
+    at = ms => { const p = Math.max(0, Math.min(99.99, ms / dur * 100)), k = Math.floor(p), a = info.toc[k], b = k < 99 ? info.toc[k + 1] : 256; return start + Math.round((a + (b - a) * (p - k)) / 256 * info.bytes); };
+  } else if (info.bitrate && !info.vbr) at = ms => start + Math.round(ms * info.bitrate / 8);
+  else at = ms => start + Math.round((total - start) * ms / lastEnd);
+  progress && progress(0.3);
+  const s0 = T[S.from].start_time, e0 = T[S.to].end_time, PRE = 1500, POST = 1200;
+  const a0 = Math.max(0, s0 - PRE), b0 = at(a0), b1 = Math.min(total ? total - 1 : Infinity, at(e0 + POST));
+  r = await fetchAny(url, {headers: {Range: `bytes=${b0}-${b1}`}});
+  const buf = await decode(await r.arrayBuffer());
+  progress && progress(0.9);
+  const off = (s0 - a0) / 1000;
+  AUDIO = VERSES.map(v => sliceBuf(buf, off + (T[v.n].start_time - s0) / 1000, off + (T[v.n].end_time - s0) / 1000));
+  progress && progress(1);
+}
+function setupTrim() {
+  const d = uploadBuf.duration; trimA = 0; trimB = d;
+  ['trimA', 'trimB'].forEach(id => { const el = $('#' + id); el.max = d.toFixed(1); });
+  $('#trimA').value = 0; $('#trimB').value = d.toFixed(1);
+  $('#trimAO').textContent = '0.0 s'; $('#trimBO').textContent = d.toFixed(1) + ' s';
+  $('#trimBox').style.display = 'block';
+}
+$('#trimA').oninput = () => { trimA = Math.min(+$('#trimA').value, trimB - 0.5); $('#trimA').value = trimA; $('#trimAO').textContent = trimA.toFixed(1) + ' s'; buildTimeline(); };
+$('#trimB').oninput = () => { trimB = Math.max(+$('#trimB').value, trimA + 0.5); $('#trimB').value = trimB; $('#trimBO').textContent = trimB.toFixed(1) + ' s'; buildTimeline(); };
+let trimSrc = null;
+$('#btnTrimPlay').onclick = async () => {
+  if (!uploadBuf) return; const c = await ensureCtx();
+  if (trimSrc) { try { trimSrc.stop(); } catch (e) {} trimSrc = null; $('#btnTrimPlay').textContent = '▶ Lyssna på urklippet'; return; }
+  trimSrc = c.createBufferSource(); trimSrc.buffer = uploadBuf; trimSrc.connect(c.destination);
+  trimSrc.start(0, trimA, trimB - trimA); $('#btnTrimPlay').textContent = '■ Stoppa';
+  trimSrc.onended = () => { trimSrc = null; $('#btnTrimPlay').textContent = '▶ Lyssna på urklippet'; };
+};
 $('#audioFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { uploadBuf = await decode(await f.arrayBuffer()); toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
+  try { uploadBuf = await decode(await f.arrayBuffer()); setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
   catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); }
 };
 
@@ -425,7 +560,7 @@ function splitPages(v) {
   const tw = (v.tr || '').split(/\s+/).filter(Boolean), tper = Math.ceil(tw.length / pages);
   return out.map((ar, i) => ({ar, tr: tw.slice(i * tper, (i + 1) * tper).join(' '), num: v.n, last: i === pages - 1}));
 }
-const GAP = 0.25;
+const GAP0 = 0.25; const gap = () => String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
 function buildTimeline() {
   TIMELINE = []; TOTAL = 0;
   if (!VERSES.length) return;
@@ -433,8 +568,8 @@ function buildTimeline() {
   let durs;
   if (S.audioMode === 'upload' && uploadBuf) {
     const lens = VERSES.map(v => v.ar.length), sum = lens.reduce((a, b) => a + b, 0);
-    durs = lens.map(l => uploadBuf.duration * l / sum);
-  } else if (AUDIO.length === VERSES.length) durs = AUDIO.map(b => b.duration + GAP);
+    durs = lens.map(l => (trimB - trimA) * l / sum);
+  } else if (AUDIO.length === VERSES.length) durs = AUDIO.map(b => b.duration + gap());
   else durs = VERSES.map(v => Math.max(3, v.ar.split(/\s+/).length * 0.55));
   let t = 0.4;
   VERSES.forEach((v, i) => {
@@ -533,7 +668,7 @@ function render(t, live) {
   g.textAlign = 'center'; g.direction = 'rtl'; g.textBaseline = 'alphabetic';
   const topY = H * (T.bars ? 0.13 : 0.08);
   if (S.showSurah) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(curSurah().name || '', W / 2, topY); }
-  if (S.showReciter && S.audioMode === 'online') { const r = RECITERS.find(r => r[0] === S.reciter);
+  if (S.showReciter && S.audioMode === 'online') { const r = [0, 0, reciterName(S.reciter, true)];
     g.font = `${Math.round(24 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.tr, 0.8); g.fillText(r ? r[2] : '', W / 2, topY + 40 * u); }
   // verse text
   if (p) {
@@ -632,7 +767,9 @@ function syncVideos() {
   videos.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
   videos = selected.map(c => { const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
-    v.src = proxy(c.url); v.addEventListener('loadeddata', draw0, {once: true}); return v; });
+    const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url;
+    v.src = proxy(light); v.addEventListener('error', () => { if (light !== c.url && !v._fb) { v._fb = 1; v.src = proxy(c.url); } });
+    v.addEventListener('loadeddata', draw0, {once: true}); return v; });
   curClip = -1;
 }
 function renderCredits() {
@@ -669,7 +806,7 @@ function graph(c, toSpeakers) {
 function schedule(c, inp, t0) {
   const srcs = [];
   if (S.audioMode === 'upload') { const s = c.createBufferSource(); s.buffer = AUDIO[0]; s.connect(inp); s.start(t0 + TIMELINE[0].start); srcs.push(s); }
-  else { let t = 0.4; AUDIO.forEach(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(inp); s.start(t0 + t); srcs.push(s); t += b.duration + GAP; }); }
+  else { let t = 0.4; AUDIO.forEach(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(inp); s.start(t0 + t); srcs.push(s); t += b.duration + gap(); }); }
   return srcs;
 }
 
@@ -763,6 +900,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 resize();
 loadFont().then(draw0);
 loadSurahs();
+buildReciters();
+loadMQ();
 }
 </script>
 </body>

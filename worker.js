@@ -9,7 +9,7 @@
 const MEDIA_HOSTS = [
   'videos.pexels.com', 'player.vimeo.com', 'vod-progressive.akamaized.net', 'images.pexels.com',
   'cdn.pixabay.com', 'pixabay.com',
-  'everyayah.com', 'www.everyayah.com', 'cdn.islamic.network', 'server8.mp3quran.net',
+  'everyayah.com', 'www.everyayah.com', 'cdn.islamic.network', 'mp3quran.net',
 ];
 
 function cors(env, req) {
