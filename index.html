@@ -546,13 +546,13 @@ async function loadAudio(progress) {
     return b;
   }));
 }
-function sliceBuf(buf, a, b) {
+function sliceBuf(buf, a, b, fadeIn = true, fadeOut = true) {
   const c = ctx, sr = buf.sampleRate;
-  const i0 = Math.max(0, Math.floor(a * sr)), i1 = Math.min(buf.length, Math.ceil(b * sr)), n = Math.max(1, i1 - i0);
+  const i0 = Math.max(0, Math.round(a * sr)), i1 = Math.min(buf.length, Math.round(b * sr)), n = Math.max(1, i1 - i0);
   const out = c.createBuffer(buf.numberOfChannels, n, sr), fade = Math.min(Math.floor(sr * 0.02), n >> 2);
   for (let ch = 0; ch < buf.numberOfChannels; ch++) {
     const d = out.getChannelData(ch); d.set(buf.getChannelData(ch).subarray(i0, i0 + n));
-    for (let i = 0; i < fade; i++) { const k = i / fade; d[i] *= k; d[n - 1 - i] *= k; }
+    for (let i = 0; i < fade; i++) { const k = i / fade; if (fadeIn) d[i] *= k; if (fadeOut) d[n - 1 - i] *= k; }
   }
   return out;
 }
@@ -850,7 +850,11 @@ $('#btnShiftBack').onclick = () => shiftW2Q(-1);
 $('#btnShiftFwd').onclick = () => shiftW2Q(1);
 function sliceW2Q() {
   const {buf, starts, ends} = W2Q_SYNC;
-  AUDIO = VERSES.map((v, i) => sliceBuf(buf, starts[i] + (i === 0 ? adjA : 0), ends[i + 1] + (i === VERSES.length - 1 ? adjB : 0)));
+  // One continuous piece of the recording, cut only where the verses change: no gaps, no clicks between verses.
+  const n = VERSES.length, B = starts.slice(0, n + 1);
+  B[0] = Math.max(0, starts[0] + adjA); B[n] = Math.min(buf.duration, ends[n] + adjB);
+  for (let i = 1; i <= n; i++) B[i] = Math.max(B[i], B[i - 1] + 0.3);
+  AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1));
 }
 function setupTrim() {
   const d = uploadBuf.duration; trimA = 0; trimB = d;
@@ -942,7 +946,7 @@ function splitPages(v) {
   const tw = (v.tr || '').split(/\s+/).filter(Boolean), tper = Math.ceil(tw.length / pages);
   return out.map((ar, i) => ({ar, tr: tw.slice(i * tper, (i + 1) * tper).join(' '), num: v.n, last: i === pages - 1}));
 }
-const GAP0 = 0.25; const gap = () => String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
+const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && String(S.reciter).startsWith('w2q:') ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
 function buildTimeline() {
   TIMELINE = []; TOTAL = 0;
   if (!VERSES.length) return;
