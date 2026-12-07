@@ -1725,46 +1725,51 @@ function drawCoverTo(cv2) {
   const refAr = `${su.name || ''} · ${one ? 'الآية ' + arDigits(S.from) : 'الآيات ' + arDigits(S.from) + '–' + arDigits(S.to)}`;
   const qari = S.audioMode === 'online' ? reciterName(S.reciter, true) : '';
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 18 * u;
-  const txt = (s, font, color, y, dir = 'ltr') => { c.direction = dir; c.font = font; c.fillStyle = color; c.fillText(s, X, y); };
-  const rule = y => { c.save(); c.shadowBlur = 0; c.fillStyle = T.hl; c.fillRect(X - 70 * u, y - 3 * u, 140 * u, 6 * u);
-    c.beginPath(); c.arc(X - 90 * u, y, 6 * u, 0, 6.283); c.arc(X + 90 * u, y, 6 * u, 0, 6.283); c.fill(); c.restore(); };
-  const title = (S.coverTitle || '').trim(), sv = n => `800 ${Math.round(n * u)}px Inter, sans-serif`, ar = n => `${Math.round(n * u)}px "Amiri", serif`;
-  const titleBlock = (y0, size) => { c.direction = 'ltr'; c.font = sv(size); const L = coverWrap(c, title, maxW, 3);
-    L.forEach((l, i) => txt(l, sv(size), T.text, y0 + i * size * 1.18 * u)); return y0 + (L.length - 1) * size * 1.18 * u; };
+  // Each template is a fixed list of rows. Rows are measured and the block is centred in the part TikTok always shows.
+  const sv = n => `800 ${Math.round(n * u)}px Inter, sans-serif`, sv6 = n => `600 ${Math.round(n * u)}px Inter, sans-serif`, ar = n => `${Math.round(n * u)}px "Amiri", serif`;
+  const title = (S.coverTitle || '').trim(), rows = [];
+  const line = (text, font, color, dir = 'ltr', gap = 24) => { if (text) rows.push({text, font, color, dir, gap}); };
+  const lines = (text, font, color, maxL, dir = 'ltr', gap = 24) => { if (!text) return; c.font = font; c.direction = dir;
+    coverWrap(c, text, maxW, maxL).forEach((l, i, A) => line(l, font, color, dir, i === A.length - 1 ? gap : 8)); };
+  const rule = (gap = 40) => rows.push({rule: true, gap});
+  const badge = (text, gap = 40) => rows.push({badge: text, font: sv(54), gap});
   if (S.coverTpl === 'hook') {
-    let y = 640 * u;
-    if (title) { y = titleBlock(y - 60 * u, 92) + 110 * u; } else { txt(su.name || '', ar(170), T.hl, y, 'rtl'); y += 160 * u; }
-    rule(y); y += 110 * u;
-    if (title) { txt(su.name || '', ar(96), T.hl, y, 'rtl'); y += 105 * u; }
-    txt(refSv, `600 ${Math.round(46 * u)}px Inter, sans-serif`, T.tr, y);
+    if (title) { lines(title, sv(92), T.text, 3, 'ltr', 50); rule(50); line(su.name, ar(96), T.hl, 'rtl', 30); }
+    else { line(su.name, ar(170), T.hl, 'rtl', 50); rule(50); }
+    line(refSv, sv6(46), T.tr);
   } else if (S.coverTpl === 'verse') {
     const v = VERSES[0], F = fontInfo(), vs = v ? (F[4] || !fontReady ? plain(v.ar) : v.ar) : '';
-    let y = title ? 470 * u : 560 * u;
-    if (title) { y = titleBlock(y, 62) + 120 * u; }
-    if (vs) { const sz = 78, fnt = `${Math.round(sz * u)}px "${S.font}", "Amiri", serif`; c.direction = 'rtl'; c.font = fnt;
-      const L = coverWrap(c, vs, maxW, 4); L.forEach((l, i) => txt(l, fnt, T.text, y + i * sz * F[2] * 0.85 * u, 'rtl')); y += (L.length - 1) * sz * F[2] * 0.85 * u + 120 * u; }
-    else { txt(su.name || '', ar(150), T.hl, y, 'rtl'); y += 150 * u; }
-    rule(y); y += 90 * u; txt(refAr, ar(58), T.hl, y, 'rtl'); y += 75 * u;
-    txt(refSv, `600 ${Math.round(40 * u)}px Inter, sans-serif`, T.tr, y);
+    if (title) lines(title, sv(62), T.text, 2, 'ltr', 60);
+    if (vs) lines(vs, `${Math.round(76 * u)}px "${S.font}", "Amiri", serif`, T.text, 4, 'rtl', 50); else line(su.name, ar(150), T.hl, 'rtl', 50);
+    rule(40); line(refAr, ar(58), T.hl, 'rtl', 30); line(refSv, sv6(40), T.tr);
   } else if (S.coverTpl === 'series') {
-    const lab = `DEL ${Math.max(1, S.coverNo | 0)}`; c.font = sv(54); const bw = c.measureText(lab).width + 90 * u, by = 470 * u;
-    c.save(); c.shadowBlur = 0; c.fillStyle = T.hl; c.beginPath(); c.roundRect(X - bw / 2, by - 50 * u, bw, 100 * u, 50 * u); c.fill(); c.restore();
-    txt(lab, sv(54), T.lightBg ? '#fff' : '#111', by + 3 * u);
-    let y = 620 * u;
-    if (S.coverSeries) { c.font = sv(64); const L = coverWrap(c, S.coverSeries, maxW, 2); L.forEach((l, i) => txt(l, sv(64), T.text, y + i * 76 * u)); y += (L.length - 1) * 76 * u + 150 * u; }
-    else y += 40 * u;
-    txt(su.name || '', ar(150), T.hl, y, 'rtl'); y += 150 * u; rule(y); y += 100 * u;
-    if (title) { c.font = sv(52); const L = coverWrap(c, title, maxW, 2); L.forEach((l, i) => txt(l, sv(52), T.text, y + i * 62 * u)); y += (L.length - 1) * 62 * u + 90 * u; }
-    txt(refSv, `600 ${Math.round(44 * u)}px Inter, sans-serif`, T.tr, y);
+    badge(`DEL ${Math.max(1, S.coverNo | 0)}`, 50);
+    lines(S.coverSeries, sv(64), T.text, 2, 'ltr', 50);
+    line(su.name, ar(150), T.hl, 'rtl', 40); rule(50);
+    lines(title, sv(52), T.text, 2, 'ltr', 40); line(refSv, sv6(44), T.tr);
   } else {                                     // classic
-    let y = title ? 560 * u : 700 * u;
-    if (title) { y = titleBlock(y, 64) + 150 * u; }
-    txt(su.name || '', ar(180), T.hl, y, 'rtl'); y += 170 * u; rule(y); y += 105 * u;
-    txt(refSv, `600 ${Math.round(48 * u)}px Inter, sans-serif`, T.text, y); y += 90 * u;
-    if (qari) txt(qari, ar(56), T.tr, y, 'rtl');
+    lines(title, sv(64), T.text, 3, 'ltr', 60);
+    line(su.name, ar(180), T.hl, 'rtl', 40); rule(50);
+    line(refSv, sv6(48), T.text, 'ltr', 30); line(qari, ar(56), T.tr, 'rtl');
   }
-  c.shadowBlur = 0; c.direction = 'ltr';
-  let fy = 1380 * u;                         // logo and account name: same place on every cover, above TikTok's caption area
+  rows.forEach(r => { if (r.rule) { r.a = 6 * u; r.d = 6 * u; return; } c.font = r.font; c.direction = r.dir || 'ltr';
+    const m = c.measureText(r.badge || r.text); r.a = r.badge ? 50 * u : m.actualBoundingBoxAscent; r.d = r.badge ? 50 * u : m.actualBoundingBoxDescent; });
+  const total = rows.reduce((h, r, i) => h + r.a + r.d + (i < rows.length - 1 ? r.gap * u : 0), 0);
+  let y = Math.max(300 * u, 800 * u - total / 2);
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 18 * u;
+  rows.forEach(r => {
+    y += r.a;
+    if (r.rule) { c.save(); c.shadowBlur = 0; c.fillStyle = T.hl; c.fillRect(X - 70 * u, y - 3 * u, 140 * u, 6 * u);
+      c.beginPath(); c.arc(X - 90 * u, y, 6 * u, 0, 6.283); c.arc(X + 90 * u, y, 6 * u, 0, 6.283); c.fill(); c.restore(); }
+    else if (r.badge) { c.font = r.font; c.direction = 'ltr'; const bw = c.measureText(r.badge).width + 90 * u;
+      c.save(); c.shadowBlur = 0; c.fillStyle = T.hl; c.beginPath(); c.roundRect(X - bw / 2, y - 50 * u, bw, 100 * u, 50 * u); c.fill();
+      c.textBaseline = 'middle'; c.fillStyle = T.lightBg ? '#fff' : '#111'; c.fillText(r.badge, X, y + 3 * u); c.restore(); }
+    else { c.font = r.font; c.direction = r.dir; c.fillStyle = r.color; c.fillText(r.text, X, y); }
+    y += r.d + r.gap * u;
+  });
+  const txt = (s, font, color, yy) => { c.direction = 'ltr'; c.font = font; c.fillStyle = color; c.fillText(s, X, yy); };
+  c.shadowBlur = 0; c.direction = 'ltr'; c.textBaseline = 'middle';
+  let fy = Math.max(1360 * u, y + 60 * u);                         // logo and account name: same place on every cover, above TikTok's caption area
   if (S.showLogo && LOGO.complete && LOGO.naturalWidth) { const lh = 90 * u, lw = LOGO.naturalWidth * lh / LOGO.naturalHeight;
     c.globalAlpha = 0.95; c.drawImage(LOGO, X - lw / 2, fy - lh / 2, lw, lh); c.globalAlpha = 1; fy += 85 * u; }
   if (S.wm) txt(S.wm, `600 ${Math.round(40 * u)}px Inter, sans-serif`, hexA(T.tr, 0.85), fy);
