@@ -716,7 +716,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v4', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v5', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -773,7 +773,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07f';
+const APP_VER = '2026-12-07g';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -868,6 +868,11 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
             const m2 = s2 - Math.max(prefixSim(h2, before(ay) + V(ay)), prefixSim(h2, V(ay + 1) + V(ay + 2)));
             dlog(`  earlier? t=${e.toFixed(2)} start=${s2.toFixed(2)}`);
             if (s2 >= sT - 0.05 && m2 >= 0.1 && insideSim(h2, before(ay)) < 0.6) found = e; }
+        }
+        if (sP >= 0.6 && ay > 1) {                          // opens like the verse before: is he just repeating that one? listen a bit further
+          const W = win(ay), h3 = await hear(found + 5.5), L3 = locate(h3, W.text), a3 = W.ayAt(L3.start);
+          dlog(`  check t=${(found + 5.5).toFixed(2)} -> v${a3} (${L3.sim.toFixed(2)})`);
+          if (h3.length >= 8 && L3.sim >= 0.65 && a3 < ay) { lo = found + 0.5; e0 = found + 5.5 + (W.at - L3.start) / rate; found = null; dlog(`  -> repeat of v${a3}, expect ~${e0.toFixed(1)}`); continue; }
         }
         break;
       }
