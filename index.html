@@ -242,7 +242,14 @@ a{color:var(--acc2)}
     <button class="btn primary" id="btnCloseSettings">Spara</button>
   </div>
   <p class="note" id="workerTest"></p>
+  <button class="btn" id="btnShowNews" style="width:100%;margin-top:10px">Nytt i appen</button>
 </dialog>
+<dialog id="dlgNews">
+  <h3 style="margin-top:0">Nytt i Yaqiin Studio</h3>
+  <div id="newsList" style="max-height:60vh;overflow:auto"></div>
+  <div class="row" style="margin-top:14px"><button class="btn primary" id="btnCloseNews">Okej</button></div>
+</dialog>
+<div id="updBar" style="display:none;position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:60;background:var(--acc);color:#1a1405;border-radius:12px;padding:12px 14px;font-weight:600;box-shadow:0 6px 20px #0008;cursor:pointer">Ny version av appen finns. Tryck här för att uppdatera.</div>
 <div id="toast"></div>
 
 <script>
@@ -773,7 +780,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07l';
+const APP_VER = '2026-12-07m';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1493,6 +1500,40 @@ function deliver(blob) {
 
 // ---------------- start ----------------
 $('#appVer').textContent = 'Version ' + APP_VER;
+// ---------------- what's new + update notice ----------------
+const NEWS = [
+  ['2026-12-07', [
+    'AI-synken hittar rätt vers även när appens första gissning ligger långt fel (t.ex. Al-A\'raf 96–100).',
+    'När qarin läser om en vers väljs hans första läsning, och texten följer med när han börjar om.',
+    'Verser som börjar likadant (t.ex. 7:97 och 7:98) blandas inte ihop längre.',
+    'Du kan byta bakgrund, typsnitt m.m. medan AI-synken arbetar.',
+    'Bakgrundsklipp hämtas bara från Pixabay. "Visa fler" försöker igen om Pixabay är upptaget.',
+    'Versionsnumret syns längst ner på Export-fliken, och appen säger till när en ny version finns.',
+  ]],
+];
+function showNews(onlyNew) {
+  const seen = localStorage.getItem('yaqiin-seen-news') || '';
+  const items = NEWS.filter(([d]) => !onlyNew || d > seen);
+  if (!items.length) return;
+  $('#newsList').innerHTML = items.map(([d, list]) => `<p style="margin:10px 0 4px;opacity:.7">${d}</p><ul style="margin:0;padding-left:20px">${list.map(x => `<li style="margin:4px 0">${esc(x)}</li>`).join('')}</ul>`).join('');
+  $('#dlgNews').showModal();
+}
+$('#btnCloseNews').onclick = () => $('#dlgNews').close();
+$('#dlgNews').addEventListener('close', () => { try { localStorage.setItem('yaqiin-seen-news', NEWS[0][0]); } catch (e) {} });
+$('#btnShowNews').onclick = () => { $('#dlgSettings').close(); showNews(false); };
+try {
+  if ((localStorage.getItem('yaqiin-seen-news') || '') < NEWS[0][0]) setTimeout(() => showNews(true), 800);
+} catch (e) {}
+async function checkUpdate() {
+  try {
+    const r = await fetch('./index.html?check=' + Date.now(), {cache: 'no-store'}); if (!r.ok) return;
+    const m = (await r.text()).match(/const APP_VER = '([^']+)'/);
+    if (m && m[1] !== APP_VER) $('#updBar').style.display = 'block';
+  } catch (e) {}
+}
+$('#updBar').onclick = () => location.reload();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setInterval(checkUpdate, 10 * 60 * 1000); setTimeout(checkUpdate, 5000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 resize();
 loadFont().then(draw0);
