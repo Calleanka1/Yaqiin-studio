@@ -1117,6 +1117,7 @@ function buildTimeline() {
     t += durs[i];
   });
   TOTAL = t + 1.2;
+  if (DBG) dlog('timeline: ' + VERSES.map((v, i) => `v${v.n} ${durs[i].toFixed(1)}s`).join(', '));
 }
 function rebuildAndDraw() { buildTimeline(); draw0(); }
 
