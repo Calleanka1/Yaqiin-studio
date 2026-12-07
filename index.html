@@ -724,7 +724,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v18', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v19', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -781,7 +781,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07x';
+const APP_VER = '2026-12-07y';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -903,6 +903,8 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
         lo = c + 0.5; e0 = c + 4.5 + (before(ay).length - endP) / rate; dlog(`  -> before, expect ~${e0.toFixed(1)}`);
       } else if (inT >= 0.7) {                            // already inside this verse (or the next) -> earlier
         hi = c - 0.5; e0 = c - Math.max(0, endT - h.length) / rate; dlog(`  -> inside, expect ~${e0.toFixed(1)}`);
+        const Lv = locate(h, V(ay));                       // only a word or two in: the start is just before here, even if no pause is heard there
+        if (h.length >= 8 && Lv.sim >= 0.6 && Lv.start <= 12 && jumpD > 0) { jumpTo = Math.max(lastT + 0.9, c - Lv.start / 3.5); jumpD = 0; }
       } else if (sT >= 0.6 && margin >= 0.1) {             // close: remember, try a little later
         if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3);
       }
