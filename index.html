@@ -505,7 +505,7 @@ function renderOwn() {
   $('#ownList').innerHTML = OWN.map((o, i) => `<div class="thumb on" data-i="${i}">${o.type === 'img' ? `<img src="${o.url}" alt="">` : `<video src="${o.url}" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>`}<b>${i + 1}</b></div>`).join('');
 }
 $('#ownList').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; const [o] = OWN.splice(+el.dataset.i, 1);
-  if (o.type === 'video') o.el.pause(); URL.revokeObjectURL(o.url); renderOwn(); curClip = -1; draw0(); };
+  if (o.type === 'video') clipPause(o.el); URL.revokeObjectURL(o.url); renderOwn(); curClip = -1; draw0(); };
 chips('pos', 'pos', draw0); chips('aspect', 'aspect', resize); chips('quality', 'quality', resize);
 bgBoxes();
 $('#noWorker').style.display = S.worker ? 'none' : 'block';
@@ -819,7 +819,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zd';
+const APP_VER = '2026-12-07ze';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1269,6 +1269,31 @@ function blurred(img, px) {
   const x = c.getContext('2d'); x.filter = `blur(${px * k * Math.max(img.naturalWidth / W, img.naturalHeight / H) * 0.6}px)`; x.drawImage(img, 0, 0, c.width, c.height);
   BLUR.set(key, c); if (BLUR.size > 12) BLUR.delete(BLUR.keys().next().value); return c;
 }
+// Seamless loop: a short clip is not left to jump back to its start (that gives a visible stop). Near the end a twin
+// copy of the same clip starts from the beginning and fades in, then the two swap roles.
+const XF = 0.8;
+function twinOf(v) {
+  if (!v._twin) { const b = document.createElement('video'); b.muted = true; b.playsInline = true; b.setAttribute('playsinline', '');
+    if (v.crossOrigin) b.crossOrigin = v.crossOrigin; b.preload = 'auto'; b.src = v.currentSrc || v.src; b._main = v; v._twin = b; }
+  return v._twin;
+}
+function clipPause(v) { if (!v || !v.pause) return; v.pause(); if (v._twin) v._twin.pause(); }
+function clipReset(v) { if (!v || !v.pause) return; clipPause(v); v._on = v; [v, v._twin].forEach(x => { if (x) try { x.currentTime = 0; } catch (e) {} }); }
+function clipPlay(v) { if (!v || !v.play) return; (v._on || v).play().catch(() => {}); twinOf(v); }
+function drawClip(v, alpha, t, since, live) {
+  if (!v || v.tagName === 'IMG' || !live) return drawVideo(v && v.tagName !== 'IMG' ? (v._on || v) : v, alpha, t, since);
+  const a = v._on || v, d = a.duration;
+  if (!d || !isFinite(d) || d < XF * 3) { a.loop = true; return drawVideo(a, alpha, t, since); }
+  a.loop = false;
+  const left = d - a.currentTime;
+  if (left > XF && !a.ended) return drawVideo(a, alpha, t, since);
+  const b = a === v ? twinOf(v) : v; b.loop = false;
+  if (b.paused) { try { b.currentTime = 0; } catch (e) {} b.play().catch(() => {}); }
+  if (left <= 0.05 || a.ended) { if (b.readyState >= 2) { a.pause(); v._on = b; return drawVideo(b, alpha, t, since); } return drawVideo(a, alpha, t, since); }
+  const ok = drawVideo(a, alpha, t, since);
+  drawVideo(b, alpha * ease(1 - left / XF), t, since);
+  return ok;
+}
 function drawVideo(v, alpha, t, since) {
   if (!v) return false;
   const img = v.tagName === 'IMG', vw = img ? v.naturalWidth : v.videoWidth, vh = img ? v.naturalHeight : v.videoHeight;
@@ -1375,14 +1400,14 @@ function render(t, live) {
   if (M.length) {
     const want = p ? p.idx % M.length : 0;
     if (want !== curClip) { prevSince = clipSwitch; prevClip = curClip; curClip = want; clipSwitch = t;
-      const v = M[curClip]; if (live && v && v.play) v.play().catch(() => {}); }
+      const v = M[curClip]; if (live && v) clipPlay(v); }
     const k = ease((t - clipSwitch) / 0.8);
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    if (k < 1 && prevClip >= 0) drawVideo(M[prevClip], 1, t, prevSince);
-    drawn = drawVideo(M[curClip], k < 1 && prevClip >= 0 ? k : 1, t, clipSwitch);
+    if (k < 1 && prevClip >= 0) drawClip(M[prevClip], 1, t, prevSince, live);
+    drawn = drawClip(M[curClip], k < 1 && prevClip >= 0 ? k : 1, t, clipSwitch, live);
     if (drawn) lastV = M[curClip];
-    else if (lastV) drawn = drawVideo(lastV, 1, t, prevSince);   // new clip not ready yet: keep showing the previous one
-    if (k >= 1 && prevClip >= 0) { const pv = M[prevClip]; if (live && pv && pv.pause && pv !== M[curClip]) pv.pause(); prevClip = -1; }
+    else if (lastV) drawn = drawClip(lastV, 1, t, prevSince, live);   // new clip not ready yet: keep showing the previous one
+    if (k >= 1 && prevClip >= 0) { const pv = M[prevClip]; if (live && pv && pv !== M[curClip]) clipPause(pv); prevClip = -1; }
   }
   if (!drawn) drawBuiltin(t, T);
   // dim, then the cached layers (drawing text with shadows every frame is what made phones stutter)
@@ -1467,7 +1492,7 @@ function toggleClip(c) {
   syncVideos(); renderResults(); renderCredits();
 }
 function syncVideos() {
-  videos.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+  videos.forEach(v => { clipPause(v); v.removeAttribute('src'); v.load(); });
   videos = selected.map(c => { const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
     const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url;
@@ -1550,7 +1575,7 @@ async function run(record) {
   try { await prepare(); } catch (e) { status(''); toast(e.message || String(e), 6000); return; }
   const c = await ensureCtx();
   const {inp, dest} = graph(c, true);
-  media().forEach(v => { if (!v.pause) return; v.pause(); try { v.currentTime = 0; } catch (e) {} });
+  media().forEach(clipReset);
   curClip = -1; lastV = null; prevClip = -1;
   if (!record && S.quality > 540) resize(540);        // preview in a lighter size: smooth on phones, the export stays sharp
   let rec = null, chunks = [], mime = '';
@@ -1572,7 +1597,7 @@ async function run(record) {
   const label = btn.textContent; btn.textContent = '■ Stoppa'; other.disabled = true;
   let finish = async (complete) => {
     if (stopped) return; stopped = true; cancelAnimationFrame(raf);
-    srcs.forEach(s => { try { s.stop(); } catch (e) {} }); media().forEach(v => v.pause && v.pause());
+    srcs.forEach(s => { try { s.stop(); } catch (e) {} }); media().forEach(clipPause);
     btn.textContent = label; other.disabled = false; running = null; status(''); if (lock) lock.release().catch(() => {});
     if (!record && S.quality > 540) resize();
     if (rec) {
@@ -1622,6 +1647,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Korta videoklipp rullar nu vidare utan uppehåll: slutet tonas mjukt över i klippets början tills ljudet är slut.',
     'Rättat: inga tomma versringar eller tomma cirklar i texten längre, i hela Koranen, och versnumret hamnar på samma rad som sista ordet.',
     'Nytt: "Färga ordet som läses" (fliken Text) – ordet qarin läser lyser upp i guld.',
     'Nytt: egna bilder och videor som bakgrund (fliken Bakgrund), med oskärpa, zoom och långsam filmisk rörelse.',
