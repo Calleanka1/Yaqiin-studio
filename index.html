@@ -716,7 +716,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v5', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v6', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -773,7 +773,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07g';
+const APP_VER = '2026-12-07h';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -840,10 +840,10 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
   const before = ay => ay > 1 ? V(ay - 1) : OPEN;                 // what is recited just before this verse
   const cache = {}, hear = async t => { const k = t.toFixed(2); if (!(k in cache)) {
     const r = await asr(await to16k(buf, t, t + 5.5), {language: 'arabic', task: 'transcribe'}); cache[k] = arNorm(r.text); dlog(`  t=${k} heard=${r.text}`); } return cache[k]; };
-  const win = ay => {                                            // the text from 3 verses before to 8 after, with where each verse starts
-    let text = ay - 3 < 1 ? OPEN : '', at = 0; const starts = [];
-    for (let a = Math.max(1, ay - 3); a <= Math.min(nAy, ay + 8); a++) { if (a === ay) at = text.length; starts.push([text.length, a]); text += V(a); }
-    return {text, at, ayAt: pos => (starts.filter(x => x[0] <= pos).pop() || [0, ay - 3])[1]};
+  const win = ay => {                                            // the text from 12 verses before to 12 after, with where each verse starts
+    let text = ay - 12 < 1 ? OPEN : '', at = 0; const starts = [];
+    for (let a = Math.max(1, ay - 12); a <= Math.min(nAy, ay + 12); a++) { if (a === ay) at = text.length; starts.push([text.length, a]); text += V(a); }
+    return {text, at, ayAt: pos => (starts.filter(x => x[0] <= pos).pop() || [0, Math.max(1, ay - 12)])[1]};
   };
   let delta = 0, lastT = -1, rate = 3.5, t0 = performance.now(), firstFound = null, lastAy = -1;   // rate = letters per second
   for (let i = 0; i < est.length; i++) {
