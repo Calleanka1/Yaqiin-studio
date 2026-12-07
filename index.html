@@ -603,9 +603,10 @@ async function mp3Map(url, durHint) {
 }
 async function fetchRange(map, ms0, ms1) {
   const b0 = map.clampB(map.at(ms0)), b1 = map.clampB(map.at(ms1));
-  const key = `${map.url}#${b0}-${b1}`;            // keep downloaded pieces, so the next load is instant
+  // keep downloaded pieces, so the next load is instant. The range goes in the query: the cache ignores '#…', which made every piece of one file look alike.
+  const key = `${map.url}${map.url.includes('?') ? '&' : '?'}yq-range=${b0}-${b1}`;
   let ab = null, store = null;
-  try { store = await caches.open('yaqiin-audio'); const hit = await store.match(key); if (hit) ab = await hit.arrayBuffer(); } catch (e) {}
+  try { caches.delete('yaqiin-audio'); store = await caches.open('yaqiin-audio2'); const hit = await store.match(key); if (hit) ab = await hit.arrayBuffer(); if (ab && ab.byteLength < (b1 - b0) * 0.9) ab = null; } catch (e) {}
   if (!ab) {
     const r = await fetchAny(map.url, {headers: {Range: `bytes=${b0}-${b1}`}}); ab = await r.arrayBuffer();
     try { if (store) await store.put(key, new Response(ab.slice(0))); } catch (e) {}
@@ -723,7 +724,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v16', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v17', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -780,7 +781,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07v';
+const APP_VER = '2026-12-07w';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1539,6 +1540,7 @@ const NEWS = [
     'Vers 97 i Al-A\'raf (och andra verser som börjar som nästa vers) börjar nu i rätt ögonblick.',
     'När qarin läser samma vers två gånger (t.ex. Muhammad Ebada) visas texten nu under båda läsningarna – den försvinner inte längre för tidigt.',
     'Knappen "Ladda verserna" visar nu hur långt laddningen och AI-synken har kommit, direkt på knappen.',
+    'Rättat: ibland spelades fel del av recitationen (t.ex. en helt annan del än de valda verserna), mest på datorn. Sparade ljudbitar blandades ihop.',
   ]],
 ];
 function showNews(onlyNew) {
