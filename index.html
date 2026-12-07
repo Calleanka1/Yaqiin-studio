@@ -1514,16 +1514,16 @@ const NEWS = [
 ];
 function showNews(onlyNew) {
   const seen = localStorage.getItem('yaqiin-seen-news') || '';
-  const items = NEWS.filter(([d, l]) => !onlyNew || d + '#' + l.length > seen);
+  const items = NEWS.filter(([d, l]) => !onlyNew || d + '#' + String(l.length).padStart(3, '0') > seen);
   if (!items.length) return;
   $('#newsList').innerHTML = items.map(([d, list]) => `<p style="margin:10px 0 4px;opacity:.7">${d}</p><ul style="margin:0;padding-left:20px">${list.map(x => `<li style="margin:4px 0">${esc(x)}</li>`).join('')}</ul>`).join('');
   $('#dlgNews').showModal();
 }
 $('#btnCloseNews').onclick = () => $('#dlgNews').close();
-$('#dlgNews').addEventListener('close', () => { try { localStorage.setItem('yaqiin-seen-news', NEWS[0][0] + '#' + NEWS[0][1].length); } catch (e) {} });
+$('#dlgNews').addEventListener('close', () => { try { localStorage.setItem('yaqiin-seen-news', NEWS[0][0] + '#' + String(NEWS[0][1].length).padStart(3, '0')); } catch (e) {} });
 $('#btnShowNews').onclick = () => { $('#dlgSettings').close(); showNews(false); };
 try {
-  if ((localStorage.getItem('yaqiin-seen-news') || '') < NEWS[0][0] + '#' + NEWS[0][1].length) setTimeout(() => showNews(true), 800);
+  if ((localStorage.getItem('yaqiin-seen-news') || '') < NEWS[0][0] + '#' + String(NEWS[0][1].length).padStart(3, '0')) setTimeout(() => showNews(true), 800);
 } catch (e) {}
 async function checkUpdate() {
   try {
