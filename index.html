@@ -130,6 +130,18 @@ a{color:var(--acc2)}
       <label class="f">Justera slutet</label>
       <div class="range"><input type="range" id="adjB" min="-3" max="3" step="0.1" value="0"><output id="adjBO">0.0 s</output></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="btnAdjPlay">▶ Lyssna</button></div>
+      <div id="tlBox" style="display:none">
+        <label class="f">Flytta en versgräns för hand</label>
+        <p class="note" style="margin-top:0">Om texten byter vers för tidigt eller för sent: välj versen, lyssna och flytta dess början. Du kan också dra strecket.</p>
+        <div class="chips" id="tlPick"></div>
+        <canvas id="tlCv" width="1000" height="160" style="width:100%;height:90px;margin-top:8px;border-radius:10px;background:var(--panel);border:1px solid var(--line);touch-action:none;display:block"></canvas>
+        <p class="note" id="tlInfo" style="margin:6px 0 0;text-align:center"></p>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" data-d="-1">−1 s</button><button class="btn" data-d="-0.2">−0,2</button>
+          <button class="btn" data-d="0.2">+0,2</button><button class="btn" data-d="1">+1 s</button>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="tlPlay">▶ Lyssna på gränsen</button><button class="btn" id="tlReset">Återställ</button></div>
+      </div>
       <label class="f">Läser qarin en annan vers än texten?</label>
       <div class="row"><button class="btn" id="btnShiftBack">⏪ En vers bakåt</button><button class="btn" id="btnShiftFwd">En vers framåt ⏩</button></div>
       <p class="note" id="shiftNote">Lyssna först. Hör du versen <i>före</i> den du valt, tryck "En vers framåt". Hör du versen <i>efter</i>, tryck "En vers bakåt".</p>
@@ -158,6 +170,10 @@ a{color:var(--acc2)}
 </section>
 
 <section class="tab" id="t2">
+  <label class="f">Min stil</label>
+  <div class="chips" id="styleChips"></div>
+  <button class="btn" id="btnStyleSave" style="width:100%;margin-top:8px">💾 Spara utseendet som en stil</button>
+  <p class="note">En stil sparar färgmall, bakgrundens inställningar, typsnitt och text, vattenmärke, format, ljudeffekter och omslagsmall. Tryck på en stil för att använda den, och på × för att ta bort den.</p>
   <label class="f">Mall</label>
   <div class="tpl" id="templates"></div>
   <label class="f">Bakgrund</label>
@@ -838,12 +854,12 @@ async function loadW2QAudio(progress) {
         try { localStorage.setItem(SK, JSON.stringify(syncDB)); } catch (e) {} }
     } catch (e) { dlog('ai failed', String(e), e && e.message, e && e.stack); toast('AI-synken kunde inte starta, vanlig synk används.', 5000); }
   }
-  W2Q_SYNC = {buf, AS, AE, j0, j1, shift: 0, quality: ai ? 1 : fit.score / fit.cnt};
-  w2qApplyShift();
+  W2Q_SYNC = {buf, AS, AE, j0, j1, shift: 0, quality: ai ? 1 : fit.score / fit.cnt, key: skey};
+  w2qApplyShift(); manLoad();
   adjA = 0; adjB = 0; $('#adjA').value = 0; $('#adjB').value = 0; $('#adjAO').textContent = '0.0 s'; $('#adjBO').textContent = '0.0 s';
   sliceW2Q();
   if (S.aiSync !== false && ai) { try { await phraseSync((txt, k) => status(txt, 0.75 + 0.2 * k)); } catch (e) { dlog('phrase sync failed', String(e)); } }
-  $('#adjBox').style.display = 'block';
+  $('#adjBox').style.display = 'block'; tlSetup();
   if (!ai && W2Q_SYNC.quality < 0.45) toast('Versgränserna kan vara lite osäkra här – lyssna och justera början/slutet vid behov.', 6000);
   progress && progress(1);
 }
@@ -884,7 +900,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zl';
+const APP_VER = '2026-12-07zm';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1133,7 +1149,7 @@ function shiftW2Q(d) {
   const W = W2Q_SYNC; if (!W) return;
   const na = W.j0 + W.shift + d, nb = W.j1 + W.shift + d;
   if (na < 0 || nb >= W.AS.length || W.AE[nb] - W.AS[na] < 1) return toast('Det går inte att flytta längre åt det hållet.');
-  W.shift += d; W.PHR = null; w2qApplyShift(); sliceW2Q(); buildTimeline(); draw0();
+  W.shift += d; W.PHR = null; w2qApplyShift(); manLoad(); sliceW2Q(); buildTimeline(); draw0(); tlDraw();
   toast(W.shift === 0 ? 'Tillbaka till automatiskt läge.' : `Ljudet flyttat ${Math.abs(W.shift)} vers ${W.shift < 0 ? 'bakåt' : 'framåt'}. Tryck ▶ Lyssna.`);
 }
 $('#btnShiftBack').onclick = () => shiftW2Q(-1);
@@ -1143,6 +1159,7 @@ function sliceW2Q() {
   // One continuous piece of the recording, cut only where the verses change: no gaps, no clicks between verses.
   const n = VERSES.length, B = starts.slice(0, n + 1);
   B[0] = Math.max(0, starts[0] + adjA); B[n] = Math.min(buf.duration, ends[n] + adjB);
+  const man = W2Q_SYNC.man || {}; for (let i = 1; i < n; i++) if (man[i]) B[i] = Math.min(buf.duration, Math.max(0, B[i] + man[i]));   // the user's own corrections
   for (let i = 1; i <= n; i++) B[i] = Math.max(B[i], B[i - 1] + 0.3);
   W2Q_SYNC.B = B;
   AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1));
@@ -1159,8 +1176,71 @@ $('#trimB').oninput = () => { trimB = Math.max(+$('#trimB').value, trimA + 0.5);
 ['adjA', 'adjB'].forEach(id => $('#' + id).addEventListener('input', () => {
   const v = +$('#' + id).value; if (id === 'adjA') adjA = v; else adjB = v;
   $('#' + id + 'O').textContent = (v > 0 ? '+' : '') + v.toFixed(1) + ' s';
-  if (W2Q_SYNC) { sliceW2Q(); buildTimeline(); }
+  if (W2Q_SYNC) { sliceW2Q(); buildTimeline(); tlDraw(); }
 }));
+// ---------- manual verse boundaries: a waveform with one handle per verse start
+const MANK = 'yaqiin-man';
+function manLoad() { const W = W2Q_SYNC; if (!W) return; let db = {}; try { db = JSON.parse(localStorage.getItem(MANK) || '{}'); } catch (e) {}
+  W.man = Object.assign({}, (db[W.key + '|' + W.shift] || {}).m); }
+function manSave() { const W = W2Q_SYNC; if (!W) return; let db = {}; try { db = JSON.parse(localStorage.getItem(MANK) || '{}'); } catch (e) {}
+  const k = W.key + '|' + W.shift; if (Object.values(W.man).some(Boolean)) db[k] = {m: W.man, t: Date.now()}; else delete db[k];
+  const ks = Object.keys(db).sort((a, b) => db[b].t - db[a].t); ks.slice(60).forEach(x => delete db[x]);
+  try { localStorage.setItem(MANK, JSON.stringify(db)); } catch (e) {} }
+let tlSel = 1, tlPeaks = null, tlHead = -1, tlFix = null;
+const tlRange = () => { if (tlFix) return tlFix; const B = W2Q_SYNC.B, a = Math.max(0, B[tlSel] - 12), b = Math.min(W2Q_SYNC.buf.duration, B[tlSel] + 12); return [a, b]; };
+function tlSetup() {
+  const W = W2Q_SYNC, n = VERSES.length; $('#tlBox').style.display = W && n > 1 ? 'block' : 'none'; if (!W || n < 2) return;
+  tlSel = Math.min(Math.max(1, tlSel), n - 1);
+  $('#tlPick').innerHTML = VERSES.slice(1).map((v, k) => `<button class="chip${k + 1 === tlSel ? ' on' : ''}" data-i="${k + 1}">Vers ${v.n}</button>`).join('');
+  tlPeaks = null; tlDraw();
+}
+function tlDraw() {
+  const W = W2Q_SYNC; if (!W || !W.B || $('#tlBox').style.display === 'none') return;
+  const cv2 = $('#tlCv'), c = cv2.getContext('2d'), CW = cv2.width, CH = cv2.height, [a, b] = tlRange(), X = t => (t - a) / (b - a) * CW;
+  if (!tlPeaks || tlPeaks.a !== a || tlPeaks.b !== b) {      // loudness per pixel column
+    const d = W.buf.getChannelData(0), sr = W.buf.sampleRate, pk = new Float32Array(CW);
+    for (let x = 0; x < CW; x++) { const i0 = Math.floor((a + (b - a) * x / CW) * sr), i1 = Math.floor((a + (b - a) * (x + 1) / CW) * sr); let m = 0;
+      for (let i = i0; i < i1; i += 8) { const v = Math.abs(d[i] || 0); if (v > m) m = v; } pk[x] = m; }
+    let mx = 0.001; pk.forEach(v => { if (v > mx) mx = v; }); tlPeaks = {a, b, pk, mx}; }
+  c.clearRect(0, 0, CW, CH); c.fillStyle = 'rgba(214,169,72,0.45)';
+  tlPeaks.pk.forEach((v, x) => { const h = Math.max(1, v / tlPeaks.mx * (CH - 30) * 0.9); c.fillRect(x, (CH + 18) / 2 - h / 2, 1, h); });
+  c.font = '600 22px Inter, sans-serif'; c.textAlign = 'center';
+  W.B.forEach((t, i) => { if (t < a || t > b) return; const x = X(t), on = i === tlSel;
+    c.fillStyle = on ? '#f2c45a' : 'rgba(255,255,255,0.35)'; c.fillRect(x - (on ? 2 : 1), 22, on ? 4 : 2, CH - 22);
+    if (i < VERSES.length) c.fillText(String(VERSES[i].n), Math.min(CW - 20, Math.max(20, x)), 19); });
+  if (tlHead >= a && tlHead <= b) { c.fillStyle = '#fff'; c.fillRect(X(tlHead) - 1, 22, 2, CH - 22); }
+  const off = (W.man && W.man[tlSel]) || 0, mm = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+  $('#tlInfo').textContent = `Vers ${VERSES[tlSel].n} börjar vid ${mm(W.B[tlSel] - W.B[0])}` + (off ? ` (flyttad ${off > 0 ? '+' : '−'}${Math.abs(off).toFixed(1)} s)` : '');
+}
+function tlMove(d, abs, light) {                           // move the selected verse start; keep at least half a second to each neighbour
+  const W = W2Q_SYNC; if (!W) return; const i = tlSel, B = W.B, base = B[i] - ((W.man && W.man[i]) || 0);
+  const lo = B[i - 1] + 0.5, hi = B[i + 1] - 0.5, t = Math.min(hi, Math.max(lo, abs != null ? abs : B[i] + d));
+  W.man = W.man || {}; W.man[i] = Math.round((t - base) * 100) / 100; if (Math.abs(W.man[i]) < 0.01) delete W.man[i];
+  if (light) { B[i] = t; tlDraw(); return; }        // while dragging: only move the handle, cut the audio on release
+  if (W.PHR) { W.PHR[i - 1] = null; W.PHR[i] = null; }       // text inside these two verses falls back to even timing
+  sliceW2Q(); buildTimeline(); draw0(); tlDraw();
+}
+$('#tlPick').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; tlSel = +c.dataset.i;
+  $('#tlPick').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); tlDraw(); };
+$('#tlBox').querySelectorAll('[data-d]').forEach(bt => bt.onclick = () => { tlMove(+bt.dataset.d); manSave(); });
+$('#tlReset').onclick = () => { const W = W2Q_SYNC; if (!W) return; W.man = {}; W.PHR = null; manSave(); sliceW2Q(); buildTimeline(); draw0(); tlDraw(); toast('Versgränserna är tillbaka som AI:n hittade dem.'); };
+{ const cv2 = $('#tlCv'); let drag = false;
+  const tAt = e => { const r = cv2.getBoundingClientRect(), [a, b] = tlRange(); return a + (e.clientX - r.left) / r.width * (b - a); };
+  cv2.addEventListener('pointerdown', e => { const W = W2Q_SYNC; if (!W || !W.B) return; const t = tAt(e), [a, b] = tlRange(), px = (b - a) / cv2.getBoundingClientRect().width;
+    let best = -1, bd = 24 * px; W.B.forEach((x, i) => { if (i > 0 && i < VERSES.length && Math.abs(x - t) < bd) { bd = Math.abs(x - t); best = i; } });
+    if (best < 0) return; if (best !== tlSel) { tlSel = best; $('#tlPick').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', +x.dataset.i === tlSel)); }
+    tlFix = tlRange(); drag = true; cv2.setPointerCapture(e.pointerId); });
+  cv2.addEventListener('pointermove', e => { if (drag) tlMove(0, tAt(e), true); });
+  const end = () => { if (drag) { drag = false; tlFix = null; tlMove(0); manSave(); } }; cv2.addEventListener('pointerup', end); cv2.addEventListener('pointercancel', end); }
+let tlSrc = null;
+$('#tlPlay').onclick = async () => {
+  const W = W2Q_SYNC; if (!W || !W.B) return; const c = await ensureCtx();
+  if (tlSrc) { try { tlSrc.stop(); } catch (e) {} return; }
+  const from = Math.max(0, W.B[tlSel] - 2), s = c.createBufferSource(); s.buffer = W.buf; s.connect(c.destination);
+  const t0 = c.currentTime + 0.05; s.start(t0, from, 7); tlSrc = s; $('#tlPlay').textContent = '■ Stoppa';
+  const tick = () => { if (tlSrc !== s) return; tlHead = from + c.currentTime - t0; tlDraw(); requestAnimationFrame(tick); }; tick();
+  s.onended = () => { tlSrc = null; tlHead = -1; tlDraw(); $('#tlPlay').textContent = '▶ Lyssna på gränsen'; };
+};
 let adjSrc = null;
 $('#btnAdjPlay').onclick = async () => {
   if (!AUDIO.length) return; const c = await ensureCtx();
@@ -1653,7 +1733,9 @@ async function run(record) {
   if (record) {
     const fps = 30, stream = cv.captureStream(fps);
     dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
-    const types = ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs="vp9,opus"', 'video/webm;codecs="vp8,opus"', 'video/webm'];
+    let types = ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc3,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a',
+      'video/mp4;codecs=avc1,opus', 'video/mp4', 'video/webm;codecs="vp9,opus"', 'video/webm;codecs="vp8,opus"', 'video/webm'];
+    if (/[?&]webm/.test(location.search)) types = types.filter(t => t.includes('webm'));   // test only: force the MP4 conversion path
     mime = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
     try { rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: S.quality >= 1080 ? 10e6 : 6e6, audioBitsPerSecond: 160e3}); }
     catch (e) { toast('Din webbläsare kan inte spela in video. Prova Chrome eller Safari.'); return; }
@@ -1673,7 +1755,12 @@ async function run(record) {
     if (!record && S.quality > 540) resize();
     if (rec) {
       await new Promise(r => { rec.onstop = r; rec.stop(); });
-      if (complete) deliver(new Blob(chunks, {type: (mime || 'video/webm').split(';')[0]}));
+      if (complete) { let out = new Blob(chunks, {type: (mime || 'video/webm').split(';')[0]});
+        if (!out.type.includes('mp4')) {                // this browser can only record WebM: convert, so the video always works on Instagram too
+          try { status('Gör om videon till MP4…', 0.02); out = await toMp4(out, k => status('Gör om videon till MP4…', k)); }
+          catch (e) { dlog('mp4 failed', String(e), e && e.message); toast('Kunde inte göra om till MP4. Videon sparas som WebM.', 6000); }
+          status(''); }
+        deliver(out); }
     }
     draw0();
   };
@@ -1695,6 +1782,27 @@ async function run(record) {
 $('#btnPlay').onclick = () => run(false);
 $('#btnExport').onclick = () => run(true);
 
+// WebM -> MP4 (H.264 + AAC) in the browser with ffmpeg.wasm. Loaded only when needed (about 30 MB the first time).
+let FF = null, ffProg = null;
+async function toMp4(blob, prog) {
+  const V = '0.12.10', base = 'https://cdn.jsdelivr.net/npm/@ffmpeg';
+  if (!FF) {
+    prog && prog(0.03);
+    const {FFmpeg} = await import(`${base}/ffmpeg@${V}/dist/esm/index.js`), ff = new FFmpeg();
+    const w = URL.createObjectURL(new Blob([`import '${base}/ffmpeg@${V}/dist/esm/worker.js';`], {type: 'text/javascript'}));   // a worker must come from our own origin
+    await ff.load({classWorkerURL: w, coreURL: `${base}/core@${V}/dist/esm/ffmpeg-core.js`, wasmURL: `${base}/core@${V}/dist/esm/ffmpeg-core.wasm`});
+    ff.on('progress', e => ffProg && ffProg(Math.max(0.05, Math.min(0.99, e.progress || 0))));
+    FF = ff;
+  }
+  ffProg = prog;
+  await FF.writeFile('in.webm', new Uint8Array(await blob.arrayBuffer()));
+  const code = await FF.exec(['-i', 'in.webm', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30',
+    '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', 'out.mp4']);
+  if (code) throw new Error('ffmpeg ' + code);
+  const data = await FF.readFile('out.mp4'); ffProg = null;
+  try { await FF.deleteFile('in.webm'); await FF.deleteFile('out.mp4'); } catch (e) {}
+  return new Blob([data], {type: 'video/mp4'});
+}
 function deliver(blob) {
   const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
   const name = `${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}.${ext}`.replace(/[^\w.-]+/g, '-');
@@ -1708,11 +1816,47 @@ function deliver(blob) {
       <a class="btn primary" style="display:grid;place-items:center;text-decoration:none" href="${url}" download="${esc(name)}">Spara video</a>
       ${canShare ? '<button class="btn" id="btnShare">Dela…</button>' : ''}
     </div>
-    ${ext === 'webm' ? '<p class="note">WebM fungerar på YouTube och TikTok. Instagram vill ha MP4 – konvertera i t.ex. CapCut om det behövs.</p>' : ''}`;
+    ${ext === 'webm' ? '<p class="note">Den här gången blev det WebM. Det fungerar på YouTube och TikTok. Instagram vill ha MP4, så öppna appen i Chrome eller Safari om du behöver det.</p>' : ''}`;
   if (canShare) $('#btnShare').onclick = () => navigator.share({files: [file], title: name}).catch(() => {});
   document.querySelector('nav button[data-tab="t4"]').click();
   toast('Videon är klar!');
 }
+
+// ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
+const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'showSurah', 'mark', 'showReciter',
+  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg'];
+let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
+const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
+function renderStyles() {
+  const cur = JSON.stringify(STYLE_KEYS.map(k => S[k]));
+  $('#styleChips').innerHTML = STYLES.length ? STYLES.map((st, i) => `<button class="chip${JSON.stringify(STYLE_KEYS.map(k => st.s[k])) === cur ? ' on' : ''}" data-i="${i}">${esc(st.name)} <span data-del="${i}" style="margin-left:6px;opacity:.6">×</span></button>`).join('')
+    : '<p class="note" style="margin:0">Inga sparade stilar än.</p>';
+}
+function applyStyle(st) {                           // go through the normal controls, so everything that depends on them updates as usual
+  STYLE_KEYS.forEach(k => {
+    const v = st.s[k]; if (v === undefined || S[k] === v) return;
+    if (k === 'template') { const b = $(`#templates button[data-v="${v}"]`); if (b) b.click(); return; }
+    if (k === 'coverTpl') { const b = $(`#coverTpl button[data-v="${v}"]`); if (b) b.click(); return; }
+    const box = $('#' + k);
+    if (box && box.classList.contains('chips')) { const c = box.querySelector(`.chip[data-v="${v}"]`); if (c) c.click(); return; }
+    if (box) { if (box.type === 'checkbox') box.checked = !!v; else box.value = v; box.dispatchEvent(new Event('change')); return; }
+    S[k] = v;
+  });
+  save(); renderStyles(); draw0(); toast(`Stilen "${st.name}" används nu.`);
+}
+$('#styleChips').onclick = e => {
+  const del = e.target.closest('[data-del]');
+  if (del) { const st = STYLES[+del.dataset.del]; if (confirm(`Ta bort stilen "${st.name}"?`)) { STYLES.splice(+del.dataset.del, 1); saveStyles(); renderStyles(); } return; }
+  const c = e.target.closest('.chip'); if (c) applyStyle(STYLES[+c.dataset.i]);
+};
+$('#btnStyleSave').onclick = () => {
+  const name = (prompt('Vad ska stilen heta?', STYLES.length ? `Stil ${STYLES.length + 1}` : 'Min stil') || '').trim().slice(0, 30); if (!name) return;
+  const s0 = {}; STYLE_KEYS.forEach(k => s0[k] = S[k]);
+  const i = STYLES.findIndex(x => x.name === name); if (i >= 0) STYLES[i].s = s0; else STYLES.push({name, s: s0});
+  STYLES = STYLES.slice(-10); saveStyles(); renderStyles(); toast(`Stilen "${name}" är sparad.`);
+};
+renderStyles();
+document.addEventListener('change', () => setTimeout(renderStyles, 0)); document.addEventListener('click', e => { if (e.target.closest('.chip, #templates button, #coverTpl button')) setTimeout(renderStyles, 0); });
 
 // ---------------- TikTok cover ----------------
 // One fixed layout per template, so every cover on the account looks the same. Colours come from the video's template.
@@ -1962,6 +2106,9 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Nytt: flytta en versgräns för hand (fliken Vers & ljud, efter Ladda verserna). Välj versen, lyssna och flytta dess början, eller dra strecket. Ändringen sparas.',
+    'Videon sparas nu alltid som MP4. Kan webbläsaren bara spela in WebM görs den om till MP4 automatiskt.',
+    'Nytt: "Min stil" (fliken Bakgrund). Spara hela utseendet och använd det igen med ett tryck.',
     'Omslag: allt viktigt ligger nu i mittkvadraten som TikTok alltid visar, ny mall "Båge", tre nya färgteman (Smaragd & guld, Marinblå & guld, Elfenben), förhandsvisning av hur omslaget ser ut i din profil, och tredelad banner för nya serier.',
     'Omslagen har fått en proffsigare design: ram med åttauddiga stjärnor, elegant rubriktypsnitt och små förhandsbilder av varje mall.',
     'Nytt: omslagsbild för TikTok (fliken Export). Fyra fasta mallar (Klassisk, Rubrik, Versen, Serie) så att alla omslag ser likadana ut, med samma färger som videon. Serie-mallen räknar upp delnumret själv.',
