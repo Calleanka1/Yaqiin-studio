@@ -716,7 +716,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v8', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v9', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -773,7 +773,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07j';
+const APP_VER = '2026-12-07k';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -879,10 +879,10 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
         break;
       }
       // Which verse is he actually reciting? Look the heard words up in the verses around this one and jump straight there.
-      if (h.length >= 8) {
-        const W = win(ay), L = locate(h, W.text);
-        if (L.sim >= (h.length < 15 ? 0.8 : 0.65) && Math.abs(W.at - L.start) > 6) {
-          const d = (W.at - L.start) / rate;
+      if (h.length >= 15) {
+        const W = win(ay), L = locate(h, W.text), la = W.ayAt(L.start);
+        if (L.sim >= 0.7 && la >= (lastAy > 0 ? lastAy : 0) && Math.abs(W.at - L.start) > 6) {
+          const d = (W.at - L.start) / Math.max(rate, 3.5);   // normal pace: repeats make the measured pace too slow
           if (d < 0) hi = Math.min(hi, c - 0.5); else lo = Math.max(lo, c + 0.5);
           e0 = c + d;
           if (e0 > hi) hi = buf.duration - 2;              // newer, clearer evidence wins over an earlier guess
