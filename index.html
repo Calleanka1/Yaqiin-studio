@@ -763,7 +763,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v20', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v21', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && !DBG && syncDB[skey];          // in debug mode always listen again, so the log shows how it was found
   dlog('buffer', buf.length, buf.sampleRate, 'from', w0.toFixed(2));
@@ -824,7 +824,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zg';
+const APP_VER = '2026-12-07zh';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -902,7 +902,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
   for (let i = 0; i < est.length; i++) {
     const ay = firstAyah + i; if (ay > nAy) { out.push(null); continue; }
     let e0 = est[i] + delta; const all = [e0].concat(P.map(p => Math.max(p.s, p.e - 0.12))).filter(t => t > 0 && t < buf.duration - 2);
-    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0, best = null, jumpTo = null, jumpD = 1e9;
+    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0, best = null, jumpTo = null, jumpD = 1e9, fl = -1;   // fl: the verse cannot start before here (a repeat of the verse before was heard)
     while (tries < 14) {
       const c = all.filter(t => t >= lo && t <= hi && !(t.toFixed(2) in cache) && Math.abs(t - e0) < 70).sort((x, y) => Math.abs(x - e0) - Math.abs(y - e0))[0];
       if (c == null) break; tries++;
@@ -925,7 +925,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
         if (sP >= 0.6 && ay > 1) {                          // opens like the verse before: is he just repeating that one? listen a bit further
           const W = win(ay), h3 = await hear(found + 5.5), L3 = locate(h3, W.text), a3 = W.ayAt(L3.start);
           dlog(`  check t=${(found + 5.5).toFixed(2)} -> v${a3} (${L3.sim.toFixed(2)})`);
-          if (h3.length >= 8 && L3.sim >= 0.65 && a3 < ay) { lo = found + 0.5; e0 = found + 5.5 + (W.at - L3.start) / rate; found = null; dlog(`  -> repeat of v${a3}, expect ~${e0.toFixed(1)}`); continue; }
+          if (h3.length >= 8 && L3.sim >= 0.65 && a3 < ay) { lo = found + 0.5; e0 = found + 5.5 + (W.at - L3.start) / rate; fl = found + 0.5; if (jumpTo != null && jumpTo < e0 - 3) { jumpTo = null; jumpD = 1e9; } found = null; dlog(`  -> repeat of v${a3}, expect ~${e0.toFixed(1)}`); continue; }
         }
         break;
       }
@@ -935,7 +935,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
         if (L.sim >= 0.7 && la >= (lastAy > 0 ? lastAy : 0) && (W.at - L.start > 2 || L.start - W.at > 6)) {   // also: heard starts just before this verse -> a little later
           const d = (W.at - L.start) / Math.max(rate, 3.5);   // normal pace: repeats make the measured pace too slow
           if (d < 0) hi = Math.min(hi, c - 0.5); else lo = Math.max(lo, c + 0.5);
-          e0 = c + d; if (L.sim >= 0.85 && Math.abs(d) < jumpD) { jumpTo = e0; jumpD = Math.abs(d); }   // trust words heard closest to the start
+          e0 = c + d; if (L.sim >= 0.85 && Math.abs(d) < jumpD) { jumpTo = e0; jumpD = Math.abs(d); } else if (jumpTo == null && e0 > fl) { jumpTo = e0; jumpD = 1e8; }   // weaker hint, only if nothing better   // trust words heard closest to the start
           if (e0 > hi) hi = buf.duration - 2;              // newer, clearer evidence wins over an earlier guess
           if (e0 < lo) lo = lastT + 0.8; dlog(`  -> heard v${W.ayAt(L.start)} (${L.sim.toFixed(2)}), expect ~${e0.toFixed(1)}`); continue;
         }
@@ -947,7 +947,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
       } else if (inT >= 0.7) {                            // already inside this verse (or the next) -> earlier
         hi = c - 0.5; e0 = c - Math.max(0, endT - h.length) / rate; dlog(`  -> inside, expect ~${e0.toFixed(1)}`);
         const Lv = locate(h, V(ay).slice(0, 20));                       // only a word or two in: the start is just before here, even if no pause is heard there
-        if (h.length >= 8 && Lv.sim >= 0.6 && Lv.start <= 8 && jumpD > 0) { jumpTo = Math.max(lastT + 0.9, c - Lv.start / 3.5); jumpD = 0; }
+        if (h.length >= 8 && Lv.sim >= 0.6 && Lv.start <= 8 && jumpD > 0) { jumpTo = Math.max(lastT + 0.9, fl, c - Lv.start / 3.5); jumpD = 0; }
       } else if (sT >= 0.6 && margin >= 0.1) {             // close: remember, try a little later
         if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3);
       }
@@ -956,7 +956,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
     if (found != null) for (let k = 0; k < 2; k++) {
       const D = V(ay).length / 3.5, want = found - D;
       if (want <= lastT + 0.8 || (lastT >= 0 && found - lastT < D * 1.6)) break;
-      const cands = all.filter(t => t > lastT + 0.8 && t < found - 3 && Math.abs(t - want) < Math.max(4, D * 0.35))
+      const cands = all.filter(t => t > Math.max(lastT + 0.8, fl) && t < found - 3 && Math.abs(t - want) < Math.max(4, D * 0.35))
         .sort((x, y) => Math.abs(x - want) - Math.abs(y - want)).slice(0, 3);
       let hit = null;
       for (const t of cands) { const hh = await hear(t), sc = prefixSim(hh, V(ay) + V(ay + 1));
@@ -967,9 +967,9 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
             hit = near.length ? near[0] : Math.max(lastT + 0.8, g); break; } } }
       if (hit == null) break; dlog(`  v${ay} recited earlier too: ${hit.toFixed(2)}`); found = hit;
     }
-    if (found == null && best) found = best.t;
-    if (found == null && jumpTo != null && jumpTo > lastT + 0.8) {    // not heard clearly, but the words around it tell where it starts
-      const cands = all.filter(t => t > lastT + 0.8 && Math.abs(t - jumpTo) < 6).sort((x, y) => Math.abs(x - jumpTo) - Math.abs(y - jumpTo)).slice(0, 5);
+    if (found == null && best && best.t > fl) found = best.t;
+    if (found == null && jumpTo != null && jumpTo > Math.max(lastT + 0.8, fl)) {    // not heard clearly, but the words around it tell where it starts
+      const cands = all.filter(t => t > Math.max(lastT + 0.8, fl) && Math.abs(t - jumpTo) < 6).sort((x, y) => Math.abs(x - jumpTo) - Math.abs(y - jumpTo)).slice(0, 5);
       let near = cands.find(t => Math.abs(t - jumpTo) < 3), bs = 0.45;      // among nearby pauses, take the one that sounds most like the verse's opening
       for (const t of cands) { const hh = await hear(t), sc = prefixSim(hh, V(ay) + V(ay + 1));
         if (sc > bs + 0.02 && prefixSim(hh, before(ay) + V(ay)) < sc) { bs = sc; near = t; } }
