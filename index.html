@@ -765,7 +765,8 @@ async function loadW2QAudio(progress) {
   let ai = 0;
   const SK = 'yaqiin-sync', skey = ['v20', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
-  const saved = S.aiSync !== false && syncDB[skey];
+  const saved = S.aiSync !== false && !DBG && syncDB[skey];          // in debug mode always listen again, so the log shows how it was found
+  dlog('buffer', buf.length, buf.sampleRate, 'from', w0.toFixed(2));
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
   else if (S.aiSync !== false) {
     try {
@@ -803,7 +804,10 @@ async function showW2QSurahs() {
 }
 // ---------- AI verse recognition (Whisper tiny fine-tuned on Quran recitation, runs on the phone)
 const ASR_MODEL = 'omartariq612/whisper-tiny-ar-quran-onnx', ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-if (/[?&]debug/.test(location.search)) document.addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('beforeend', '<pre id="dbg" style="white-space:pre-wrap;font-size:11px;padding:8px"></pre>'));
+if (/[?&]debug/.test(location.search)) document.addEventListener('DOMContentLoaded', () => {   // debug only: a log that can be copied and sent
+  document.body.insertAdjacentHTML('beforeend', '<button id="dbgCopy" style="position:fixed;right:10px;bottom:10px;z-index:99;padding:12px 16px;border-radius:12px;border:0;background:#d4a843;color:#000;font-weight:700">Kopiera felsökningslogg</button><pre id="dbg" style="white-space:pre-wrap;font-size:11px;padding:8px"></pre>');
+  $('#dbgCopy').onclick = () => navigator.clipboard.writeText(`${APP_VER} ${navigator.userAgent}\n` + $('#dbg').textContent).then(() => toast('Loggen är kopierad. Klistra in den i chatten.'), () => toast('Kunde inte kopiera.'));
+});
 let asrP = null; const DBG = /[?&]debug/.test(location.search), dlog = (...a) => { if (!DBG) return; console.log(...a); const d = $('#dbg'); if (d) d.textContent += a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n'; };
 // The model runs in a background worker so the buttons keep working while the AI listens.
 const ASR_WORKER_SRC = `import * as T from '${ASR_LIB}';
@@ -820,7 +824,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zf';
+const APP_VER = '2026-12-07zg';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
