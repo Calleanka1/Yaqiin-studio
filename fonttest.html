@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>@font-face{font-family:'Uthmanic Hafs';src:url('https://cdn.jsdelivr.net/gh/thetruetruth/quran-data-kfgqpc@main/hafs/font/hafs.18.woff2') format('woff2')}
+body{background:#111;color:#fff;font:13px sans-serif}.r{display:inline-block;width:150px;margin:3px;border:1px solid #333;text-align:center}
+.a{font-family:'Uthmanic Hafs';font-size:34px;direction:rtl;line-height:1.8}</style></head><body><div id="o">laddar…</div>
+<script>
+(async()=>{await document.fonts.load("30px 'Uthmanic Hafs'");
+const j=await (await fetch('https://api.alquran.cloud/v1/quran/quran-uthmani')).json();
+const cnt={},ex={};
+for(const s of j.data.surahs)for(const a of s.ayahs)for(const w of a.text.split(' ')){for(const ch of w){const c=ch.codePointAt(0);if(c>=0x621&&c<=0x64A)continue;cnt[c]=(cnt[c]||0)+1;if(!ex[c])ex[c]={w,ref:s.number+':'+a.numberInSurah};}}
+const ks=Object.keys(cnt).map(Number).sort((a,b)=>a-b);
+document.getElementById('o').innerHTML=ks.map(c=>`<div class="r">U+${c.toString(16).toUpperCase()} ×${cnt[c]}<br>${ex[c].ref}<div class="a">${ex[c].w}</div></div>`).join('');
+})();
+</script></body></html>
