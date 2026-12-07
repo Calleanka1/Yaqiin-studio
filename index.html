@@ -724,7 +724,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v17', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v18', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -781,7 +781,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07w';
+const APP_VER = '2026-12-07x';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -924,7 +924,10 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
     }
     if (found == null && best) found = best.t;
     if (found == null && jumpTo != null && jumpTo > lastT + 0.8) {    // not heard clearly, but the words around it tell where it starts
-      const near = all.filter(t => t > lastT + 0.8 && Math.abs(t - jumpTo) < 3).sort((x, y) => Math.abs(x - jumpTo) - Math.abs(y - jumpTo))[0];
+      const cands = all.filter(t => t > lastT + 0.8 && Math.abs(t - jumpTo) < 6).sort((x, y) => Math.abs(x - jumpTo) - Math.abs(y - jumpTo)).slice(0, 5);
+      let near = cands.find(t => Math.abs(t - jumpTo) < 3), bs = 0.45;      // among nearby pauses, take the one that sounds most like the verse's opening
+      for (const t of cands) { const hh = await hear(t), sc = prefixSim(hh, V(ay) + V(ay + 1));
+        if (sc > bs + 0.02 && prefixSim(hh, before(ay) + V(ay)) < sc) { bs = sc; near = t; } }
       found = near != null ? near : jumpTo; dlog(`  v${ay} from surrounding words: ${found.toFixed(2)}`);
     }
     if (found != null) {
