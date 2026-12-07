@@ -723,7 +723,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v10', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v11', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -780,7 +780,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07o';
+const APP_VER = '2026-12-07p';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -874,7 +874,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
         if (sT < 0.92) {                                   // maybe we started a word late: try the pause just before
           const e = all.filter(t => t >= c - 4.5 && t <= c - 0.3 && t > lastT + 0.8 && !(t.toFixed(2) in cache)).sort((x, y) => y - x)[0];
           if (e != null) { const h2 = await hear(e), s2 = prefixSim(h2, V(ay) + V(ay + 1));
-            const m2 = s2 - Math.max(prefixSim(h2, before(ay) + V(ay)), prefixSim(h2, V(ay + 1) + V(ay + 2)));
+            const m2 = s2 - Math.max(prefixSim(h2, before(ay) + V(ay)), s2 >= 0.85 ? 0 : prefixSim(h2, V(ay + 1) + V(ay + 2)));  // next verse may open the same way
             dlog(`  earlier? t=${e.toFixed(2)} start=${s2.toFixed(2)}`);
             if (s2 >= sT - 0.05 && m2 >= 0.1 && insideSim(h2, before(ay)) < 0.6) found = e; }
         }
@@ -1509,6 +1509,7 @@ const NEWS = [
     'Du kan byta bakgrund, typsnitt m.m. medan AI-synken arbetar.',
     'Bakgrundsklipp hämtas bara från Pixabay. "Visa fler" försöker igen om Pixabay är upptaget.',
     'Versionsnumret syns längst ner på Export-fliken, och appen säger till när en ny version finns.',
+    'Vers 97 i Al-A\'raf (och andra verser som börjar som nästa vers) börjar nu i rätt ögonblick.',
   ]],
 ];
 function showNews(onlyNew) {
