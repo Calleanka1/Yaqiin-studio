@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Reem+Kufi:wght@500&family=Noto+Naskh+Arabic:wght@500&family=Lateef&family=Aref+Ruqaa&family=Noto+Kufi+Arabic:wght@500&family=Noto+Nastaliq+Urdu&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Reem+Kufi:wght@500&family=Noto+Naskh+Arabic:wght@500&family=Lateef&family=Aref+Ruqaa&family=Noto+Kufi+Arabic:wght@500&family=Noto+Nastaliq+Urdu&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 @font-face{font-family:'Uthmanic Hafs';src:url('https://cdn.jsdelivr.net/gh/thetruetruth/quran-data-kfgqpc@main/hafs/font/hafs.18.woff2') format('woff2');font-display:swap}
 @font-face{font-family:'Uthman Taha Naskh';src:url('https://cdn.jsdelivr.net/gh/mustafa0x/qpc-fonts@f93bf5f3/various-woff2/UthmanTN1%20Ver10.woff2') format('woff2');font-display:swap}
@@ -242,6 +242,39 @@ a{color:var(--acc2)}
   </div>
   <p class="note">Videon spelas in i realtid: en vers på 20 sekunder tar ungefär 20 sekunder. Håll skärmen på och stanna i appen under tiden.</p>
   <div id="result"></div>
+  <h3 style="margin:22px 0 0;font-size:17px">Omslagsbild för TikTok</h3>
+  <p class="note">Välj en mall och håll dig till den. Då ser alla dina omslag likadana ut i profilen. Färgerna följer mallen under Bakgrund.</p>
+  <label class="f">Omslagsmall</label>
+  <div class="chips" id="coverTpl">
+    <button class="chip" data-v="classic">Klassisk</button>
+    <button class="chip" data-v="hook">Rubrik</button>
+    <button class="chip" data-v="verse">Versen</button>
+    <button class="chip" data-v="series">Serie</button>
+  </div>
+  <label class="f" for="coverTitle">Rubrik (valfri, t.ex. en fråga som väcker nyfikenhet)</label>
+  <input type="text" id="coverTitle" maxlength="70" placeholder="t.ex. Är du trygg från Allahs plan?">
+  <div id="coverSeriesBox" style="display:none">
+    <label class="f" for="coverSeries">Seriens namn</label>
+    <input type="text" id="coverSeries" maxlength="40" placeholder="t.ex. Berättelser ur Al-A'raf">
+    <label class="f" for="coverNo">Del nummer</label>
+    <input type="number" id="coverNo" min="1" max="999" step="1">
+    <div class="switch"><span>Höj numret automatiskt när jag sparar</span><input type="checkbox" id="coverAuto"></div>
+  </div>
+  <label class="f">Omslagets bakgrund</label>
+  <div class="chips" id="coverBg">
+    <button class="chip" data-v="video">Samma som videon</button>
+    <button class="chip" data-v="own">Egen bild</button>
+  </div>
+  <label class="btn" id="coverImgBtn" style="display:none;align-items:center;justify-content:center;width:100%;margin-top:10px;cursor:pointer">📁 Välj bild till omslaget
+    <input type="file" id="coverImg" accept="image/*" style="display:none"></label>
+  <div class="switch"><span>Visa var TikTok täcker bilden (sparas inte)</span><input type="checkbox" id="coverZones"></div>
+  <canvas id="coverCv" width="1080" height="1920" style="width:60%;max-width:300px;display:block;margin:12px auto 0;border-radius:12px;border:1px solid var(--line)"></canvas>
+  <p class="note">Det viktiga hamnar i mitten. I profilen visar TikTok bara mittdelen av omslaget, och knappar och text täcker högerkanten och nederdelen.</p>
+  <div class="row" style="margin-top:6px">
+    <button class="btn primary" id="btnCover">Spara omslag</button>
+    <button class="btn" id="btnCoverShare" style="display:none">Dela…</button>
+  </div>
+  <p class="note">I TikTok: tryck på "Redigera omslag" när du lägger upp videon och välj bilden från galleriet.</p>
   <div id="credits" class="note"></div>
   <p class="note" id="appVer" style="opacity:.5"></p>
 </section>
@@ -341,7 +374,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:''};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -824,7 +857,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zh';
+const APP_VER = '2026-12-07zi';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1654,11 +1687,125 @@ function deliver(blob) {
   toast('Videon är klar!');
 }
 
+// ---------------- TikTok cover ----------------
+// One fixed layout per template, so every cover on the account looks the same. Colours come from the video's template.
+let coverImg = null;
+function coverWrap(c, text, maxW, maxLines) {
+  const words = String(text).trim().split(/\s+/).filter(Boolean), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (cur && c.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + ' …'; }
+  return lines;
+}
+function coverBg(c, CW, CH, T) {
+  let src = null;
+  if (S.coverBg === 'own' && coverImg) src = coverImg;
+  else if (S.coverBg !== 'own') { const M = media(), el = M[0];
+    if (el && (el.tagName === 'IMG' ? el.complete && el.naturalWidth : el.readyState >= 2)) src = el; }
+  if (src) {
+    const sw = src.naturalWidth || src.videoWidth, sh = src.naturalHeight || src.videoHeight;
+    const k = Math.max(CW / sw, CH / sh) * (S.coverBg === 'own' ? 1 : S.zoom || 1), dw = sw * k, dh = sh * k;
+    c.save(); if (S.coverBg !== 'own' && S.blur) c.filter = `blur(${S.blur * CW / 720}px)`;
+    c.drawImage(src, (CW - dw) / 2, (CH - dh) / 2, dw, dh); c.restore();
+    c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(0, 0, CW, CH);
+  } else {
+    const gr = c.createLinearGradient(0, 0, 0, CH); gr.addColorStop(0, T.top); gr.addColorStop(1, T.bot); c.fillStyle = gr; c.fillRect(0, 0, CW, CH);
+    const rg = c.createRadialGradient(CW / 2, CH * 0.45, 0, CW / 2, CH * 0.45, CH * 0.55);
+    rg.addColorStop(0, hexA(T.glow, T.lightBg ? 0.55 : 0.3)); rg.addColorStop(1, hexA(T.glow, 0)); c.fillStyle = rg; c.fillRect(0, 0, CW, CH);
+    PARTS.forEach(p => { c.beginPath(); c.arc(p.x * CW, p.y * CH, p.r * 2.4, 0, 6.283); c.fillStyle = hexA(T.particles, 0.35 + (p.ph % 1) * 0.4); c.fill(); });
+  }
+  const vg = c.createRadialGradient(CW / 2, CH / 2, CW * 0.4, CW / 2, CH / 2, CH * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${T.lightBg ? 0.15 : 0.5})`); c.fillStyle = vg; c.fillRect(0, 0, CW, CH);
+}
+function drawCoverTo(cv2) {
+  const CW = cv2.width, CH = cv2.height, c = cv2.getContext('2d'), T = TEMPLATES[S.template] || TEMPLATES.standard, u = CW / 1080;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH); coverBg(c, CW, CH, T);
+  const su = curSurah(), one = S.to <= S.from, X = CW / 2, maxW = 820 * u;
+  const refSv = `${su.englishName || ''} · ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
+  const refAr = `${su.name || ''} · ${one ? 'الآية ' + arDigits(S.from) : 'الآيات ' + arDigits(S.from) + '–' + arDigits(S.to)}`;
+  const qari = S.audioMode === 'online' ? reciterName(S.reciter, true) : '';
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 18 * u;
+  const txt = (s, font, color, y, dir = 'ltr') => { c.direction = dir; c.font = font; c.fillStyle = color; c.fillText(s, X, y); };
+  const rule = y => { c.save(); c.shadowBlur = 0; c.fillStyle = T.hl; c.fillRect(X - 70 * u, y - 3 * u, 140 * u, 6 * u);
+    c.beginPath(); c.arc(X - 90 * u, y, 6 * u, 0, 6.283); c.arc(X + 90 * u, y, 6 * u, 0, 6.283); c.fill(); c.restore(); };
+  const title = (S.coverTitle || '').trim(), sv = n => `800 ${Math.round(n * u)}px Inter, sans-serif`, ar = n => `${Math.round(n * u)}px "Amiri", serif`;
+  const titleBlock = (y0, size) => { c.direction = 'ltr'; c.font = sv(size); const L = coverWrap(c, title, maxW, 3);
+    L.forEach((l, i) => txt(l, sv(size), T.text, y0 + i * size * 1.18 * u)); return y0 + (L.length - 1) * size * 1.18 * u; };
+  if (S.coverTpl === 'hook') {
+    let y = 640 * u;
+    if (title) { y = titleBlock(y - 60 * u, 92) + 110 * u; } else { txt(su.name || '', ar(170), T.hl, y, 'rtl'); y += 160 * u; }
+    rule(y); y += 110 * u;
+    if (title) { txt(su.name || '', ar(96), T.hl, y, 'rtl'); y += 105 * u; }
+    txt(refSv, `600 ${Math.round(46 * u)}px Inter, sans-serif`, T.tr, y);
+  } else if (S.coverTpl === 'verse') {
+    const v = VERSES[0], F = fontInfo(), vs = v ? (F[4] || !fontReady ? plain(v.ar) : v.ar) : '';
+    let y = title ? 470 * u : 560 * u;
+    if (title) { y = titleBlock(y, 62) + 120 * u; }
+    if (vs) { const sz = 78, fnt = `${Math.round(sz * u)}px "${S.font}", "Amiri", serif`; c.direction = 'rtl'; c.font = fnt;
+      const L = coverWrap(c, vs, maxW, 4); L.forEach((l, i) => txt(l, fnt, T.text, y + i * sz * F[2] * 0.85 * u, 'rtl')); y += (L.length - 1) * sz * F[2] * 0.85 * u + 120 * u; }
+    else { txt(su.name || '', ar(150), T.hl, y, 'rtl'); y += 150 * u; }
+    rule(y); y += 90 * u; txt(refAr, ar(58), T.hl, y, 'rtl'); y += 75 * u;
+    txt(refSv, `600 ${Math.round(40 * u)}px Inter, sans-serif`, T.tr, y);
+  } else if (S.coverTpl === 'series') {
+    const lab = `DEL ${Math.max(1, S.coverNo | 0)}`; c.font = sv(54); const bw = c.measureText(lab).width + 90 * u, by = 470 * u;
+    c.save(); c.shadowBlur = 0; c.fillStyle = T.hl; c.beginPath(); c.roundRect(X - bw / 2, by - 50 * u, bw, 100 * u, 50 * u); c.fill(); c.restore();
+    txt(lab, sv(54), T.lightBg ? '#fff' : '#111', by + 3 * u);
+    let y = 620 * u;
+    if (S.coverSeries) { c.font = sv(64); const L = coverWrap(c, S.coverSeries, maxW, 2); L.forEach((l, i) => txt(l, sv(64), T.text, y + i * 76 * u)); y += (L.length - 1) * 76 * u + 150 * u; }
+    else y += 40 * u;
+    txt(su.name || '', ar(150), T.hl, y, 'rtl'); y += 150 * u; rule(y); y += 100 * u;
+    if (title) { c.font = sv(52); const L = coverWrap(c, title, maxW, 2); L.forEach((l, i) => txt(l, sv(52), T.text, y + i * 62 * u)); y += (L.length - 1) * 62 * u + 90 * u; }
+    txt(refSv, `600 ${Math.round(44 * u)}px Inter, sans-serif`, T.tr, y);
+  } else {                                     // classic
+    let y = title ? 560 * u : 700 * u;
+    if (title) { y = titleBlock(y, 64) + 150 * u; }
+    txt(su.name || '', ar(180), T.hl, y, 'rtl'); y += 170 * u; rule(y); y += 105 * u;
+    txt(refSv, `600 ${Math.round(48 * u)}px Inter, sans-serif`, T.text, y); y += 90 * u;
+    if (qari) txt(qari, ar(56), T.tr, y, 'rtl');
+  }
+  c.shadowBlur = 0; c.direction = 'ltr';
+  let fy = 1380 * u;                         // logo and account name: same place on every cover, above TikTok's caption area
+  if (S.showLogo && LOGO.complete && LOGO.naturalWidth) { const lh = 90 * u, lw = LOGO.naturalWidth * lh / LOGO.naturalHeight;
+    c.globalAlpha = 0.95; c.drawImage(LOGO, X - lw / 2, fy - lh / 2, lw, lh); c.globalAlpha = 1; fy += 85 * u; }
+  if (S.wm) txt(S.wm, `600 ${Math.round(40 * u)}px Inter, sans-serif`, hexA(T.tr, 0.85), fy);
+}
+async function drawCover() {
+  const pv = $('#coverCv'); if (!pv) return;
+  $('#coverSeriesBox').style.display = S.coverTpl === 'series' ? 'block' : 'none';
+  $('#coverImgBtn').style.display = S.coverBg === 'own' ? 'flex' : 'none';
+  try { await Promise.all([document.fonts.load('80px Amiri', 'سورة'), document.fonts.load('800 60px Inter'), document.fonts.load('600 40px Inter'), document.fonts.load(`60px "${S.font}"`, 'بسم')]); } catch (e) {}
+  drawCoverTo(pv);
+  if (S.coverZones) { const c = pv.getContext('2d'), CW = pv.width, CH = pv.height;
+    c.fillStyle = 'rgba(255,60,60,0.28)'; c.fillRect(0, 0, CW, CH * 0.125); c.fillRect(0, CH * 0.875, CW, CH * 0.125);   // outside the profile-grid crop
+    c.fillStyle = 'rgba(255,170,0,0.3)'; c.fillRect(CW * 0.85, CH * 0.45, CW * 0.15, CH * 0.42); c.fillRect(0, CH * 0.78, CW * 0.85, CH * 0.095);  // buttons and caption
+    c.font = `600 ${Math.round(CW / 30)}px Inter, sans-serif`; c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText('syns inte i profilen', CW / 2, CH * 0.07); }
+}
+chips('coverTpl', 'coverTpl', drawCover); chips('coverBg', 'coverBg', drawCover);
+bindInput('coverTitle', 'coverTitle', null, drawCover); bindInput('coverSeries', 'coverSeries', null, drawCover);
+bindInput('coverNo', 'coverNo', null, drawCover); bindInput('coverAuto', 'coverAuto', null); bindInput('coverZones', 'coverZones', null, drawCover);
+$('#coverImg').onchange = e => { const f = e.target.files[0]; if (!f) return; const im = new Image();
+  im.onload = () => { coverImg = im; drawCover(); }; im.src = URL.createObjectURL(f); };
+document.querySelector('nav button[data-tab="t4"]').addEventListener('click', () => setTimeout(drawCover, 0));
+async function coverFile() {
+  const cv2 = document.createElement('canvas'); cv2.width = 1080; cv2.height = 1920; drawCoverTo(cv2);
+  const blob = await new Promise(r => cv2.toBlob(r, 'image/png'));
+  const name = `omslag-${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}${S.coverTpl === 'series' ? '-del' + S.coverNo : ''}.png`.replace(/[^\w.-]+/g, '-');
+  return new File([blob], name, {type: 'image/png'});
+}
+const coverDone = () => { if (S.coverTpl === 'series' && S.coverAuto) { S.coverNo = (S.coverNo | 0) + 1; $('#coverNo').value = S.coverNo; save(); drawCover(); } };
+$('#btnCover').onclick = async () => { const f = await coverFile(), url = URL.createObjectURL(f), a = document.createElement('a');
+  a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Omslaget är sparat.'); coverDone(); };
+if (navigator.canShare && navigator.canShare({files: [new File([''], 'x.png', {type: 'image/png'})]})) {
+  $('#btnCoverShare').style.display = ''; $('#btnCoverShare').onclick = async () => { const f = await coverFile();
+    navigator.share({files: [f], title: f.name}).then(coverDone, () => {}); }; }
+
 // ---------------- start ----------------
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Nytt: omslagsbild för TikTok (fliken Export). Fyra fasta mallar (Klassisk, Rubrik, Versen, Serie) så att alla omslag ser likadana ut, med samma färger som videon. Serie-mallen räknar upp delnumret själv.',
     'Ljudet knastrar inte längre när telefonen har mycket att göra (t.ex. videobakgrund med oskärpa), och oskärpa på videor kräver mycket mindre av telefonen.',
     'Korta videoklipp rullar nu vidare utan uppehåll: slutet tonas mjukt över i klippets början tills ljudet är slut.',
     'Rättat: inga tomma versringar eller tomma cirklar i texten längre, i hela Koranen, och versnumret hamnar på samma rad som sista ordet.',
