@@ -292,6 +292,8 @@ a{color:var(--acc2)}
   <label class="btn" id="coverImgBtn" style="display:none;align-items:center;justify-content:center;width:100%;margin-top:10px;cursor:pointer">📁 Välj bild till omslaget
     <input type="file" id="coverImg" accept="image/*" style="display:none"></label>
   <div class="switch"><span>Visa var TikTok täcker bilden (sparas inte)</span><input type="checkbox" id="coverZones"></div>
+  <div class="switch"><span>Lägg omslaget först i videon</span><input type="checkbox" id="coverInVideo"></div>
+  <p class="note" style="margin-top:0">Omslaget blir videons första bild, i 0,3 sekunder innan recitationen börjar. Då visar YouTube Shorts, WhatsApp och galleriet rätt omslag automatiskt.</p>
   <canvas id="coverCv" width="1080" height="1920" style="width:72%;max-width:360px;display:block;margin:14px auto 0;border-radius:14px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)"></canvas>
   <p class="note">Allt viktigt ligger i mittkvadraten. Den syns alltid, både i profilen och i flödet.</p>
   <label class="f">Så ser det ut i din profil</label>
@@ -417,7 +419,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -900,7 +902,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zm';
+const APP_VER = '2026-12-07zn';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1744,6 +1746,11 @@ async function run(record) {
   let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
   const t0 = c.currentTime + 0.15;
   const srcs = schedule(c, inp, t0);
+  let coverFrame = null; const COVER_T = 0.3;          // optional: the cover as the first frame of the video
+  if (S.coverInVideo) { try { coverFrame = await coverForVideo(); } catch (e) { coverFrame = null; } }
+  const drawCoverFrame = () => { const k = Math.max(W / coverFrame.width, H / coverFrame.height), dw = coverFrame.width * k, dh = coverFrame.height * k;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.drawImage(coverFrame, (W - dw) / 2, (H - dh) / 2, dw, dh); };
+  if (coverFrame) drawCoverFrame();
   if (rec) rec.start(500);
   let raf = 0, stopped = false;
   const btn = record ? $('#btnExport') : $('#btnPlay'), other = record ? $('#btnPlay') : $('#btnExport');
@@ -1772,7 +1779,7 @@ async function run(record) {
   const loop = (now) => {
     const lat = record ? 0 : (c.outputLatency || c.baseLatency || 0);
     const t = c.currentTime - t0 - lat;
-    if (!now || now - lastDraw >= 31) { lastDraw = now || 0; render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
+    if (!now || now - lastDraw >= 31) { lastDraw = now || 0; if (coverFrame && t < COVER_T) drawCoverFrame(); else render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
     if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', t / TOTAL); }
     if (t >= TOTAL) { finish(true); return; }
     raf = requestAnimationFrame(loop);
@@ -2008,10 +2015,14 @@ async function drawCover() {
 $('#coverTpl').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.coverTpl = b.dataset.v; save(); drawCover(); };
 chips('coverBg', 'coverBg', drawCover);
 bindInput('coverTitle', 'coverTitle', null, drawCover); bindInput('coverSeries', 'coverSeries', null, drawCover);
-bindInput('coverNo', 'coverNo', null, drawCover); bindInput('coverAuto', 'coverAuto', null); bindInput('coverZones', 'coverZones', null, drawCover);
+bindInput('coverNo', 'coverNo', null, drawCover); bindInput('coverInVideo', 'coverInVideo', null); bindInput('coverAuto', 'coverAuto', null); bindInput('coverZones', 'coverZones', null, drawCover);
 $('#coverImg').onchange = e => { const f = e.target.files[0]; if (!f) return; const im = new Image();
   im.onload = () => { coverImg = im; drawCover(); }; im.src = URL.createObjectURL(f); };
 document.querySelector('nav button[data-tab="t4"]').addEventListener('click', () => setTimeout(drawCover, 0));
+async function coverForVideo() {
+  try { await Promise.all([document.fonts.load('700 80px Amiri', 'سورة'), document.fonts.load('700 60px "Playfair Display"', 'Åäö'), document.fonts.load('600 40px Inter'), document.fonts.load('800 40px Inter')]); } catch (e) {}
+  const c2 = document.createElement('canvas'); c2.width = 1080; c2.height = 1920; drawCoverTo(c2); return c2;
+}
 async function coverFile() {
   const cv2 = document.createElement('canvas'); cv2.width = 1080; cv2.height = 1920; drawCoverTo(cv2); lastCover = cv2;
   const blob = await new Promise(r => cv2.toBlob(r, 'image/png'));
@@ -2106,6 +2117,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Nytt val under Export: "Lägg omslaget först i videon". Omslaget blir videons första bild, så YouTube Shorts, WhatsApp och galleriet visar rätt omslag automatiskt.',
     'Nytt: flytta en versgräns för hand (fliken Vers & ljud, efter Ladda verserna). Välj versen, lyssna och flytta dess början, eller dra strecket. Ändringen sparas.',
     'Videon sparas nu alltid som MP4. Kan webbläsaren bara spela in WebM görs den om till MP4 automatiskt.',
     'Nytt: "Min stil" (fliken Bakgrund). Spara hela utseendet och använd det igen med ett tryck.',
