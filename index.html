@@ -723,7 +723,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v15', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v16', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -780,7 +780,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07t';
+const APP_VER = '2026-12-07u';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -858,7 +858,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
   for (let i = 0; i < est.length; i++) {
     const ay = firstAyah + i; if (ay > nAy) { out.push(null); continue; }
     let e0 = est[i] + delta; const all = [e0].concat(P.map(p => Math.max(p.s, p.e - 0.12))).filter(t => t > 0 && t < buf.duration - 2);
-    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0, best = null, jumpTo = null;
+    let lo = lastT + 0.8, hi = buf.duration - 2, found = null, tries = 0, best = null, jumpTo = null, jumpD = 1e9;
     while (tries < 14) {
       const c = all.filter(t => t >= lo && t <= hi && !(t.toFixed(2) in cache) && Math.abs(t - e0) < 70).sort((x, y) => Math.abs(x - e0) - Math.abs(y - e0))[0];
       if (c == null) break; tries++;
@@ -891,7 +891,7 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
         if (L.sim >= 0.7 && la >= (lastAy > 0 ? lastAy : 0) && (W.at - L.start > 2 || L.start - W.at > 6)) {   // also: heard starts just before this verse -> a little later
           const d = (W.at - L.start) / Math.max(rate, 3.5);   // normal pace: repeats make the measured pace too slow
           if (d < 0) hi = Math.min(hi, c - 0.5); else lo = Math.max(lo, c + 0.5);
-          e0 = c + d; if (L.sim >= 0.85) jumpTo = e0;
+          e0 = c + d; if (L.sim >= 0.85 && Math.abs(d) < jumpD) { jumpTo = e0; jumpD = Math.abs(d); }   // trust words heard closest to the start
           if (e0 > hi) hi = buf.duration - 2;              // newer, clearer evidence wins over an earlier guess
           if (e0 < lo) lo = lastT + 0.8; dlog(`  -> heard v${W.ayAt(L.start)} (${L.sim.toFixed(2)}), expect ~${e0.toFixed(1)}`); continue;
         }
