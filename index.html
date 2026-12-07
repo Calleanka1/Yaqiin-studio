@@ -58,11 +58,13 @@ select,input[type=text],input[type=number],input[type=url],input[type=password]{
 .tpl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .tpl button{min-height:64px;border-radius:12px;border:2px solid var(--line);color:#fff;font:600 13px Inter,sans-serif;cursor:pointer;text-shadow:0 1px 3px #000}
 .tpl button.on{border-color:var(--acc)}
-.ctpl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.ctpl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px}
 .ctpl button{padding:4px;border-radius:12px;border:2px solid var(--line);background:var(--panel);color:var(--mute);font:600 12px Inter,sans-serif;cursor:pointer}
 .ctpl button canvas{display:block;width:100%;height:auto;border-radius:8px}
 .ctpl button span{display:block;padding:5px 0 2px}
 .ctpl button.on{border-color:var(--acc);color:var(--ink)}
+.prof{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;max-width:330px;margin:10px auto 0;background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.prof canvas,.prof img,.prof i{width:100%;aspect-ratio:3/4;display:block;object-fit:cover;background:#151515}
 .note{font-size:13px;color:var(--mute);margin:8px 0}
 .warn{font-size:13px;color:#ffcf9a;background:#3a2410;border-radius:10px;padding:8px 10px;margin:8px 0}
 .switch{display:flex;align-items:center;justify-content:space-between;min-height:46px;border-bottom:1px solid var(--line)}
@@ -255,6 +257,7 @@ a{color:var(--acc2)}
     <button data-v="hook"><canvas width="216" height="384"></canvas><span>Rubrik</span></button>
     <button data-v="verse"><canvas width="216" height="384"></canvas><span>Versen</span></button>
     <button data-v="series"><canvas width="216" height="384"></canvas><span>Serie</span></button>
+    <button data-v="arch"><canvas width="216" height="384"></canvas><span>Båge</span></button>
   </div>
   <label class="f" for="coverTitle">Rubrik (valfri, t.ex. en fråga som väcker nyfikenhet)</label>
   <input type="text" id="coverTitle" maxlength="70" placeholder="t.ex. Är du trygg från Allahs plan?">
@@ -274,12 +277,28 @@ a{color:var(--acc2)}
     <input type="file" id="coverImg" accept="image/*" style="display:none"></label>
   <div class="switch"><span>Visa var TikTok täcker bilden (sparas inte)</span><input type="checkbox" id="coverZones"></div>
   <canvas id="coverCv" width="1080" height="1920" style="width:72%;max-width:360px;display:block;margin:14px auto 0;border-radius:14px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)"></canvas>
-  <p class="note">Det viktiga hamnar i mitten. I profilen visar TikTok bara mittdelen av omslaget, och knappar och text täcker högerkanten och nederdelen.</p>
+  <p class="note">Allt viktigt ligger i mittkvadraten. Den syns alltid, både i profilen och i flödet.</p>
+  <label class="f">Så ser det ut i din profil</label>
+  <div class="prof" id="coverProf"></div>
+  <p class="note">Det nya omslaget visas först. De andra är omslag du har sparat tidigare i appen.</p>
   <div class="row" style="margin-top:6px">
     <button class="btn primary" id="btnCover">Spara omslag</button>
     <button class="btn" id="btnCoverShare" style="display:none">Dela…</button>
   </div>
   <p class="note">I TikTok: tryck på "Redigera omslag" när du lägger upp videon och välj bilden från galleriet.</p>
+  <h3 style="margin:22px 0 0;font-size:17px">Tredelad banner</h3>
+  <p class="note">Tre omslag som tillsammans blir en bild överst i profilen, till exempel när du startar en ny serie. Varje del är omslaget till en egen video.</p>
+  <label class="f" for="bnTag">Liten text till vänster</label><input type="text" id="bnTag" maxlength="24">
+  <label class="f" for="bnTitle">Rubrik till vänster</label><input type="text" id="bnTitle" maxlength="50">
+  <label class="f" for="bnAr">Arabisk text i mitten (tomt = surans namn)</label><input type="text" id="bnAr" dir="rtl" maxlength="40" placeholder="قَصَصُ القُرۡآنِ">
+  <label class="f" for="bnSub">Text under (tomt = sura och verser)</label><input type="text" id="bnSub" maxlength="30" placeholder="t.ex. Del 1–12">
+  <label class="f" for="bnRight">Text till höger</label><input type="text" id="bnRight" maxlength="40">
+  <div class="prof" id="bnPrev" style="max-width:420px"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn primary" id="btnBanner">Spara banner (3 bilder)</button>
+    <button class="btn" id="btnBannerShare" style="display:none">Dela…</button>
+  </div>
+  <p class="note">Bilderna heter 1, 2 och 3. Lägg upp videorna i den ordningen, utan andra videor emellan. TikTok visar det senaste först, så då hamnar bilden rätt.</p>
   <div id="credits" class="note"></div>
   <p class="note" id="appVer" style="opacity:.5"></p>
 </section>
@@ -360,6 +379,9 @@ const TEMPLATES = {
   light:{name:'Ljus', top:'#f6efe3', bot:'#e7dcc8', glow:'#ffffff', text:'#2b2116', hl:'#b5651d', tr:'#5c5144', particles:'#ffffff', bars:false, lightBg:true},
   cinema:{name:'Filmisk', top:'#1b1410', bot:'#050404', glow:'#ff9a4d', text:'#fff6e8', hl:'#ffb469', tr:'#e2d6c6', particles:'#ffcf9a', bars:true},
   nature:{name:'Natur', top:'#1f3b2d', bot:'#0a140f', glow:'#cfe8a0', text:'#f4f8ef', hl:'#cfe8a0', tr:'#dfe8d6', particles:'#e8ffd0', bars:false},
+  emerald:{name:'Smaragd & guld', top:'#0f3b2e', bot:'#03120d', glow:'#3fae86', text:'#f4efe0', hl:'#e0bb5e', tr:'#cfe0d4', particles:'#f0d88a', bars:false},
+  navy:{name:'Marinblå & guld', top:'#13234a', bot:'#050a18', glow:'#5b7fd6', text:'#f3efe6', hl:'#e3be62', tr:'#cdd6ea', particles:'#f0d88a', bars:false},
+  ivory:{name:'Elfenben', top:'#f7f0e2', bot:'#e6d8bc', glow:'#ffffff', text:'#2b2116', hl:'#a8781e', tr:'#5c5144', particles:'#c9a24a', bars:false, lightBg:true},
   calm:{name:'Lugn', top:'#1d2b4a', bot:'#3b2f56', glow:'#a7b8ff', text:'#f3f4ff', hl:'#b9c6ff', tr:'#d9dcf2', particles:'#cfd8ff', bars:false},
 };
 const FONTS = [
@@ -379,7 +401,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -862,7 +884,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zk';
+const APP_VER = '2026-12-07zl';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1713,7 +1735,7 @@ function coverBg(c, CW, CH, T) {
   if (src) {
     const sw = src.naturalWidth || src.videoWidth, sh = src.naturalHeight || src.videoHeight;
     const k = Math.max(CW / sw, CH / sh) * (S.coverBg === 'own' ? 1 : S.zoom || 1), dw = sw * k, dh = sh * k;
-    c.save(); if (S.coverBg !== 'own' && S.blur) c.filter = `blur(${S.blur * CW / 720}px)`;
+    c.save(); if (S.coverBg !== 'own' && S.blur) c.filter = `blur(${S.blur * CH / 1280}px)`;
     c.drawImage(src, (CW - dw) / 2, (CH - dh) / 2, dw, dh); c.restore();
     const sh2 = c.createLinearGradient(0, 0, 0, CH); sh2.addColorStop(0, 'rgba(0,0,0,0.55)'); sh2.addColorStop(0.5, 'rgba(0,0,0,0.42)'); sh2.addColorStop(1, 'rgba(0,0,0,0.7)');
     c.fillStyle = sh2; c.fillRect(0, 0, CW, CH);
@@ -1722,28 +1744,31 @@ function coverBg(c, CW, CH, T) {
     const rg = c.createRadialGradient(CW / 2, CH * 0.46, 0, CW / 2, CH * 0.46, CH * 0.5);
     rg.addColorStop(0, hexA(T.glow, T.lightBg ? 0.5 : 0.26)); rg.addColorStop(1, hexA(T.glow, 0)); c.fillStyle = rg; c.fillRect(0, 0, CW, CH);
     // faint geometric pattern, strongest in the middle
-    const u = CW / 1080, st = 150 * u; c.save(); c.strokeStyle = hexA(T.hl, T.lightBg ? 0.12 : 0.07); c.lineWidth = 1.5 * u;
+    const u = CH / 1920, st = 150 * u; c.save(); c.strokeStyle = hexA(T.hl, T.lightBg ? 0.12 : 0.07); c.lineWidth = 1.5 * u;
     for (let yy = 0, row = 0; yy < CH + st; yy += st * 0.5, row++) for (let xx = row % 2 ? st / 2 : 0; xx < CW + st; xx += st) { star8(c, xx, yy, st * 0.36, 0.7); c.stroke(); }
     c.restore();
-    const fade = c.createRadialGradient(CW / 2, CH / 2, CW * 0.25, CW / 2, CH / 2, CH * 0.6);
+    const fade = c.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.25, CW / 2, CH / 2, Math.max(CW, CH) * 0.6);
     fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, T.lightBg ? hexA(T.bot, 0.85) : 'rgba(0,0,0,0.6)'); c.fillStyle = fade; c.fillRect(0, 0, CW, CH);
   }
 }
 function drawCoverTo(cv2, tpl = S.coverTpl) {
   const CW = cv2.width, CH = cv2.height, c = cv2.getContext('2d'), T = TEMPLATES[S.template] || TEMPLATES.standard, u = CW / 1080;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH); c.letterSpacing = '0px'; coverBg(c, CW, CH, T);
-  const su = curSurah(), one = S.to <= S.from, X = CW / 2, maxW = 760 * u;
+  const su = curSurah(), one = S.to <= S.from, X = CW / 2;
   const refSv = `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
   const refAr = one ? 'الآية ' + arDigits(S.from) : 'الآيات ' + arDigits(S.from) + ' – ' + arDigits(S.to);
   const qariAr = S.audioMode === 'online' ? reciterName(S.reciter, true) : '', qariEn = S.audioMode === 'online' ? reciterName(S.reciter, false) : '';
   const dark = !T.lightBg, ink = T.text, gold = T.hl, soft = T.tr;
-  // The card sits exactly in the part TikTok shows in the profile grid (3:4), so nothing important is ever cut off.
-  const x0 = 70 * u, x1 = CW - 70 * u, y0 = 250 * u, y1 = CH - 250 * u;
-  c.save(); c.fillStyle = dark ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.25)'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
-  c.strokeStyle = hexA(gold, 0.8); c.lineWidth = 2.5 * u; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  c.strokeStyle = hexA(gold, 0.35); c.lineWidth = 1.2 * u; c.strokeRect(x0 + 16 * u, y0 + 16 * u, x1 - x0 - 32 * u, y1 - y0 - 32 * u);
-  c.fillStyle = gold; [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].forEach(([px, py]) => { star8(c, px, py, 17 * u); c.fill(); });
-  c.restore();
+  // Everything sits in the centre square (y 420–1500): TikTok keeps that part both in the profile grid and in the feed.
+  const isArch = tpl === 'arch', x0 = 90 * u, x1 = CW - 90 * u, y0 = 440 * u, y1 = 1480 * u;
+  if (isArch) archFrame(c, u, T, 0); else {
+    c.save(); c.fillStyle = dark ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.25)'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.strokeStyle = hexA(gold, 0.8); c.lineWidth = 2.5 * u; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    c.strokeStyle = hexA(gold, 0.35); c.lineWidth = 1.2 * u; c.strokeRect(x0 + 16 * u, y0 + 16 * u, x1 - x0 - 32 * u, y1 - y0 - 32 * u);
+    c.fillStyle = gold; [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].forEach(([px, py]) => { star8(c, px, py, 17 * u); c.fill(); });
+    c.restore(); }
+  const top = (isArch ? 690 : y0 / u + 130) * u, bot = (isArch ? 1310 : y1 / u - 190) * u;
+  const maxW = (isArch ? 600 : 740) * u;
   const disp = n => `700 ${Math.round(n * u)}px "Playfair Display", Georgia, serif`, caps = n => `600 ${Math.round(n * u)}px Inter, sans-serif`;
   const ar = n => `${Math.round(n * u)}px "Amiri", serif`, arB = n => `700 ${Math.round(n * u)}px "Amiri", serif`;
   const title = (S.coverTitle || '').trim(), rows = [];
@@ -1766,6 +1791,9 @@ function drawCoverTo(cv2, tpl = S.coverTpl) {
     lines(S.coverSeries, disp(74), ink, 2, {gap: 50});
     line(su.name, arB(140), gold, {dir: 'rtl', gap: 44}); rule(50);
     lines(title, disp(54), ink, 2, {gap: 40}); capsLine(refSv, 32, soft, 0);
+  } else if (tpl === 'arch') {
+    lines(title, disp(62), ink, 3, {gap: 56});
+    line(su.name, arB(150), gold, {dir: 'rtl', gap: 44}); rule(46); capsLine(refSv, 32, ink, 0);
   } else {                                     // classic
     lines(title, disp(70), ink, 3, {gap: 64});
     line(su.name, arB(176), gold, {dir: 'rtl', gap: 46}); rule(50);
@@ -1775,7 +1803,9 @@ function drawCoverTo(cv2, tpl = S.coverTpl) {
     c.font = r.font; c.direction = r.dir; c.letterSpacing = `${r.ls}px`; const m = c.measureText(r.text); r.a = m.actualBoundingBoxAscent; r.d = m.actualBoundingBoxDescent; });
   c.letterSpacing = '0px';
   const total = rows.reduce((h, r, i) => h + r.a + r.d + (i < rows.length - 1 ? r.gap * u : 0), 0);
-  let y = Math.max(y0 + 150 * u, 900 * u - total / 2);
+  const k = Math.min(1, (bot - top) / total);           // long titles: shrink the whole block instead of leaving the safe area
+  c.save(); c.translate(X, (top + bot) / 2 - total * k / 2); c.scale(k, k);
+  let y = 0; const X0 = X; { const X = 0;
   c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.shadowColor = dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.4)'; c.shadowBlur = 16 * u;
   rows.forEach(r => {
     y += r.a;
@@ -1790,14 +1820,32 @@ function drawCoverTo(cv2, tpl = S.coverTpl) {
     else { c.font = r.font; c.direction = r.dir; c.letterSpacing = `${r.ls}px`; c.fillStyle = r.color; c.fillText(r.text, X + (r.ls ? r.ls / 2 : 0), y); c.letterSpacing = '0px'; }
     y += r.d + r.gap * u;
   });
-  // Fixed header and footer inside the card: the same on every cover
+  } c.restore(); const X1 = X0;
+  // Fixed header and footer: the same on every cover
   c.shadowBlur = 0; c.direction = 'ltr'; c.textBaseline = 'middle';
   const head = tpl === 'series' ? (S.wm ? '' : 'Koranen') : (qariEn || 'Koranen');
-  if (head && !(tpl === 'classic' && qariAr)) { c.font = caps(28); c.letterSpacing = `${28 * 0.3 * u}px`; c.fillStyle = hexA(soft, 0.85); c.fillText(head.toUpperCase(), X + 4 * u, y0 + 90 * u); c.letterSpacing = '0px'; }
-  let fy = y1 - 150 * u;
-  if (S.showLogo && LOGO.complete && LOGO.naturalWidth) { const lh = 84 * u, lw = LOGO.naturalWidth * lh / LOGO.naturalHeight;
-    c.globalAlpha = 0.95; c.drawImage(LOGO, X - lw / 2, fy - lh / 2, lw, lh); c.globalAlpha = 1; }
-  if (S.wm) { c.font = caps(30); c.letterSpacing = `${30 * 0.12 * u}px`; c.fillStyle = hexA(soft, 0.9); c.fillText(S.wm, X, y1 - 72 * u); c.letterSpacing = '0px'; }
+  const hy = isArch ? 630 * u : y0 + 72 * u, ly = isArch ? 1370 * u : y1 - 122 * u, wy = isArch ? 1435 * u : y1 - 50 * u;
+  if (head && !(tpl === 'classic' && qariAr)) { c.font = caps(26); c.letterSpacing = `${26 * 0.3 * u}px`; c.fillStyle = hexA(soft, 0.85); c.fillText(head.toUpperCase(), X + 4 * u, hy); c.letterSpacing = '0px'; }
+  coverMark(c, X, ly, 70 * u, T);
+  if (S.wm) { c.font = caps(28); c.letterSpacing = `${28 * 0.12 * u}px`; c.fillStyle = hexA(soft, 0.9); c.fillText(S.wm, X, wy); c.letterSpacing = '0px'; }
+}
+function coverMark(c, x, y, h, T) {                 // the logo, or a star if the logo is turned off
+  if (S.showLogo && LOGO.complete && LOGO.naturalWidth) { const lw = LOGO.naturalWidth * h / LOGO.naturalHeight;
+    c.globalAlpha = 0.95; c.drawImage(LOGO, x - lw / 2, y - h / 2, lw, h); c.globalAlpha = 1; return; }
+  c.save(); c.strokeStyle = T.hl; c.lineWidth = h / 22; star8(c, x, y, h * 0.42); c.stroke(); c.fillStyle = T.hl; star8(c, x, y, h * 0.17); c.fill(); c.restore();
+}
+function archPath(c, x0, x1, ys, top, yb) {         // pointed (mihrab) arch
+  const w = x1 - x0, X = (x0 + x1) / 2; c.beginPath(); c.moveTo(x0, yb); c.lineTo(x0, ys);
+  c.bezierCurveTo(x0, ys - (ys - top) * 0.55, X - w * 0.18, top + (ys - top) * 0.18, X, top);
+  c.bezierCurveTo(X + w * 0.18, top + (ys - top) * 0.18, x1, ys - (ys - top) * 0.55, x1, ys); c.lineTo(x1, yb); c.closePath();
+}
+function archFrame(c, u, T, ox) {
+  const o = ox * u, ink = T.hl; c.save(); c.shadowBlur = 0;
+  archPath(c, o + 150 * u, o + 930 * u, 760 * u, 450 * u, 1480 * u); c.fillStyle = T.lightBg ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.3)'; c.fill();
+  c.strokeStyle = hexA(ink, 0.85); c.lineWidth = 3 * u; c.stroke();
+  archPath(c, o + 172 * u, o + 908 * u, 770 * u, 482 * u, 1458 * u); c.strokeStyle = hexA(ink, 0.35); c.lineWidth = 1.3 * u; c.stroke();
+  c.fillStyle = ink; star8(c, o + 540 * u, 440 * u, 24 * u); c.fill(); c.fillRect(o + 140 * u, 1477 * u, 800 * u, 5 * u);
+  [[150, 760], [930, 760]].forEach(([a, b]) => { star8(c, o + a * u, b * u, 13 * u); c.fill(); }); c.restore();
 }
 async function drawCover() {
   const pv = $('#coverCv'); if (!pv) return;
@@ -1808,9 +1856,10 @@ async function drawCover() {
   drawCoverTo(pv);
   document.querySelectorAll('#coverTpl button').forEach(b => { b.classList.toggle('on', b.dataset.v === S.coverTpl); drawCoverTo(b.querySelector('canvas'), b.dataset.v); });
   if (S.coverZones) { const c = pv.getContext('2d'), CW = pv.width, CH = pv.height;
-    c.fillStyle = 'rgba(255,60,60,0.28)'; c.fillRect(0, 0, CW, CH * 0.125); c.fillRect(0, CH * 0.875, CW, CH * 0.125);   // outside the profile-grid crop
+    c.fillStyle = 'rgba(255,60,60,0.32)'; c.fillRect(0, 0, CW, CH * 0.219); c.fillRect(0, CH * 0.781, CW, CH * 0.219);   // outside the centre square: can be cut off
     c.fillStyle = 'rgba(255,170,0,0.3)'; c.fillRect(CW * 0.85, CH * 0.45, CW * 0.15, CH * 0.42); c.fillRect(0, CH * 0.78, CW * 0.85, CH * 0.095);  // buttons and caption
-    c.font = `600 ${Math.round(CW / 30)}px Inter, sans-serif`; c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText('syns inte i profilen', CW / 2, CH * 0.07); }
+    c.font = `600 ${Math.round(CW / 30)}px Inter, sans-serif`; c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText('kan skäras bort', CW / 2, CH * 0.11); c.fillText('kan skäras bort', CW / 2, CH * 0.9); }
+  renderProf();
 }
 $('#coverTpl').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.coverTpl = b.dataset.v; save(); drawCover(); };
 chips('coverBg', 'coverBg', drawCover);
@@ -1820,12 +1869,27 @@ $('#coverImg').onchange = e => { const f = e.target.files[0]; if (!f) return; co
   im.onload = () => { coverImg = im; drawCover(); }; im.src = URL.createObjectURL(f); };
 document.querySelector('nav button[data-tab="t4"]').addEventListener('click', () => setTimeout(drawCover, 0));
 async function coverFile() {
-  const cv2 = document.createElement('canvas'); cv2.width = 1080; cv2.height = 1920; drawCoverTo(cv2);
+  const cv2 = document.createElement('canvas'); cv2.width = 1080; cv2.height = 1920; drawCoverTo(cv2); lastCover = cv2;
   const blob = await new Promise(r => cv2.toBlob(r, 'image/png'));
   const name = `omslag-${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}${S.coverTpl === 'series' ? '-del' + S.coverNo : ''}.png`.replace(/[^\w.-]+/g, '-');
   return new File([blob], name, {type: 'image/png'});
 }
-const coverDone = () => { if (S.coverTpl === 'series' && S.coverAuto) { S.coverNo = (S.coverNo | 0) + 1; $('#coverNo').value = S.coverNo; save(); drawCover(); } };
+let lastCover = null, COVH = [];
+try { COVH = JSON.parse(localStorage.getItem('yaqiin-cover-hist') || '[]'); } catch (e) {}
+function addHist(cv) {                              // small copies of saved covers, for the profile preview
+  const t = document.createElement('canvas'); t.width = 240; t.height = 320;
+  t.getContext('2d').drawImage(cv, 0, cv.height * 0.125, cv.width, cv.height * 0.75, 0, 0, 240, 320);
+  COVH.unshift(t.toDataURL('image/jpeg', 0.8)); COVH = COVH.slice(0, 8);
+  try { localStorage.setItem('yaqiin-cover-hist', JSON.stringify(COVH)); } catch (e) {}
+}
+function renderProf() {
+  const box = $('#coverProf'); if (!box) return;
+  const t = document.createElement('canvas'); t.width = 540; t.height = 960; drawCoverTo(t);
+  const cur = document.createElement('canvas'); cur.width = 240; cur.height = 320; cur.getContext('2d').drawImage(t, 0, 120, 540, 720, 0, 0, 240, 320);
+  box.innerHTML = ''; box.appendChild(cur);
+  for (let i = 0; i < 5; i++) { const el = document.createElement(COVH[i] ? 'img' : 'i'); if (COVH[i]) el.src = COVH[i]; box.appendChild(el); }
+}
+const coverDone = () => { if (lastCover) addHist(lastCover); renderProf(); if (S.coverTpl === 'series' && S.coverAuto) { S.coverNo = (S.coverNo | 0) + 1; $('#coverNo').value = S.coverNo; save(); drawCover(); } };
 $('#btnCover').onclick = async () => { const f = await coverFile(), url = URL.createObjectURL(f), a = document.createElement('a');
   a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
   toast('Omslaget är sparat.'); coverDone(); };
@@ -1833,11 +1897,72 @@ if (navigator.canShare && navigator.canShare({files: [new File([''], 'x.png', {t
   $('#btnCoverShare').style.display = ''; $('#btnCoverShare').onclick = async () => { const f = await coverFile();
     navigator.share({files: [f], title: f.name}).then(coverDone, () => {}); }; }
 
+// ---------------- three-part banner ----------------
+function drawBanner(big) {
+  const c = big.getContext('2d'), CW = big.width, CH = big.height, u = CH / 1920, T = TEMPLATES[S.template] || TEMPLATES.standard;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.letterSpacing = '0px'; coverBg(c, CW, CH, T);
+  const su = curSurah(), one = S.to <= S.from, gold = T.hl, ink = T.text, soft = T.tr;
+  const sub = (S.bnSub || '').trim() || `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
+  c.save(); const lg = c.createLinearGradient(0, 0, CW, 0); lg.addColorStop(0, hexA(gold, 0)); lg.addColorStop(0.15, hexA(gold, 0.7)); lg.addColorStop(0.85, hexA(gold, 0.7)); lg.addColorStop(1, hexA(gold, 0));
+  c.fillStyle = lg; c.fillRect(0, 1398 * u, CW, 3 * u); c.restore();
+  archFrame(c, u, T, 1080);
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.shadowColor = T.lightBg ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.6)'; c.shadowBlur = 16 * u;
+  const put = (t, font, col, x, y, ls = 0, dir = 'ltr') => { c.font = font; c.direction = dir; c.letterSpacing = `${ls}px`; c.fillStyle = col; c.fillText(t, x + ls / 2, y); c.letterSpacing = '0px'; };
+  const disp = n => `700 ${Math.round(n * u)}px "Playfair Display", Georgia, serif`, caps = n => `600 ${Math.round(n * u)}px Inter, sans-serif`;
+  // left
+  if (S.bnTag) put(S.bnTag.toUpperCase(), `800 ${Math.round(44 * u)}px Inter, sans-serif`, gold, 540 * u, 760 * u, 44 * 0.3 * u);
+  c.font = disp(96); c.direction = 'ltr'; coverWrap(c, S.bnTitle || '', 780 * u, 3).forEach((l, i) => put(l, disp(96), ink, 540 * u, (900 + i * 112) * u));
+  // middle, inside the arch
+  const qari = S.audioMode === 'online' ? reciterName(S.reciter, false) : '';
+  if (qari) put(qari.toUpperCase(), caps(26), hexA(soft, 0.9), 1620 * u, 640 * u, 26 * 0.3 * u);
+  const ar = (S.bnAr || '').trim() || su.name || ''; let fs = 150; c.direction = 'rtl';
+  do { c.font = `700 ${Math.round(fs * u)}px "Amiri", serif`; } while (c.measureText(ar).width > 600 * u && (fs -= 6) > 60);
+  put(ar, c.font, gold, 1620 * u, 1000 * u, 0, 'rtl');
+  c.save(); c.shadowBlur = 0; [-1, 1].forEach(sg => { const a = (1620 + sg * 36) * u, b = (1620 + sg * 200) * u, g2 = c.createLinearGradient(a, 0, b, 0);
+    g2.addColorStop(0, hexA(gold, 0.95)); g2.addColorStop(1, hexA(gold, 0)); c.fillStyle = g2; c.fillRect(Math.min(a, b), 1108.5 * u, 164 * u, 3 * u); });
+  c.fillStyle = gold; star8(c, 1620 * u, 1110 * u, 18 * u); c.fill(); c.restore();
+  put(sub.toUpperCase(), caps(32), ink, 1620 * u, 1200 * u, 32 * 0.2 * u);
+  // right
+  c.shadowBlur = 0; coverMark(c, 2700 * u, 820 * u, 90 * u, T); c.shadowBlur = 16 * u;
+  c.font = disp(80); c.direction = 'ltr'; const R = coverWrap(c, S.bnRight || '', 760 * u, 2);
+  R.forEach((l, i) => put(l, disp(80), ink, 2700 * u, (1010 + i * 96) * u));
+  if (S.wm) put(S.wm, caps(30), soft, 2700 * u, (1010 + R.length * 96 + 40) * u, 30 * 0.12 * u);
+}
+function bannerParts(big) {                         // right part first: it is uploaded first and ends up on the right
+  return [2, 1, 0].map(k => { const p = document.createElement('canvas'); p.width = big.width / 3; p.height = big.height;
+    p.getContext('2d').drawImage(big, k * p.width, 0, p.width, p.height, 0, 0, p.width, p.height); return p; });
+}
+async function drawBannerPrev() {
+  const box = $('#bnPrev'); if (!box) return;
+  try { await Promise.all([document.fonts.load('700 80px Amiri', 'سورة'), document.fonts.load('700 60px "Playfair Display"', 'Åäö'), document.fonts.load('800 40px Inter')]); } catch (e) {}
+  const big = document.createElement('canvas'); big.width = 1620; big.height = 960; drawBanner(big);
+  box.innerHTML = ''; [0, 1, 2].forEach(k => { const t = document.createElement('canvas'); t.width = 270; t.height = 360;
+    t.getContext('2d').drawImage(big, k * 540, 120, 540, 720, 0, 0, 270, 360); box.appendChild(t); });
+}
+async function bannerFiles() {
+  const big = document.createElement('canvas'); big.width = 3240; big.height = 1920; drawBanner(big);
+  const names = ['1-hoger', '2-mitten', '3-vanster'], parts = bannerParts(big), out = [];
+  for (let i = 0; i < 3; i++) { const b = await new Promise(r => parts[i].toBlob(r, 'image/png'));
+    out.push(new File([b], `banner-${names[i]}-${(curSurah().englishName || 'sura').replace(/[^\w-]+/g, '-')}.png`, {type: 'image/png'})); }
+  return {out, parts};
+}
+const bannerDone = parts => { parts.forEach(addHist); renderProf(); };
+['bnTag', 'bnTitle', 'bnAr', 'bnSub', 'bnRight'].forEach(k => bindInput(k, k, null, drawBannerPrev));
+$('#btnBanner').onclick = async () => { const {out, parts} = await bannerFiles();
+  for (const f of out) { const url = URL.createObjectURL(f), a = document.createElement('a'); a.href = url; a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 6000); await new Promise(r => setTimeout(r, 400)); }
+  toast('Bannern är sparad som tre bilder.'); bannerDone(parts); };
+if (navigator.canShare && navigator.canShare({files: [new File([''], 'x.png', {type: 'image/png'})]})) {
+  $('#btnBannerShare').style.display = ''; $('#btnBannerShare').onclick = async () => { const {out, parts} = await bannerFiles();
+    navigator.share({files: out, title: 'Banner'}).then(() => bannerDone(parts), () => {}); }; }
+document.querySelector('nav button[data-tab="t4"]').addEventListener('click', () => setTimeout(drawBannerPrev, 0));
+
 // ---------------- start ----------------
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Omslag: allt viktigt ligger nu i mittkvadraten som TikTok alltid visar, ny mall "Båge", tre nya färgteman (Smaragd & guld, Marinblå & guld, Elfenben), förhandsvisning av hur omslaget ser ut i din profil, och tredelad banner för nya serier.',
     'Omslagen har fått en proffsigare design: ram med åttauddiga stjärnor, elegant rubriktypsnitt och små förhandsbilder av varje mall.',
     'Nytt: omslagsbild för TikTok (fliken Export). Fyra fasta mallar (Klassisk, Rubrik, Versen, Serie) så att alla omslag ser likadana ut, med samma färger som videon. Serie-mallen räknar upp delnumret själv.',
     'Ljudet knastrar inte längre när telefonen har mycket att göra (t.ex. videobakgrund med oskärpa), och oskärpa på videor kräver mycket mindre av telefonen.',
