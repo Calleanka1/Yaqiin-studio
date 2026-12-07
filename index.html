@@ -216,7 +216,7 @@ a{color:var(--acc2)}
   <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
   <label class="f">Versmarkering</label>
   <div class="chips" id="mark">
-    <button class="chip" data-v="ring">Versnummer <span style="font-family:'Uthmanic Hafs'">۝٤٣</span></button>
+    <button class="chip" data-v="ring">Versnummer <span style="font-family:'Uthmanic Hafs'">٤٣</span></button>
     <button class="chip" data-v="brackets">Parenteser <span style="font-family:'Uthmanic Hafs'">﴿ ﴾</span></button>
     <button class="chip" data-v="both">Båda</button>
     <button class="chip" data-v="none">Inget</button>
@@ -819,7 +819,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zb';
+const APP_VER = '2026-12-07zc';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1325,10 +1325,14 @@ function textLayer(p, T, hw = -1) {
   let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
   const F = fontInfo(), mk = S.mark || 'ring';
   let body = fontReady && !F[4] ? p.ar : plain(p.ar);
+  // Uthmanic Hafs draws ۟ (small rounded zero over alif) as a big empty circle; its own code for that sign is ۠. Nastaliq has neither.
+  if (S.font === 'Uthmanic Hafs') body = body.replace(/\u06DF/g, '\u06E0'); else if (S.font === 'Noto Nastaliq Urdu') body = body.replace(/[\u06DF\u06E0]/g, '');
   if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
-  const num = fontReady && F[3] ? ' \u06DD' + arDigits(p.num) : ' \uFD3F' + arDigits(p.num) + '\uFD3E';
+  // Uthmanic Hafs turns the digits themselves into the verse ring, so ۝ in front of them would add an empty ring.
+  // A no-break space keeps the number on the same line as the last word.
+  const num = '\u00A0' + (fontReady && S.font === 'Uthmanic Hafs' ? arDigits(p.num) : fontReady && F[3] ? '\u06DD' + arDigits(p.num) : '\uFD3F' + arDigits(p.num) + '\uFD3E');
   const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
-  const wrapW = (text, maxW) => { const words = text.split(/\s+/).filter(Boolean), out = []; let line = '';
+  const wrapW = (text, maxW) => { const words = text.split(/[ \t\n]+/).filter(Boolean), out = []; let line = '';
     for (const w of words) { const test = line ? line + ' ' + w : w; if (mg.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test; }
     if (line) out.push(line); return out; };
   let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size)), tlh, blockH;
@@ -1617,6 +1621,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Rättat: inga tomma versringar eller tomma cirklar i texten längre, och versnumret hamnar på samma rad som sista ordet.',
     'Nytt: "Färga ordet som läses" (fliken Text) – ordet qarin läser lyser upp i guld.',
     'Nytt: egna bilder och videor som bakgrund (fliken Bakgrund), med oskärpa, zoom och långsam filmisk rörelse.',
     'AI-synken hittar rätt vers även när appens första gissning ligger långt fel (t.ex. Al-A\'raf 96–100).',
