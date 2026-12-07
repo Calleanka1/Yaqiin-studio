@@ -723,7 +723,7 @@ async function loadW2QAudio(progress) {
     AE.push(Math.min(buf.duration, Math.max(0, p ? Math.min(p.e, p.s + 0.3) : t)));
   }
   let ai = 0;
-  const SK = 'yaqiin-sync', skey = ['v13', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
+  const SK = 'yaqiin-sync', skey = ['v14', S.reciter, S.surah, S.from, S.to, buf.length].join('|');
   let syncDB = {}; try { syncDB = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
   const saved = S.aiSync !== false && syncDB[skey];
   if (saved && saved.AS.length === AS.length) { saved.AS.forEach((t, j) => AS[j] = t); saved.AE.forEach((t, j) => AE[j] = t); ai = saved.ai || 1; dlog('sync from cache'); }
@@ -780,7 +780,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07r';
+const APP_VER = '2026-12-07s';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -905,6 +905,17 @@ async function asrRefine(buf, P, est, firstAyah, progress) {
       } else if (sT >= 0.6 && margin >= 0.1) {             // close: remember, try a little later
         if (!best || sT > best.sc) best = {sc: sT, t: c}; e0 = c + 1.2; lo = Math.max(lo, c - 3);
       }
+    }
+    // Did he already recite this verse once before? (repeats: take the first reading). Only where there is room for one.
+    if (found != null) for (let k = 0; k < 2; k++) {
+      const D = V(ay).length / 3.5, want = found - D;
+      if (want <= lastT + 0.8 || (lastT >= 0 && found - lastT < D * 1.6)) break;
+      const cands = all.filter(t => t > lastT + 0.8 && t < found - 3 && Math.abs(t - want) < Math.max(4, D * 0.35))
+        .sort((x, y) => Math.abs(x - want) - Math.abs(y - want)).slice(0, 3);
+      let hit = null;
+      for (const t of cands) { const hh = await hear(t), sc = prefixSim(hh, V(ay) + V(ay + 1));
+        if (sc >= 0.85 && prefixSim(hh, before(ay) + V(ay)) < sc - 0.02) { hit = t; break; } }
+      if (hit == null) break; dlog(`  v${ay} recited earlier too: ${hit.toFixed(2)}`); found = hit;
     }
     if (found == null && best) found = best.t;
     if (found == null && jumpTo != null && jumpTo > lastT + 0.8) {    // not heard clearly, but the words around it tell where it starts
