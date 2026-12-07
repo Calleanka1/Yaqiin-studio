@@ -3,8 +3,8 @@
 <title>Förslag omslag</title>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;600;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#0b0b0c;color:#f3ead6;font-family:Inter,sans-serif}
-section{width:900px;height:990px;box-sizing:border-box;padding:34px 40px;display:flex;flex-direction:column;align-items:center;border-bottom:1px solid #222}
+html,body{overflow-x:hidden}body{margin:0;background:#0b0b0c;color:#f3ead6;font-family:Inter,sans-serif}
+section{width:885px;height:975px;overflow:hidden;box-sizing:border-box;padding:34px 40px;display:flex;flex-direction:column;align-items:center;border-bottom:1px solid #222}
 .n{font:800 15px Inter;letter-spacing:.2em;color:#d4a843}
 h2{margin:6px 0 4px;font:700 34px "Playfair Display",serif}
 p{margin:0 0 20px;color:#bdb3a0;font-size:17px;text-align:center;max-width:780px;line-height:1.4}
@@ -103,7 +103,7 @@ async function go(){await Promise.all([document.fonts.load('700 100px Amiri','س
   cover(c4c,TH.ivory,{...D,surah:'سُورَةُ مَرۡيَمَ',ref:'Maryam · vers 16–26',title:''});
   // banner: one wide scene cut into three covers
   const big=mk(3240,1920),c=big.getContext('2d'),T=TH.emerald;bg(c,3240,1920,T);c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=16;
-  c.save();c.shadowBlur=0;c.strokeStyle=hexA(T.hl,.7);c.lineWidth=3;c.beginPath();c.moveTo(120,960);c.lineTo(3120,960);c.stroke();c.restore();
+  c.save();c.shadowBlur=0;c.strokeStyle=hexA(T.hl,.7);c.lineWidth=3;c.beginPath();c.moveTo(120,1440);c.lineTo(3120,1440);c.stroke();c.restore();
   c.save();c.translate(1080,0);arch(c,T);c.restore();
   txt(c,'NY SERIE','800 64px Inter',T.hl,540,820,14);txt(c,'Berättelser','700 96px "Playfair Display"',T.text,540,1120);txt(c,'ur Koranen','700 96px "Playfair Display"',T.text,540,1230);
   txt(c,'MUHAMMAD EBADA','600 26px Inter',T.tr,1620,640,8);txt(c,'قَصَصُ القُرۡآنِ','700 150px Amiri',T.hl,1620,1000,0,'rtl');rule(c,1620,1120,T);txt(c,'DEL 1–12','600 34px Inter',T.text,1620,1210,7);
