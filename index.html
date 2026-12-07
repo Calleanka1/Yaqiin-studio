@@ -780,7 +780,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07n';
+const APP_VER = '2026-12-07o';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1533,7 +1533,8 @@ async function checkUpdate() {
 }
 $('#updBar').onclick = () => location.reload();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
-setInterval(checkUpdate, 10 * 60 * 1000); setTimeout(checkUpdate, 5000);
+window.addEventListener('focus', checkUpdate); window.addEventListener('pageshow', checkUpdate);
+setInterval(checkUpdate, 5 * 60 * 1000); setTimeout(checkUpdate, 5000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 resize();
 loadFont().then(draw0);
