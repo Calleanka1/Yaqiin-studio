@@ -531,7 +531,7 @@ async function loadVerses() {
 
 async function ensureCtx() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === 'suspended') await ctx.resume();
+  if (ctx.state === 'suspended') await Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 1500))]);   // some Android phones never answer
   return ctx;
 }
 async function decode(buf) { const c = await ensureCtx(); return await new Promise((res, rej) => c.decodeAudioData(buf, res, rej)); }
@@ -780,7 +780,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07u';
+const APP_VER = '2026-12-07v';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1427,7 +1427,9 @@ function schedule(c, inp, t0) {
 }
 
 // ---------------- prepare / play / export ----------------
-function status(txt, k) { $('#status').style.display = txt ? 'block' : 'none'; $('#statusText').textContent = txt || ''; $('#statusBar').style.width = Math.round((k || 0) * 100) + '%'; }
+let loadBusy = false;
+function status(txt, k) { $('#status').style.display = txt ? 'block' : 'none'; $('#statusText').textContent = txt || ''; $('#statusBar').style.width = Math.round((k || 0) * 100) + '%';
+  if (loadBusy && txt) $('#btnLoad').textContent = txt + (k ? ' ' + Math.round(k * 100) + '%' : ''); }
 async function prepare() {
   await ensureCtx();
   status('Hämtar verserna…', 0.05);
@@ -1444,7 +1446,12 @@ async function prepare() {
   status('');
   $('#verseInfo').textContent = `${curSurah().englishName} ${S.from}–${S.to} · ${VERSES.length} vers · ${TOTAL.toFixed(1)} s`;
 }
-$('#btnLoad').onclick = async () => { try { await prepare(); draw0(); toast('Klart! Tryck på Förhandsvisa.'); } catch (e) { status(''); toast(e.message || String(e), 6000); } };
+$('#btnLoad').onclick = async () => {
+  if (loadBusy) { toast('Verserna laddas redan – vänta lite.'); return; }
+  const b = $('#btnLoad'); loadBusy = true; b.disabled = true; b.style.opacity = '.75'; b.textContent = 'Startar…';
+  try { await prepare(); draw0(); toast('Klart! Tryck på Förhandsvisa.'); } catch (e) { status(''); toast(e.message || String(e), 6000); }
+  finally { loadBusy = false; b.disabled = false; b.style.opacity = ''; b.textContent = 'Ladda verserna'; }
+};
 
 async function run(record) {
   if (running) { running.stop(); return; }
@@ -1531,6 +1538,7 @@ const NEWS = [
     'Versionsnumret syns längst ner på Export-fliken, och appen säger till när en ny version finns.',
     'Vers 97 i Al-A\'raf (och andra verser som börjar som nästa vers) börjar nu i rätt ögonblick.',
     'När qarin läser samma vers två gånger (t.ex. Muhammad Ebada) visas texten nu under båda läsningarna – den försvinner inte längre för tidigt.',
+    'Knappen "Ladda verserna" visar nu hur långt laddningen och AI-synken har kommit, direkt på knappen.',
   ]],
 ];
 function showNews(onlyNew) {
