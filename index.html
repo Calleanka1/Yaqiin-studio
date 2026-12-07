@@ -568,7 +568,8 @@ async function loadVerses() {
 }
 
 async function ensureCtx() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext;   // 'playback' = a larger audio buffer, so a busy phone does not crackle
+    try { ctx = new AC({latencyHint: 'playback'}); } catch (e) { ctx = new AC(); } }
   if (ctx.state === 'suspended') await Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 1500))]);   // some Android phones never answer
   return ctx;
 }
@@ -819,7 +820,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07ze';
+const APP_VER = '2026-12-07zf';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1305,7 +1306,13 @@ function drawVideo(v, alpha, t, since) {
   const w = vw * k, h = vh * k;
   g.globalAlpha = alpha;
   if (bl && img) g.drawImage(blurred(v, bl), (W - w) / 2, (H - h) / 2, w, h);
-  else { if (bl) g.filter = `blur(${bl * Math.min(W, H) / 720}px)`; g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); g.filter = 'none'; }
+  else if (bl) {
+    const f = Math.min(12, 1.5 + bl * 0.55), sw = Math.max(16, Math.round(w / f)), sh = Math.max(16, Math.round(h / f));
+    if (!drawVideo.sm) drawVideo.sm = document.createElement('canvas');
+    const sm = drawVideo.sm; if (sm.width !== sw || sm.height !== sh) { sm.width = sw; sm.height = sh; }
+    const x = sm.getContext('2d'); x.imageSmoothingQuality = 'low'; x.drawImage(v, 0, 0, sw, sh);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(sm, (W - w) / 2, (H - h) / 2, w, h);
+  } else g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
   g.globalAlpha = 1;
   return true;
 }
@@ -1612,7 +1619,8 @@ async function run(record) {
   const fin0 = finish; finish = async c => { document.removeEventListener('visibilitychange', onHide); return fin0(c); };
   let lastDraw = 0;
   const loop = (now) => {
-    const t = c.currentTime - t0;
+    const lat = record ? 0 : (c.outputLatency || c.baseLatency || 0);
+    const t = c.currentTime - t0 - lat;
     if (!now || now - lastDraw >= 31) { lastDraw = now || 0; render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
     if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', t / TOTAL); }
     if (t >= TOTAL) { finish(true); return; }
@@ -1647,6 +1655,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Ljudet knastrar inte längre när telefonen har mycket att göra (t.ex. videobakgrund med oskärpa), och oskärpa på videor kräver mycket mindre av telefonen.',
     'Korta videoklipp rullar nu vidare utan uppehåll: slutet tonas mjukt över i klippets början tills ljudet är slut.',
     'Rättat: inga tomma versringar eller tomma cirklar i texten längre, i hela Koranen, och versnumret hamnar på samma rad som sista ordet.',
     'Nytt: "Färga ordet som läses" (fliken Text) – ordet qarin läser lyser upp i guld.',
