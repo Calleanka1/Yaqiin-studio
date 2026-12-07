@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Förslag omslag</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;600;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c;color:#f3ead6;font-family:Inter,sans-serif}
+section{width:900px;height:990px;box-sizing:border-box;padding:34px 40px;display:flex;flex-direction:column;align-items:center;border-bottom:1px solid #222}
+.n{font:800 15px Inter;letter-spacing:.2em;color:#d4a843}
+h2{margin:6px 0 4px;font:700 34px "Playfair Display",serif}
+p{margin:0 0 20px;color:#bdb3a0;font-size:17px;text-align:center;max-width:780px;line-height:1.4}
+.row{display:flex;gap:26px;justify-content:center;align-items:flex-start}
+.cap{text-align:center;margin-top:10px;font:600 16px Inter;color:#d8ccb2}
+canvas{display:block;border-radius:14px}
+.phone{width:430px;background:#000;border-radius:34px;border:2px solid #333;padding:22px 0 0;overflow:hidden}
+.ph{display:flex;flex-direction:column;align-items:center;padding-bottom:14px}
+.av{width:86px;height:86px;border-radius:50%;background:radial-gradient(#3a2c10,#120d05);border:2px solid #d4a843;display:grid;place-items:center;font:700 34px Amiri;color:#e2b655}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.grid canvas{border-radius:0;width:100%;height:auto}
+.tile{position:relative}.tile b{position:absolute;left:6px;bottom:4px;font:600 12px Inter;color:#fff;text-shadow:0 1px 3px #000}
+</style></head><body>
+<section id="s1"><div class="n">FÖRSLAG 1</div><h2>Säker placering</h2>
+<p>Det röda kan skäras bort i profilen. Nu hamnar qarins namn, loggan och ditt konto där. I förslaget ligger allt viktigt i den säkra mitten.</p>
+<div class="row"><div><canvas id="c1a" width="1080" height="1920" style="width:360px"></canvas><div class="cap">Nu</div></div>
+<div><canvas id="c1b" width="1080" height="1920" style="width:360px"></canvas><div class="cap">Förslag</div></div></div></section>
+
+<section id="s2"><div class="n">FÖRSLAG 2</div><h2>Förhandsvisning av profilen</h2>
+<p>Se hur det nya omslaget ser ut bland dina tidigare, i samma storlek som i TikTok, innan du lägger upp.</p>
+<div class="phone"><div class="ph"><div class="av">ي</div><div style="margin-top:10px;font:700 18px Inter">@ditt_konto</div>
+<div style="color:#999;font-size:13px;margin-top:4px">Koranreels · en vers om dagen</div></div><div class="grid" id="g2"></div></div></section>
+
+<section id="s3"><div class="n">FÖRSLAG 3</div><h2>Ny mall: Båge</h2>
+<p>Texten ramas in av en islamisk valvbåge (mihrab), ett av de vanligaste motiven i islamisk design.</p>
+<div class="row"><div><canvas id="c3a" width="1080" height="1920" style="width:380px"></canvas><div class="cap">Guld</div></div>
+<div><canvas id="c3b" width="1080" height="1920" style="width:380px"></canvas><div class="cap">Smaragd</div></div></div></section>
+
+<section id="s4"><div class="n">FÖRSLAG 4</div><h2>Nya färgteman</h2>
+<p>Klassiska islamiska färger. De gäller både video och omslag, så allt matchar.</p>
+<div class="row"><div><canvas id="c4a" width="1080" height="1920" style="width:255px"></canvas><div class="cap">Smaragd &amp; guld</div></div>
+<div><canvas id="c4b" width="1080" height="1920" style="width:255px"></canvas><div class="cap">Marinblå &amp; guld</div></div>
+<div><canvas id="c4c" width="1080" height="1920" style="width:255px"></canvas><div class="cap">Elfenben</div></div></div></section>
+
+<section id="s5"><div class="n">FÖRSLAG 5</div><h2>Tredelad banner</h2>
+<p>Tre omslag som tillsammans blir en bild överst i profilen, till exempel när du startar en ny serie. Varje del laddas upp som ett eget omslag.</p>
+<div class="phone" style="width:700px"><div class="ph"><div class="av">ي</div><div style="margin-top:10px;font:700 18px Inter">@ditt_konto</div></div>
+<div class="grid" id="g5"></div></div></section>
+
+<script>
+const TH = {
+  gold:{top:'#17120a',bot:'#000',glow:'#d6a948',text:'#f7eed9',hl:'#e2b655',tr:'#cfc3a8'},
+  emerald:{top:'#0f3b2e',bot:'#03120d',glow:'#3fae86',text:'#f4efe0',hl:'#e0bb5e',tr:'#cfe0d4'},
+  navy:{top:'#13234a',bot:'#050a18',glow:'#5b7fd6',text:'#f3efe6',hl:'#e3be62',tr:'#cdd6ea'},
+  ivory:{top:'#f7f0e2',bot:'#e6d8bc',glow:'#ffffff',text:'#2b2116',hl:'#a8781e',tr:'#5c5144',light:true},
+};
+const hexA=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
+function star8(c,x,y,r,inn=.62){c.beginPath();for(let k=0;k<16;k++){const a=k*Math.PI/8-Math.PI/2,rr=k%2?r*inn:r;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.closePath()}
+function bg(c,W,H,T){const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,T.top);g.addColorStop(1,T.bot);c.fillStyle=g;c.fillRect(0,0,W,H);
+  const rg=c.createRadialGradient(W/2,H*.48,0,W/2,H*.48,Math.max(W,H)*.5);rg.addColorStop(0,hexA(T.glow,T.light?.5:.26));rg.addColorStop(1,hexA(T.glow,0));c.fillStyle=rg;c.fillRect(0,0,W,H);
+  c.save();c.strokeStyle=hexA(T.hl,T.light?.14:.08);c.lineWidth=1.5;const st=150;for(let y=0,r=0;y<H+st;y+=st/2,r++)for(let x=r%2?st/2:0;x<W+st;x+=st){star8(c,x,y,st*.36,.7);c.stroke()}c.restore();
+  const f=c.createRadialGradient(W/2,H/2,Math.min(W,H)*.25,W/2,H/2,Math.max(W,H)*.6);f.addColorStop(0,'rgba(0,0,0,0)');f.addColorStop(1,T.light?hexA(T.bot,.8):'rgba(0,0,0,.6)');c.fillStyle=f;c.fillRect(0,0,W,H)}
+function txt(c,s,font,col,x,y,ls=0,dir='ltr'){c.font=font;c.direction=dir;c.letterSpacing=ls+'px';c.fillStyle=col;c.textAlign='center';c.fillText(s,x+(ls/2),y);c.letterSpacing='0px'}
+function rule(c,X,y,T){[-1,1].forEach(s=>{const g=c.createLinearGradient(X+s*36,0,X+s*200,0);g.addColorStop(0,hexA(T.hl,.95));g.addColorStop(1,hexA(T.hl,0));c.fillStyle=g;c.fillRect(Math.min(X+s*36,X+s*200),y-1.5,164,3)});c.fillStyle=T.hl;star8(c,X,y,18);c.fill()}
+function emblem(c,X,y,T){c.save();c.strokeStyle=T.hl;c.lineWidth=3;star8(c,X,y,34);c.stroke();c.fillStyle=T.hl;star8(c,X,y,14);c.fill();c.restore()}
+// d: {surah, title, ref, qari, del}
+function cover(cv,T,d,mode){const c=cv.getContext('2d'),W=1080,H=1920,X=540;bg(c,W,H,T);
+  c.shadowColor=T.light?'rgba(255,255,255,.4)':'rgba(0,0,0,.6)';c.shadowBlur=16;
+  if(mode==='old'){const x0=70,x1=1010,y0=250,y1=1670;frame(c,x0,y0,x1,y1,T);
+    txt(c,d.qari.toUpperCase(),'600 28px Inter',hexA(T.tr,.85),X,y0+90,8);
+    body(c,X,880,T,d);emblem(c,X,y1-150,T);txt(c,'@DITT_KONTO','600 30px Inter',T.tr,X,y1-62,4);return}
+  if(mode==='arch'){arch(c,T);txt(c,d.qari.toUpperCase(),'600 26px Inter',hexA(T.tr,.9),X,640,8);
+    body(c,X,930,T,d,true);emblem(c,X,1330,T);txt(c,'@DITT_KONTO','600 28px Inter',T.tr,X,1425,4);return}
+  const x0=90,x1=990,y0=440,y1=1480;frame(c,x0,y0,x1,y1,T);           // square-safe card
+  txt(c,(d.del?'DEL '+d.del+'  ·  ':'')+d.qari.toUpperCase(),'600 26px Inter',hexA(T.tr,.9),X,y0+78,7);
+  body(c,X,935,T,d,true);emblem(c,X,y1-118,T);txt(c,'@DITT_KONTO','600 26px Inter',T.tr,X,y1-48,4)}
+function frame(c,x0,y0,x1,y1,T){c.save();c.shadowBlur=0;c.fillStyle=T.light?'rgba(255,255,255,.25)':'rgba(0,0,0,.22)';c.fillRect(x0,y0,x1-x0,y1-y0);
+  c.strokeStyle=hexA(T.hl,.8);c.lineWidth=2.5;c.strokeRect(x0,y0,x1-x0,y1-y0);c.strokeStyle=hexA(T.hl,.35);c.lineWidth=1.2;c.strokeRect(x0+16,y0+16,x1-x0-32,y1-y0-32);
+  c.fillStyle=T.hl;[[x0,y0],[x1,y0],[x0,y1],[x1,y1]].forEach(([a,b])=>{star8(c,a,b,17);c.fill()});c.restore()}
+function archPath(c,x0,x1,ys,top,yb){const w=x1-x0,X=(x0+x1)/2;c.beginPath();c.moveTo(x0,yb);c.lineTo(x0,ys);
+  c.bezierCurveTo(x0,ys-(ys-top)*.55,X-w*.18,top+(ys-top)*.18,X,top);c.bezierCurveTo(X+w*.18,top+(ys-top)*.18,x1,ys-(ys-top)*.55,x1,ys);c.lineTo(x1,yb);c.closePath()}
+function arch(c,T){c.save();c.shadowBlur=0;archPath(c,150,930,760,430,1500);c.fillStyle=T.light?'rgba(255,255,255,.35)':'rgba(0,0,0,.3)';c.fill();
+  c.strokeStyle=hexA(T.hl,.85);c.lineWidth=3;c.stroke();archPath(c,172,908,770,462,1478);c.strokeStyle=hexA(T.hl,.35);c.lineWidth=1.3;c.stroke();
+  c.fillStyle=T.hl;star8(c,540,410,26);c.fill();c.fillRect(150-6,1494,792,5);
+  [[150,760],[930,760]].forEach(([a,b])=>{star8(c,a,b,14);c.fill()});c.restore()}
+function body(c,X,yc,T,d,compact){const s=compact?.9:1;let y=yc-(d.title?150:60)*s;
+  if(d.title){c.font=`700 ${Math.round(62*s)}px "Playfair Display",serif`;const L=wrap(c,d.title,compact?660:760);L.forEach((l,i)=>txt(c,l,c.font,T.text,X,y+i*72*s));y+=L.length*72*s+90*s}
+  txt(c,d.surah,`700 ${Math.round(164*s)}px Amiri`,T.hl,X,y+40*s,0,'rtl');y+=150*s;rule(c,X,y,T);y+=80*s;
+  txt(c,d.ref.toUpperCase(),`600 ${Math.round(34*s)}px Inter`,T.text,X,y,7)}
+function wrap(c,t,mw){const w=t.split(' '),L=[];let cur='';for(const x of w){const n=cur?cur+' '+x:x;if(cur&&c.measureText(n).width>mw){L.push(cur);cur=x}else cur=n}if(cur)L.push(cur);return L}
+function zones(cv){const c=cv.getContext('2d');c.save();c.fillStyle='rgba(230,40,40,.42)';c.fillRect(0,0,1080,420);c.fillRect(0,1500,1080,420);
+  c.setLineDash([22,16]);c.strokeStyle='#ff5a5a';c.lineWidth=6;c.strokeRect(4,420,1072,1080);c.restore();
+  txt(c,'KAN SKÄRAS BORT','800 44px Inter','#fff',540,240,4);txt(c,'KAN SKÄRAS BORT','800 44px Inter','#fff',540,1730,4)}
+const D={surah:'سُورَةُ الأَعۡرَافِ',title:'Är du trygg från Allahs plan?',ref:"Al-A'raaf · vers 96–102",qari:'Muhammad Ebada'};
+function mk(w=1080,h=1920){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function tile(src,host,label){const t=document.createElement('div');t.className='tile';const cv=mk(360,480);cv.getContext('2d').drawImage(src,0,(1920-1440)/2,1080,1440,0,0,360,480);
+  t.appendChild(cv);const b=document.createElement('b');b.textContent=label;t.appendChild(b);host.appendChild(t)}
+async function go(){await Promise.all([document.fonts.load('700 100px Amiri','سورة'),document.fonts.load('700 60px "Playfair Display"','Å'),document.fonts.load('600 30px Inter'),document.fonts.load('800 30px Inter')]);
+  cover(c1a,TH.gold,D,'old');zones(c1a);cover(c1b,TH.gold,D);zones(c1b);
+  const S=[['سُورَةُ الأَعۡرَافِ',"Al-A'raaf · vers 96–102",'Är du trygg från Allahs plan?'],['سُورَةُ الكَهۡفِ','Al-Kahf · vers 9–16','Ungdomarna i grottan'],['سُورَةُ مَرۡيَمَ','Maryam · vers 16–26',''],
+    ['سُورَةُ يسٓ','Ya-Sin · vers 1–12',''],['سُورَةُ المُلۡكِ','Al-Mulk · vers 1–5','Vem skapade döden och livet?'],['سُورَةُ الرَّحۡمَٰنِ','Ar-Rahman · vers 1–13','']];
+  const v=['12,3K','8 410','21,7K','5 092','30,1K','9 877'];
+  S.forEach(([s,r,t],i)=>{const cv=mk();cover(cv,TH.gold,{surah:s,ref:r,title:t,qari:'Muhammad Ebada',del:6-i});tile(cv,g2,'▷ '+v[i])});
+  cover(c3a,TH.gold,D,'arch');cover(c3b,TH.emerald,{...D,surah:'سُورَةُ الكَهۡفِ',ref:'Al-Kahf · vers 9–16',title:'Ungdomarna i grottan'},'arch');
+  cover(c4a,TH.emerald,{...D,surah:'سُورَةُ الكَهۡفِ',ref:'Al-Kahf · vers 9–16',title:''});cover(c4b,TH.navy,{...D,surah:'سُورَةُ المُلۡكِ',ref:'Al-Mulk · vers 1–5',title:''});
+  cover(c4c,TH.ivory,{...D,surah:'سُورَةُ مَرۡيَمَ',ref:'Maryam · vers 16–26',title:''});
+  // banner: one wide scene cut into three covers
+  const big=mk(3240,1920),c=big.getContext('2d'),T=TH.emerald;bg(c,3240,1920,T);c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=16;
+  c.save();c.shadowBlur=0;c.strokeStyle=hexA(T.hl,.7);c.lineWidth=3;c.beginPath();c.moveTo(120,960);c.lineTo(3120,960);c.stroke();c.restore();
+  c.save();c.translate(1080,0);arch(c,T);c.restore();
+  txt(c,'NY SERIE','800 64px Inter',T.hl,540,820,14);txt(c,'Berättelser','700 96px "Playfair Display"',T.text,540,1120);txt(c,'ur Koranen','700 96px "Playfair Display"',T.text,540,1230);
+  txt(c,'MUHAMMAD EBADA','600 26px Inter',T.tr,1620,640,8);txt(c,'قَصَصُ القُرۡآنِ','700 150px Amiri',T.hl,1620,1000,0,'rtl');rule(c,1620,1120,T);txt(c,'DEL 1–12','600 34px Inter',T.text,1620,1210,7);
+  emblem(c,2700,860,T);txt(c,'Varje fredag','700 80px "Playfair Display"',T.text,2700,1100);txt(c,'@DITT_KONTO','600 32px Inter',T.tr,2700,1200,5);
+  const parts=[0,1,2].map(k=>{const p=mk();p.getContext('2d').drawImage(big,k*1080,0,1080,1920,0,0,1080,1920);return p});
+  parts.forEach((p,k)=>tile(p,g5,['▷ 2 104','▷ 3 980','▷ 1 655'][k]));
+  [0,1,2].forEach(i=>{const cv=mk();cover(cv,TH.gold,{surah:S[i][0],ref:S[i][1],title:'',qari:'Muhammad Ebada'});tile(cv,g5,'▷ '+v[i])});
+  document.body.dataset.ready='1'}
+go();
+</script></body></html>
