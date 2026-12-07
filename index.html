@@ -819,7 +819,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zc';
+const APP_VER = '2026-12-07zd';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1326,7 +1326,8 @@ function textLayer(p, T, hw = -1) {
   const F = fontInfo(), mk = S.mark || 'ring';
   let body = fontReady && !F[4] ? p.ar : plain(p.ar);
   // Uthmanic Hafs draws ۟ (small rounded zero over alif) as a big empty circle; its own code for that sign is ۠. Nastaliq has neither.
-  if (S.font === 'Uthmanic Hafs') body = body.replace(/\u06DF/g, '\u06E0'); else if (S.font === 'Noto Nastaliq Urdu') body = body.replace(/[\u06DF\u06E0]/g, '');
+  // Checked against every character in the whole Quran: only these three come out as empty circles in Uthmanic Hafs.
+  if (S.font === 'Uthmanic Hafs') body = body.replace(/\u06DF/g, '\u06E0').replace(/\u06E3/g, '\u06DC').replace(/\u06EB/g, '\u06EC'); else if (S.font === 'Noto Nastaliq Urdu') body = body.replace(/[\u06DF\u06E0]/g, '');
   if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
   // Uthmanic Hafs turns the digits themselves into the verse ring, so ۝ in front of them would add an empty ring.
   // A no-break space keeps the number on the same line as the last word.
@@ -1621,7 +1622,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
-    'Rättat: inga tomma versringar eller tomma cirklar i texten längre, och versnumret hamnar på samma rad som sista ordet.',
+    'Rättat: inga tomma versringar eller tomma cirklar i texten längre, i hela Koranen, och versnumret hamnar på samma rad som sista ordet.',
     'Nytt: "Färga ordet som läses" (fliken Text) – ordet qarin läser lyser upp i guld.',
     'Nytt: egna bilder och videor som bakgrund (fliken Bakgrund), med oskärpa, zoom och långsam filmisk rörelse.',
     'AI-synken hittar rätt vers även när appens första gissning ligger långt fel (t.ex. Al-A\'raf 96–100).',
