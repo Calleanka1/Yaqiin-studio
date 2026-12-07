@@ -157,6 +157,20 @@ a{color:var(--acc2)}
   <div class="chips" id="bgMode">
     <button class="chip on" data-v="builtin">Animerad (inbyggd)</button>
     <button class="chip" data-v="clips">Videoklipp</button>
+    <button class="chip" data-v="own">Egna bilder/videor</button>
+  </div>
+  <div id="ownBox" style="display:none">
+    <label class="btn" style="display:block;text-align:center;width:100%;margin-top:10px;cursor:pointer">📁 Välj bilder eller videor från telefonen
+      <input type="file" id="ownFiles" accept="image/*,video/*" multiple style="display:none"></label>
+    <p class="note">Du kan välja flera. De visas i den ordning du valt dem, en per textsida. Videornas eget ljud tas alltid bort. Tryck på en bild för att ta bort den.</p>
+    <div class="grid" id="ownList"></div>
+  </div>
+  <div id="fxBox" style="display:none">
+    <label class="f">Oskärpa på bakgrunden</label>
+    <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
+    <label class="f">Zooma in bakgrunden</label>
+    <div class="range"><input type="range" id="zoom" min="1" max="1.6" step="0.05" value="1"><output id="zoomO">100%</output></div>
+    <div class="switch"><span>Långsam rörelse på bilder (filmisk)</span><input type="checkbox" id="kenBurns" checked></div>
   </div>
   <div id="clipsBox" style="display:none">
     <div class="warn" id="noWorker">Lägg in din Worker-adress under ⚙ för att söka klipp från Pixabay.</div>
@@ -197,6 +211,8 @@ a{color:var(--acc2)}
   </div>
   <label class="f">Max ord per sida (långa verser delas upp)</label>
   <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
+  <div class="switch"><span>Färga ordet som läses</span><input type="checkbox" id="hlWord"></div>
+  <p class="note" style="margin-top:-4px">Ordet som qarin läser lyser upp i guld. Fungerar bäst med AI-synk.</p>
   <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
   <label class="f">Versmarkering</label>
   <div class="chips" id="mark">
@@ -325,7 +341,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', aspect:'9:16', quality:720, worker:''};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:''};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -342,6 +358,8 @@ let uploadBuf = null, trimA = 0, trimB = 0, UP_SYNC = null;
 let MQ = [];              // mp3quran reciters with verse timings
 let selected = [];        // chosen clips: {id,src,thumb,url,author,page}
 let videos = [];          // HTMLVideoElement per selected clip
+let OWN = [];             // the user's own pictures and videos: {el, url, type}
+const media = () => S.bgMode === 'clips' ? videos : S.bgMode === 'own' ? OWN.map(o => o.el) : [];
 let results = [], page = 1;
 let ctx = null;           // AudioContext
 let running = null;       // {stop()}
@@ -467,9 +485,29 @@ bindInput('showSurah', 'showSurah', null, draw0); bindInput('aiSync', 'aiSync', 
 bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
 bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
 chips('audioMode', 'audioMode', () => { showAudioMode(); invalidate(); });
-chips('bgMode', 'bgMode', () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none'; draw0(); });
+const bgBoxes = () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none'; $('#ownBox').style.display = S.bgMode === 'own' ? 'block' : 'none';
+  $('#fxBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; };
+chips('bgMode', 'bgMode', () => { bgBoxes(); curClip = -1; draw0(); });
+bindInput('blur', 'blur', v => v + ' px', draw0); bindInput('zoom', 'zoom', v => Math.round(v * 100) + '%', draw0); bindInput('kenBurns', 'kenBurns', null, draw0);
+bindInput('hlWord', 'hlWord', null, draw0);
+$('#ownFiles').onchange = e => {
+  for (const f of e.target.files) {
+    const url = URL.createObjectURL(f), video = f.type.startsWith('video');
+    const el = document.createElement(video ? 'video' : 'img');
+    if (video) { el.muted = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.loop = true; el.preload = 'auto'; el.addEventListener('loadeddata', draw0, {once: true}); }
+    else el.onload = draw0;
+    el.src = url; OWN.push({el, url, type: video ? 'video' : 'img'});
+  }
+  e.target.value = ''; renderOwn(); curClip = -1; draw0();
+  toast(OWN.length + (OWN.length === 1 ? ' bild/video vald.' : ' bilder/videor valda.'));
+};
+function renderOwn() {
+  $('#ownList').innerHTML = OWN.map((o, i) => `<div class="thumb on" data-i="${i}">${o.type === 'img' ? `<img src="${o.url}" alt="">` : `<video src="${o.url}" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>`}<b>${i + 1}</b></div>`).join('');
+}
+$('#ownList').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; const [o] = OWN.splice(+el.dataset.i, 1);
+  if (o.type === 'video') o.el.pause(); URL.revokeObjectURL(o.url); renderOwn(); curClip = -1; draw0(); };
 chips('pos', 'pos', draw0); chips('aspect', 'aspect', resize); chips('quality', 'quality', resize);
-$('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none';
+bgBoxes();
 $('#noWorker').style.display = S.worker ? 'none' : 'block';
 function showAudioMode() { $('#onlineBox').style.display = S.audioMode === 'online' ? 'block' : 'none'; $('#uploadBox').style.display = S.audioMode === 'upload' ? 'block' : 'none'; }
 showAudioMode();
@@ -781,7 +819,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07z';
+const APP_VER = '2026-12-07za';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1151,12 +1189,30 @@ function buildTimeline() {
   VERSES.forEach((v, i) => {
     const pages = pagesPer[i], tot = pages.reduce((a, p) => a + p.ar.length, 0);
     const follow = String(S.reciter).startsWith('w2q:') && phrasePages(i, pages, durs[i]);
-    if (follow) follow.forEach(x => TIMELINE.push(Object.assign({start: t + x.a, end: t + x.b, idx: TIMELINE.length}, pages[x.k])));
-    else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length}, p)); s += d; }); }
+    if (follow) follow.forEach(x => TIMELINE.push(Object.assign({start: t + x.a, end: t + x.b, idx: TIMELINE.length, vi: i, v0: t}, pages[x.k])));
+    else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length, vi: i, v0: t}, p)); s += d; }); }
     t += durs[i];
   });
   TOTAL = t + 1.2;
   if (DBG) dlog('timeline: ' + VERSES.map((v, i) => `v${v.n} ${durs[i].toFixed(1)}s`).join(', '));
+}
+// When each word of a page is recited: spread the page's letters over the time the reciter is actually speaking (pauses skipped).
+const PAUSES = new WeakMap();
+function wordTimes(p, i, v0, a, b) {
+  const words = p.ar.split(/\s+/).filter(Boolean), lens = words.map(w => Math.max(1, arNorm(w).length));
+  const tot = lens.reduce((x, y) => x + y, 0);
+  let speech = [[a, b]];
+  const buf = AUDIO.length === VERSES.length ? AUDIO[i] : null;
+  if (buf) {
+    if (!PAUSES.has(buf)) { let P = []; try { P = pauseList(buf).filter(q => q.e - q.s >= 0.3); } catch (e) {} PAUSES.set(buf, P); }
+    speech = [];
+    let x = a; PAUSES.get(buf).forEach(q => { if (q.e <= x || q.s >= b) return; if (q.s > x) speech.push([x, q.s]); x = Math.max(x, q.e); });
+    if (x < b) speech.push([x, b]);
+    if (!speech.length) speech = [[a, b]];
+  }
+  const sp = speech.reduce((x, [s0, s1]) => x + s1 - s0, 0) || 1;
+  const at = f => { let r = f * sp; for (const [s0, s1] of speech) { if (r <= s1 - s0) return s0 + r; r -= s1 - s0; } return b; };
+  let c = 0; return lens.map(l => { const t = v0 + at(c / tot); c += l; return t; });
 }
 function rebuildAndDraw() { buildTimeline(); draw0(); }
 
@@ -1205,11 +1261,27 @@ function drawBuiltin(t, T) {
     g.beginPath(); g.arc(x * W, y * H, p.r * s * 1.6, 0, 6.283); g.fillStyle = hexA(T.particles, a * (T.lightBg ? 0.9 : 0.8)); g.fill();
   });
 }
-function drawVideo(v, alpha, t) {
-  if (!v || v.readyState < 2 || !v.videoWidth) return false;
-  const k = Math.max(W / v.videoWidth, H / v.videoHeight) * (1.03 + 0.03 * Math.sin(t * 0.05));
-  const w = v.videoWidth * k, h = v.videoHeight * k;
-  g.globalAlpha = alpha; g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); g.globalAlpha = 1;
+const BLUR = new Map();      // a picture blurred once, not every frame
+function blurred(img, px) {
+  const key = img.src + '|' + px + '|' + W + 'x' + H; let c = BLUR.get(key); if (c) return c;
+  const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight)); c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  const x = c.getContext('2d'); x.filter = `blur(${px * k * Math.max(img.naturalWidth / W, img.naturalHeight / H) * 0.6}px)`; x.drawImage(img, 0, 0, c.width, c.height);
+  BLUR.set(key, c); if (BLUR.size > 12) BLUR.delete(BLUR.keys().next().value); return c;
+}
+function drawVideo(v, alpha, t, since) {
+  if (!v) return false;
+  const img = v.tagName === 'IMG', vw = img ? v.naturalWidth : v.videoWidth, vh = img ? v.naturalHeight : v.videoHeight;
+  if (img ? !v.complete || !vw : v.readyState < 2 || !vw) return false;
+  const bl = S.bgMode === 'builtin' ? 0 : +S.blur || 0, z = S.bgMode === 'builtin' ? 1 : +S.zoom || 1;
+  // pictures drift slowly (a gentle zoom) so they feel alive; videos move by themselves
+  const kb = img && S.kenBurns !== false ? 1 + 0.1 * ease(Math.min(1, (t - (since || 0)) / 20)) : 1.03 + 0.03 * Math.sin(t * 0.05);
+  const k = Math.max(W / vw, H / vh) * z * kb * (bl ? 1.04 : 1);
+  const w = vw * k, h = vh * k;
+  g.globalAlpha = alpha;
+  if (bl && img) g.drawImage(blurred(v, bl), (W - w) / 2, (H - h) / 2, w, h);
+  else { if (bl) g.filter = `blur(${bl * Math.min(W, H) / 720}px)`; g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); g.filter = 'none'; }
+  g.globalAlpha = 1;
   return true;
 }
 function wrap(text, maxW) {
@@ -1217,7 +1289,7 @@ function wrap(text, maxW) {
   for (const w of words) { const test = line ? line + ' ' + w : w; if (g.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test; }
   if (line) lines.push(line); return lines;
 }
-let curClip = -1, prevClip = -1, clipSwitch = -10;
+let curClip = -1, prevClip = -1, clipSwitch = -10, prevSince = 0;
 function pageAt(t) { let last = null; for (const p of TIMELINE) { if (t >= p.start && t < p.end) return p; if (p.start <= t) last = p; } return last; }
 let lastV = null;
 
@@ -1246,8 +1318,8 @@ function overlayLayer(T) {
   if (S.wm) { g.direction = 'ltr'; g.font = `600 ${Math.round(22 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.7); g.fillText(S.wm, W / 2, H - (T.bars ? H * 0.1 : H * 0.05)); }
   OVL = {key, cv: cv2}; return cv2;
 }
-function textLayer(p, T) {
-  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady].join('|');
+function textLayer(p, T, hw = -1) {
+  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw].join('|');
   const hit = TXL.get(key); if (hit) return hit;
   const u = Math.min(W, H) / 720, mg = document.createElement('canvas').getContext('2d');
   let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
@@ -1273,14 +1345,20 @@ function textLayer(p, T) {
   const g = cv2.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`;
   g.shadowColor = T.lightBg ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.65)'; g.shadowBlur = 18 * u;
-  lines.forEach((l, i) => { g.fillStyle = i === lines.length - 1 && lines.length > 1 ? T.hl : T.text; g.fillText(l, W / 2, pad + lh * (i + 0.8)); });
+  if (S.hlWord) {                       // word by word, so the one being recited can light up
+    let m = 0; g.textAlign = 'right';
+    lines.forEach((l, i) => { const toks = l.split(' '), x0 = W / 2 + g.measureText(l).width / 2, y = pad + lh * (i + 0.8);
+      toks.forEach((w, j) => { const x = x0 - (j ? g.measureText(toks.slice(0, j).join(' ') + ' ').width : 0);
+        g.fillStyle = m === hw ? T.hl : T.text; g.fillText(w, x, y); m++; }); });
+    g.textAlign = 'center';
+  } else lines.forEach((l, i) => { g.fillStyle = i === lines.length - 1 && lines.length > 1 ? T.hl : T.text; g.fillText(l, W / 2, pad + lh * (i + 0.8)); });
   if (trLines.length) {
     g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = T.tr; g.shadowBlur = 10 * u;
     const ty = pad + lines.length * lh + 30 * u;
     trLines.forEach((l, i) => g.fillText(l, W / 2, ty + tlh * (i + 0.8)));
   }
   const L = {cv: cv2, y: y0 - pad}; TXL.set(key, L);
-  if (TXL.size > 6) TXL.delete(TXL.keys().next().value);
+  if (TXL.size > 14) TXL.delete(TXL.keys().next().value);
   return L;
 }
 function render(t, live) {
@@ -1288,17 +1366,18 @@ function render(t, live) {
   const p = pageAt(t);
   // background
   let drawn = false;
-  if (S.bgMode === 'clips' && videos.length) {
-    const want = p ? p.idx % videos.length : 0;
-    if (want !== curClip) { prevClip = curClip; curClip = want; clipSwitch = t;
-      const v = videos[curClip]; if (live && v) v.play().catch(() => {}); }
+  const M = media();
+  if (M.length) {
+    const want = p ? p.idx % M.length : 0;
+    if (want !== curClip) { prevSince = clipSwitch; prevClip = curClip; curClip = want; clipSwitch = t;
+      const v = M[curClip]; if (live && v && v.play) v.play().catch(() => {}); }
     const k = ease((t - clipSwitch) / 0.8);
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    if (k < 1 && prevClip >= 0) drawVideo(videos[prevClip], 1, t);
-    drawn = drawVideo(videos[curClip], k < 1 && prevClip >= 0 ? k : 1, t);
-    if (drawn) lastV = videos[curClip];
-    else if (lastV) drawn = drawVideo(lastV, 1, t);   // new clip not ready yet: keep showing the previous one
-    if (k >= 1 && prevClip >= 0) { const pv = videos[prevClip]; if (live && pv && pv !== videos[curClip]) pv.pause(); prevClip = -1; }
+    if (k < 1 && prevClip >= 0) drawVideo(M[prevClip], 1, t, prevSince);
+    drawn = drawVideo(M[curClip], k < 1 && prevClip >= 0 ? k : 1, t, clipSwitch);
+    if (drawn) lastV = M[curClip];
+    else if (lastV) drawn = drawVideo(lastV, 1, t, prevSince);   // new clip not ready yet: keep showing the previous one
+    if (k >= 1 && prevClip >= 0) { const pv = M[prevClip]; if (live && pv && pv.pause && pv !== M[curClip]) pv.pause(); prevClip = -1; }
   }
   if (!drawn) drawBuiltin(t, T);
   // dim, then the cached layers (drawing text with shadows every frame is what made phones stutter)
@@ -1309,7 +1388,9 @@ function render(t, live) {
     const fin = ease((t - p.start) / 0.45), fout = 1 - ease((t - (p.end - 0.3)) / 0.3);
     const isLastPage = p === TIMELINE[TIMELINE.length - 1];
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
-    if (a > 0.003) { const L = textLayer(p, T); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
+    let hw = -1;
+    if (S.hlWord) { if (!p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0); for (let j = 0; j < p.wt.length && p.wt[j] <= t + 0.05; j++) hw = j; }
+    if (a > 0.003) { const L = textLayer(p, T, hw); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
   } else if (!TIMELINE.length) {
     g.textAlign = 'center'; g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
     g.fillText('Välj vers och tryck "Ladda verserna"', W / 2, H / 2);
@@ -1444,10 +1525,10 @@ async function prepare() {
   await loadAudio(k => status('Hämtar recitationen…', 0.15 + 0.6 * k));
   buildTimeline(); renderSuggest(); renderCredits();
   await loadFont();
-  if (S.bgMode === 'clips' && videos.length) {
-    status('Laddar videoklippen…', 0.85);
-    await Promise.all(videos.map(v => v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, {once: true}); v.addEventListener('error', r, {once: true}); setTimeout(r, 15000); })));
-    if (videos.some(v => v.readyState < 2)) toast('Något klipp gick inte att ladda, den inbyggda bakgrunden används där.');
+  if (media().length) {
+    status('Laddar bakgrunden…', 0.85);
+    await Promise.all(media().map(v => v.tagName === 'IMG' ? (v.complete ? 0 : new Promise(r => { v.addEventListener('load', r, {once: true}); v.addEventListener('error', r, {once: true}); })) : v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, {once: true}); v.addEventListener('error', r, {once: true}); setTimeout(r, 15000); })));
+    if (media().some(v => v.tagName !== 'IMG' && v.readyState < 2)) toast('Något klipp gick inte att ladda, den inbyggda bakgrunden används där.');
   }
   status('');
   $('#verseInfo').textContent = `${curSurah().englishName} ${S.from}–${S.to} · ${VERSES.length} vers · ${TOTAL.toFixed(1)} s`;
@@ -1464,7 +1545,7 @@ async function run(record) {
   try { await prepare(); } catch (e) { status(''); toast(e.message || String(e), 6000); return; }
   const c = await ensureCtx();
   const {inp, dest} = graph(c, true);
-  videos.forEach(v => { v.pause(); try { v.currentTime = 0; } catch (e) {} });
+  media().forEach(v => { if (!v.pause) return; v.pause(); try { v.currentTime = 0; } catch (e) {} });
   curClip = -1; lastV = null; prevClip = -1;
   if (!record && S.quality > 540) resize(540);        // preview in a lighter size: smooth on phones, the export stays sharp
   let rec = null, chunks = [], mime = '';
@@ -1486,7 +1567,7 @@ async function run(record) {
   const label = btn.textContent; btn.textContent = '■ Stoppa'; other.disabled = true;
   let finish = async (complete) => {
     if (stopped) return; stopped = true; cancelAnimationFrame(raf);
-    srcs.forEach(s => { try { s.stop(); } catch (e) {} }); videos.forEach(v => v.pause());
+    srcs.forEach(s => { try { s.stop(); } catch (e) {} }); media().forEach(v => v.pause && v.pause());
     btn.textContent = label; other.disabled = false; running = null; status(''); if (lock) lock.release().catch(() => {});
     if (!record && S.quality > 540) resize();
     if (rec) {
@@ -1546,6 +1627,8 @@ const NEWS = [
     'När qarin läser samma vers två gånger (t.ex. Muhammad Ebada) visas texten nu under båda läsningarna – den försvinner inte längre för tidigt.',
     'Knappen "Ladda verserna" visar nu hur långt laddningen och AI-synken har kommit, direkt på knappen.',
     'Rättat: ibland spelades fel del av recitationen (t.ex. en helt annan del än de valda verserna), mest på datorn. Sparade ljudbitar blandades ihop.',
+    'Nytt: "Färga ordet som läses" (fliken Text) – ordet qarin läser lyser upp i guld.',
+    'Nytt: egna bilder och videor som bakgrund (fliken Bakgrund), med oskärpa, zoom och långsam filmisk rörelse.',
   ]],
 ];
 function showNews(onlyNew) {
