@@ -165,13 +165,6 @@ a{color:var(--acc2)}
     <p class="note">Du kan välja flera. De visas i den ordning du valt dem, en per textsida. Videornas eget ljud tas alltid bort. Tryck på en bild för att ta bort den.</p>
     <div class="grid" id="ownList"></div>
   </div>
-  <div id="fxBox" style="display:none">
-    <label class="f">Oskärpa på bakgrunden</label>
-    <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
-    <label class="f">Zooma in bakgrunden</label>
-    <div class="range"><input type="range" id="zoom" min="1" max="1.6" step="0.05" value="1"><output id="zoomO">100%</output></div>
-    <div class="switch"><span>Långsam rörelse på bilder (filmisk)</span><input type="checkbox" id="kenBurns" checked></div>
-  </div>
   <div id="clipsBox" style="display:none">
     <div class="warn" id="noWorker">Lägg in din Worker-adress under ⚙ för att söka klipp från Pixabay.</div>
     <div class="row" style="margin-top:8px">
@@ -186,6 +179,13 @@ a{color:var(--acc2)}
     <p class="note">Tryck på klipp för att välja dem. De visas i den ordning du väljer, ett per textsida. Klippens eget ljud tas alltid bort.</p>
     <div class="grid" id="results"></div>
     <button class="btn" id="btnMore" style="width:100%;margin-top:10px;display:none">Visa fler</button>
+  </div>
+  <div id="fxBox" style="display:none">
+    <label class="f">Oskärpa på bakgrunden</label>
+    <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
+    <label class="f">Zooma in bakgrunden</label>
+    <div class="range"><input type="range" id="zoom" min="1" max="1.6" step="0.05" value="1"><output id="zoomO">100%</output></div>
+    <div class="switch"><span>Långsam rörelse på bilder (filmisk)</span><input type="checkbox" id="kenBurns" checked></div>
   </div>
   <label class="f">Mörka ner bakgrunden</label>
   <div class="range"><input type="range" id="dim" min="0" max="0.85" step="0.05" value="0.45"><output id="dimO">45%</output></div>
@@ -819,7 +819,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07za';
+const APP_VER = '2026-12-07zb';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1617,6 +1617,8 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-07', [
+    'Nytt: "Färga ordet som läses" (fliken Text) – ordet qarin läser lyser upp i guld.',
+    'Nytt: egna bilder och videor som bakgrund (fliken Bakgrund), med oskärpa, zoom och långsam filmisk rörelse.',
     'AI-synken hittar rätt vers även när appens första gissning ligger långt fel (t.ex. Al-A\'raf 96–100).',
     'När qarin läser om en vers väljs hans första läsning, och texten följer med när han börjar om.',
     'Verser som börjar likadant (t.ex. 7:97 och 7:98) blandas inte ihop längre.',
@@ -1627,8 +1629,6 @@ const NEWS = [
     'När qarin läser samma vers två gånger (t.ex. Muhammad Ebada) visas texten nu under båda läsningarna – den försvinner inte längre för tidigt.',
     'Knappen "Ladda verserna" visar nu hur långt laddningen och AI-synken har kommit, direkt på knappen.',
     'Rättat: ibland spelades fel del av recitationen (t.ex. en helt annan del än de valda verserna), mest på datorn. Sparade ljudbitar blandades ihop.',
-    'Nytt: "Färga ordet som läses" (fliken Text) – ordet qarin läser lyser upp i guld.',
-    'Nytt: egna bilder och videor som bakgrund (fliken Bakgrund), med oskärpa, zoom och långsam filmisk rörelse.',
   ]],
 ];
 function showNews(onlyNew) {
