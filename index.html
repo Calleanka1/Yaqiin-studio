@@ -2163,7 +2163,7 @@ function tagPacks(live) {
   const su = curSurah(), qari = S.audioMode === 'online' ? reciterName(S.reciter, false) : '', qariAr = S.audioMode === 'online' ? reciterName(S.reciter, true) : '';
   const packs = [];
   if (live && live.length) packs.push(['Används mest i de populära videorna just nu', live.map(x => ({t: x.t, n: x.n}))]);
-  packs.push(['Den här videon', [su.englishName && tagify('surah' + su.englishName), su.name && tagify(su.name.replace(/^سُورَةُ\s*/, 'سورة_')), qari && tagify(qari), qariAr && tagify(qariAr)].filter(Boolean).map(t => ({t}))]);
+  packs.push(['Den här videon', [su.englishName && tagify('surah' + su.englishName), su.name && tagify(su.name.replace(/^سُورَةُ\s*/, 'سورة_')), qari && tagify(qari), qariAr && tagify(qariAr.trim().replace(/\s+/g, '_'))].filter(Boolean).map(t => ({t}))]);
   packs.push(['Vanliga för Quran – engelska', ['#quran', '#quranrecitation', '#tilawah', '#quranverses', '#beautifulquran', '#islam', '#muslim', '#allah', '#islamicreminder', '#qurantime'].map(t => ({t}))]);
   packs.push(['Vanliga för Quran – arabiska', ['#قرآن', '#القرآن_الكريم', '#تلاوة', '#تلاوات', '#تلاوة_خاشعة', '#قران_كريم', '#راحة_نفسية', '#اسلام'].map(t => ({t}))]);
   packs.push(['Svenska', ['#koranen', '#islam', '#muslimisverige', '#islamsverige'].map(t => ({t}))]);
