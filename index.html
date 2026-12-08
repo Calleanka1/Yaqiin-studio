@@ -931,7 +931,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-08e';
+const APP_VER = '2026-12-08f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1327,6 +1327,7 @@ async function upSync() {
     $('#trimA').value = trimA; $('#trimB').value = trimB;
     $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
     AUDIO = []; buildTimeline(); draw0();
+    if (S.aiSync !== false) try { await upPagesAI(fit.P, t => { btn.textContent = t; }); } catch (e) { dlog('pages ai failed', String(e)); }
     toast(clip && !ai && VERSES.length > 1 ? 'Klippet är inläst. Versgränserna är uppskattade – lyssna och finjustera vid behov.' : clip ? 'Klippet är inläst och texten följer reciteringen.' : !ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
   } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
   btn.disabled = false; btn.textContent = old;
@@ -1453,6 +1454,29 @@ function buildTimeline() {
 // Own audio file: let each text page start when the reciter starts it. The page's share of the letters is placed on the
 // time the reciter is actually speaking (pauses skipped), and a page change close to a pause is moved to just before the
 // words after that pause.
+// Own audio file: the AI listens just after each pause near an estimated page change and picks the pause after which
+// the next page's first words are heard. Stored as audio times in UP_SYNC.pg[verse].
+async function upPagesAI(P, say) {
+  if (!UP_SYNC || !uploadBuf) return;
+  const asr = await getASR(() => say('Laddar AI-modellen (bara första gången)…'));
+  const PP = P.filter(q => q.e - q.s >= 0.2), pg = {}, cache = {};
+  const hear = async t => { const k = t.toFixed(2); if (!(k in cache)) cache[k] = arNorm((await asr(await to16k(uploadBuf, t, Math.min(uploadBuf.duration, t + 4.5)), {language: 'arabic', task: 'transcribe'})).text); return cache[k]; };
+  const B = UP_SYNC.bounds; let done = 0, all = TIMELINE.filter((p, j) => j && TIMELINE[j - 1].vi === p.vi).length;
+  for (let i = 0; i < VERSES.length; i++) {
+    const pages = TIMELINE.filter(p => p.vi === i); if (pages.length < 2) continue;
+    const cuts = []; let last = B[i] + 0.8;
+    for (let k = 1; k < pages.length; k++) {
+      say(`Synkar texten med ljudet… ${++done}/${all}`);
+      const est = trimA + pages[k].start - 0.4, want = arNorm(pages.slice(k).map(p => p.ar).join(''));
+      const cand = PP.filter(q => q.e > last && q.e < B[i + 1] - 0.8 && Math.abs(q.e - est) < 4.5).sort((x, y) => Math.abs(x.e - est) - Math.abs(y.e - est)).slice(0, 4);
+      let best = null, bs = 0.5;
+      for (const q of cand) { const h = await hear(Math.max(0, q.e - 0.1)); const sc = prefixSim(h, want) - Math.abs(q.e - est) * 0.02; if (sc > bs) { bs = sc; best = q; } }
+      const t = best ? best.e - 0.15 : null; cuts.push(t); if (t != null) last = t + 0.8;
+    }
+    pg[i] = cuts;
+  }
+  UP_SYNC.pg = pg; dlog('pages ai', JSON.stringify(pg)); buildTimeline(); draw0();
+}
 function upPages(pages, i, t, dur, tot) {
   const ta = trimA + (t - 0.4), tb = ta + dur, out = [];
   let P = PAUSES.get(uploadBuf);
@@ -1466,6 +1490,8 @@ function upPages(pages, i, t, dur, tot) {
   pages.forEach((p, k) => { if (!k) return; c += pages[k - 1].ar.length; let b = sp > 0.5 ? at(c / tot) : ta + dur * c / tot;
     let bq = null, bd = 1.2; P.forEach(q => { if (q.s <= ta || q.e >= tb) return; const d = b < q.s ? q.s - b : b > q.e ? b - q.e : 0; if (d < bd) { bd = d; bq = q; } });
     if (bq) b = bq.e - 0.15;
+    const ai = UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.pg && UP_SYNC.pg[i] && UP_SYNC.pg[i].length === pages.length - 1 ? UP_SYNC.pg[i][k - 1] : null;
+    if (ai != null && ai > ta && ai < tb) b = ai;
     cut.push(Math.min(tb - 0.3, Math.max(cut[cut.length - 1] + 0.6, b))); });
   cut.push(tb);
   pages.forEach((p, k) => out.push(Object.assign({start: t + cut[k] - ta, end: t + cut[k + 1] - ta, idx: TIMELINE.length + k, vi: i, v0: t}, p)));
@@ -2339,6 +2365,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-08', [
+    'Bättre synk med egen ljudfil: AI:n lyssnar nu också efter var varje textsida börjar, så texten inte halkar efter mitt i klippet.',
     'Nytt: när du väljer en egen ljudfil (upp till 15 minuter) lyssnar AI:n själv på den, känner igen sura och verser, fyller i dem och synkar texten. Knappen "Låt AI:n känna igen sura och vers" gör om det.',
     'Rättat: "Hitta verserna" med egen ljudfil fungerar nu med korta klipp (t.ex. en inspelning av en eller några verser), inte bara hela suror. Texten byter också sida när qarin gör paus, så den följer reciteringen.',
     'Rättat: videon började med den inbyggda bakgrunden en kort stund trots att du valt ett eget klipp. Nu syns ditt klipp från första bilden.',
