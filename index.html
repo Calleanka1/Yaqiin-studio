@@ -930,7 +930,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-08c';
+const APP_VER = '2026-12-08d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1293,7 +1293,14 @@ $('#btnUpSync').onclick = async () => {
     refB.push((ctxB < nAy ? R[ctxB + 1].start_time : R[ctxB].end_time) / 1000);
     const j0 = S.from - ctxA, j1 = S.to + 1 - ctxA;
     let fit = null, w0 = 0;
-    for (const M of [Math.max(30, 0.08 * dur), dur]) {
+    const span = refB[j1] - refB[j0], clip = dur < span * 3 + 60 && dur < 0.5 * refEnd;
+    if (clip) {                                   // a short clip (only these verses), not a whole surah: the recitation fills the file
+      const P = pauseList(uploadBuf), a0 = P.length && P[0].s < 0.1 ? P[0].e : 0, lp = P[P.length - 1], a1 = lp && lp.e > dur - 0.1 ? lp.s : dur;
+      const rho = (a1 - a0) / span;
+      fit = {P, w0: 0, buf: uploadBuf, s0: Math.max(0, a0 - 0.1), rho, score: 1, cnt: 1};
+      dlog('upsync clip', dur.toFixed(1), a0.toFixed(1), a1.toFixed(1));
+    }
+    if (!clip) for (const M of [Math.max(30, 0.08 * dur), dur]) {
       w0 = Math.max(0, rho0 * refB[j0] - M); const w1 = Math.min(dur, rho0 * refB[j1] + M);
       const buf = sliceBuf(uploadBuf, w0, w1), P = pauseList(buf);
       const f = alignBoundaries(P, refB, j0, buf.duration, rho0); f.P = P; f.w0 = w0; f.buf = buf;
@@ -1303,7 +1310,7 @@ $('#btnUpSync').onclick = async () => {
     const P = fit.P, snap = t => { let bp = null, bd = 1.2; P.forEach(p => { const d = t < p.s ? p.s - t : t > p.e ? t - p.e : 0; if (d < bd) { bd = d; bp = p; } }); return bp; };
     const bounds = [];
     for (let j = j0; j <= j1; j++) {
-      const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = snap(t);
+      const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = clip && (j === j0 || j === j1) ? null : snap(t);
       bounds.push(fit.w0 + (p ? (j === j1 ? Math.min(p.e, p.s + 0.3) : Math.max(p.s, p.e - 0.12)) : t));
     }
     let ai = 0;
@@ -1319,7 +1326,7 @@ $('#btnUpSync').onclick = async () => {
     $('#trimA').value = trimA; $('#trimB').value = trimB;
     $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
     AUDIO = []; buildTimeline(); draw0();
-    toast(!ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
+    toast(clip && !ai && VERSES.length > 1 ? 'Klippet är inläst. Versgränserna är uppskattade – lyssna och finjustera vid behov.' : clip ? 'Klippet är inläst och texten följer reciteringen.' : !ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
   } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
   btn.disabled = false; btn.textContent = old;
 };
@@ -1365,11 +1372,33 @@ function buildTimeline() {
     const pages = pagesPer[i], tot = pages.reduce((a, p) => a + p.ar.length, 0);
     const follow = String(S.reciter).startsWith('w2q:') && phrasePages(i, pages, durs[i]);
     if (follow) follow.forEach(x => TIMELINE.push(Object.assign({start: t + x.a, end: t + x.b, idx: TIMELINE.length, vi: i, v0: t}, pages[x.k])));
+    else if (S.audioMode === 'upload' && uploadBuf && pages.length > 1) upPages(pages, i, t, durs[i], tot).forEach(x => TIMELINE.push(x));
     else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length, vi: i, v0: t}, p)); s += d; }); }
     t += durs[i];
   });
   TOTAL = t + 1.2;
   if (DBG) dlog('timeline: ' + VERSES.map((v, i) => `v${v.n} ${durs[i].toFixed(1)}s`).join(', '));
+}
+// Own audio file: let each text page start when the reciter starts it. The page's share of the letters is placed on the
+// time the reciter is actually speaking (pauses skipped), and a page change close to a pause is moved to just before the
+// words after that pause.
+function upPages(pages, i, t, dur, tot) {
+  const ta = trimA + (t - 0.4), tb = ta + dur, out = [];
+  let P = PAUSES.get(uploadBuf);
+  if (!P) { P = []; if (uploadBuf.duration < 900) try { P = pauseList(uploadBuf).filter(q => q.e - q.s >= 0.3); } catch (e) {} PAUSES.set(uploadBuf, P); }
+  const speech = []; let x = ta;
+  P.forEach(q => { if (q.e <= x || q.s >= tb) return; if (q.s > x) speech.push([x, q.s]); x = Math.max(x, q.e); });
+  if (x < tb) speech.push([x, tb]);
+  const sp = speech.reduce((a, [s0, s1]) => a + s1 - s0, 0);
+  const at = f => { let r = f * sp; for (const [s0, s1] of speech) { if (r <= s1 - s0) return s0 + r; r -= s1 - s0; } return tb; };
+  const cut = [ta]; let c = 0;
+  pages.forEach((p, k) => { if (!k) return; c += pages[k - 1].ar.length; let b = sp > 0.5 ? at(c / tot) : ta + dur * c / tot;
+    let bq = null, bd = 1.2; P.forEach(q => { if (q.s <= ta || q.e >= tb) return; const d = b < q.s ? q.s - b : b > q.e ? b - q.e : 0; if (d < bd) { bd = d; bq = q; } });
+    if (bq) b = bq.e - 0.15;
+    cut.push(Math.min(tb - 0.3, Math.max(cut[cut.length - 1] + 0.6, b))); });
+  cut.push(tb);
+  pages.forEach((p, k) => out.push(Object.assign({start: t + cut[k] - ta, end: t + cut[k + 1] - ta, idx: TIMELINE.length + k, vi: i, v0: t}, p)));
+  return out;
 }
 // When each word of a page is recited: spread the page's letters over the time the reciter is actually speaking (pauses skipped).
 const PAUSES = new WeakMap();
@@ -2239,6 +2268,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-08', [
+    'Rättat: "Hitta verserna" med egen ljudfil fungerar nu med korta klipp (t.ex. en inspelning av en eller några verser), inte bara hela suror. Texten byter också sida när qarin gör paus, så den följer reciteringen.',
     'Rättat: videon började med den inbyggda bakgrunden en kort stund trots att du valt ett eget klipp. Nu syns ditt klipp från första bilden.',
     'Rättat: videor som bara visade en stillbild på TikTok. Varje MP4 sparas nu som en vanlig MP4 som TikTok kan läsa (tar några sekunder extra efter inspelningen).',
     'Ny flik "Idéer": de mest visade Quran-Shorts på YouTube just nu, hashtaggarna de använder, färdiga hashtag-paket att kopiera och snabblänkar till trender på TikTok, Instagram och Facebook.',
