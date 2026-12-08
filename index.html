@@ -930,7 +930,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-08b';
+const APP_VER = '2026-12-08c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1757,6 +1757,11 @@ async function run(record) {
   const c = await ensureCtx();
   const {inp, dest} = graph(c, true);
   media().forEach(clipReset);
+  // rewinding a video makes it briefly not drawable; wait for that, otherwise the first frames show the built-in background
+  await Promise.all(media().filter(v => v.tagName !== 'IMG' && !v.error).map(v => (v.readyState >= 2 && !v.seeking) ? 0 : new Promise(r => {
+    const done = () => { v.removeEventListener('seeked', chk); v.removeEventListener('loadeddata', chk); clearTimeout(to); r(); };
+    const chk = () => { if (v.readyState >= 2 && !v.seeking) done(); }, to = setTimeout(done, 4000);
+    v.addEventListener('seeked', chk); v.addEventListener('loadeddata', chk); })));
   curClip = -1; lastV = null; prevClip = -1;
   if (!record && S.quality > 540) resize(540);        // preview in a lighter size: smooth on phones, the export stays sharp
   let rec = null, chunks = [], mime = '';
@@ -2234,6 +2239,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-08', [
+    'Rättat: videon började med den inbyggda bakgrunden en kort stund trots att du valt ett eget klipp. Nu syns ditt klipp från första bilden.',
     'Rättat: videor som bara visade en stillbild på TikTok. Varje MP4 sparas nu som en vanlig MP4 som TikTok kan läsa (tar några sekunder extra efter inspelningen).',
     'Ny flik "Idéer": de mest visade Quran-Shorts på YouTube just nu, hashtaggarna de använder, färdiga hashtag-paket att kopiera och snabblänkar till trender på TikTok, Instagram och Facebook.',
   ]],
