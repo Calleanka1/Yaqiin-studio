@@ -157,6 +157,7 @@ a{color:var(--acc2)}
       <label class="f">Klipp ljudet – slut</label>
       <div class="range"><input type="range" id="trimB" min="0" max="1" step="0.1" value="1"><output id="trimBO">0.0 s</output></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="btnTrimPlay">▶ Lyssna på urklippet</button></div>
+      <button class="btn" id="btnDetect" style="width:100%;margin-top:10px">🎧 Låt AI:n känna igen sura och vers</button>
       <button class="btn" id="btnUpSync" style="width:100%;margin-top:10px">✨ Hitta verserna automatiskt</button>
       <p class="note" id="upSyncNote">Är filen en hel sura (t.ex. 078.mp3)? Välj sura och verser ovan och tryck på knappen, så klipps verserna ut och texten synkas.</p>
     </div>
@@ -930,7 +931,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-08d';
+const APP_VER = '2026-12-08e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1279,7 +1280,7 @@ $('#btnAdjPlay').onclick = async () => {
   $('#btnAdjPlay').textContent = '■ Stoppa'; adjSrc[adjSrc.length - 1].onended = () => { adjSrc = null; $('#btnAdjPlay').textContent = '▶ Lyssna'; };
 };
 // Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
-$('#btnUpSync').onclick = async () => {
+async function upSync() {
   if (!uploadBuf) return toast('Välj en ljudfil först.');
   const btn = $('#btnUpSync'), old = btn.textContent; btn.disabled = true; btn.textContent = 'Letar efter verserna…';
   try {
@@ -1329,7 +1330,75 @@ $('#btnUpSync').onclick = async () => {
     toast(clip && !ai && VERSES.length > 1 ? 'Klippet är inläst. Versgränserna är uppskattade – lyssna och finjustera vid behov.' : clip ? 'Klippet är inläst och texten följer reciteringen.' : !ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
   } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
   btn.disabled = false; btn.textContent = old;
-};
+}
+$('#btnUpSync').onclick = () => upSync();
+if (DBG && /[?&]detect=/.test(location.search)) setTimeout(async () => {     // test only: ?debug&detect=<audio url>
+  try { const u = decodeURIComponent(location.search.match(/[?&]detect=([^&]+)/)[1]); S.audioMode = 'upload'; showAudioMode();
+    uploadBuf = await decode(await (await fetchAny(u)).arrayBuffer()); setupTrim(); dlog('detect test file', uploadBuf.duration.toFixed(1));
+    if (await detectVerses()) await upSync(); dlog('detect test done', S.surah, S.from, S.to, JSON.stringify(TIMELINE.map(p => [+p.start.toFixed(1), +p.end.toFixed(1)]))); } catch (e) { dlog('detect test error', String(e)); } }, 2500);
+$('#btnDetect').onclick = async () => { if (!uploadBuf) return toast('Välj en ljudfil först.'); if (await detectVerses()) await upSync(); };
+// ---------- Recognise which surah and verses an uploaded clip contains: the AI listens to the start and the end,
+// and the heard text is looked up in the whole Quran.
+let QPLAIN = null;
+async function quranPlain() {
+  if (QPLAIN) return QPLAIN;
+  const j = await getJSON('https://api.alquran.cloud/v1/quran/quran-simple-clean'), B = arNorm('بسم الله الرحمن الرحيم');
+  let txt = ''; const st = [], ref = [];
+  j.data.surahs.forEach(su => su.ayahs.forEach(a => { let v = arNorm(a.text);
+    if (su.number !== 1 && a.numberInSurah === 1 && v.startsWith(B)) v = v.slice(B.length);
+    st.push(txt.length); ref.push([su.number, a.numberInSurah]); txt += v; }));
+  return QPLAIN = {txt, st, ref};
+}
+function qFind(pat, txt, from = 0, to = txt.length) {   // best place of pat in txt (the start of pat is free in txt): {score, end}
+  const m = pat.length, b = txt.slice(from, to), n = b.length; if (m < 8) return {score: 0, end: from};
+  let prev = new Int32Array(n + 1), cur = new Int32Array(n + 1);
+  for (let i = 1; i <= m; i++) { cur[0] = i; const c = pat.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) { const x = prev[j - 1] + (b.charCodeAt(j - 1) === c ? 0 : 1), y = prev[j] + 1, z = cur[j - 1] + 1; cur[j] = x < y ? (x < z ? x : z) : (y < z ? y : z); }
+    const t = prev; prev = cur; cur = t; }
+  let best = 1e9, end = 0; for (let j = 0; j <= n; j++) if (prev[j] < best) { best = prev[j]; end = j; }
+  return {score: 1 - best / m, end: from + end};
+}
+function qVerseAt(Q, pos) { let lo = 0, hi = Q.st.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (Q.st[mid] <= pos) lo = mid; else hi = mid - 1; } return lo; }
+async function detectVerses() {
+  if (!uploadBuf || uploadBuf.duration > 900) return false;
+  const btn = $('#btnUpSync'), old = btn.textContent; btn.disabled = true;
+  const say = t => { btn.textContent = t; };
+  try {
+    say('AI:n lyssnar på filen…');
+    const [Q, asr] = await Promise.all([quranPlain(), getASR((txt, k) => say('Laddar AI-modellen (bara första gången)…'))]);
+    const dur = uploadBuf.duration, P = pauseList(uploadBuf);
+    const a0 = P.length && P[0].s < 0.1 ? P[0].e : 0, lp = P[P.length - 1], a1 = lp && lp.e > dur - 0.1 ? lp.s : dur;
+    const hear = async (a, b) => arNorm((await asr(await to16k(uploadBuf, a, b), {language: 'arabic', task: 'transcribe'})).text);
+    const L = 24;
+    const head = await hear(a0, Math.min(a1, a0 + L));
+    const tail = a1 - a0 > L + 2 ? await hear(Math.max(a0, a1 - L), a1) : head;
+    dlog('detect heard', head.length, tail.length);
+    // the opening (isti'adha, basmala) is not part of the verses
+    let h = head; for (const o of ['اعوذ بالله من الشيطان الرجيم', 'بسم الله الرحمن الرحيم']) { const on = arNorm(o); if (editSim(on, h, false) > 0.7) h = h.slice(editSim.end); }
+    say('Letar i Koranen…'); await new Promise(r => setTimeout(r, 30));
+    let S0 = null;
+    for (const off of [0, 15, 35]) { const pat = h.slice(off, off + 90); if (pat.length < 15) break;
+      const r = qFind(pat, Q.txt); r.start = r.end - pat.length; if (!S0 || r.score > S0.score) S0 = r; }
+    if (!S0 || S0.score < 0.55) { toast('AI:n kunde inte känna igen versen i filen. Välj sura och vers själv.', 6000); dlog('detect start fail', S0 && S0.score); return false; }
+    let vi0 = qVerseAt(Q, Math.max(0, S0.start) + 6);
+    let vi1 = vi0;
+    if (tail !== head || head.length > 40) {
+      let E = null; const lim = Math.min(Q.txt.length, S0.start + 60000);
+      for (const off of [0, 15, 35]) { const pat = tail.slice(Math.max(0, tail.length - off - 90), tail.length - off); if (pat.length < 15) break;
+        const r = qFind(pat, Q.txt, Math.max(0, S0.start), lim); if (!E || r.score > E.score) E = r; }
+      if (E && E.score >= 0.5) vi1 = Math.max(vi0, qVerseAt(Q, Math.max(0, E.end - 4)));
+    }
+    let [su, f] = Q.ref[vi0], [su1, t] = Q.ref[vi1];
+    if (su1 !== su) t = (SURAHS.find(x => x.number === su) || {numberOfAyahs: f}).numberOfAyahs;   // the clip runs into the next surah: keep the first one
+    t = Math.min(t, f + 29);
+    dlog('detect', su, f, t, S0.score.toFixed(2));
+    S.surah = su; $('#surah').value = su; S.from = f; S.to = t; $('#from').value = f; $('#to').value = t;
+    save(); invalidate(); clampAyat();
+    toast(`AI:n hörde sura ${su} (${(SURAHS.find(x => x.number === su) || {}).englishName || ''}), vers ${f}${t > f ? '–' + t : ''}. Kontrollera att det stämmer.`, 7000);
+    return true;
+  } catch (e) { dlog('detect failed', String(e)); toast('AI:n kunde inte lyssna på filen: ' + (e.message || e), 6000); return false; }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
 let trimSrc = null;
 $('#btnTrimPlay').onclick = async () => {
   if (!uploadBuf) return; const c = await ensureCtx();
@@ -1341,7 +1410,9 @@ $('#btnTrimPlay').onclick = async () => {
 $('#audioFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { uploadBuf = await decode(await f.arrayBuffer()); UP_SYNC = null; setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
-  catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); }
+  catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); return; }
+  // a short clip: the AI works out the surah and verses itself, then finds them in the audio
+  if (S.autoDetect !== false && uploadBuf.duration <= 900 && await detectVerses()) await upSync();
 };
 
 // ---------------- timeline ----------------
@@ -2268,6 +2339,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-08', [
+    'Nytt: när du väljer en egen ljudfil (upp till 15 minuter) lyssnar AI:n själv på den, känner igen sura och verser, fyller i dem och synkar texten. Knappen "Låt AI:n känna igen sura och vers" gör om det.',
     'Rättat: "Hitta verserna" med egen ljudfil fungerar nu med korta klipp (t.ex. en inspelning av en eller några verser), inte bara hela suror. Texten byter också sida när qarin gör paus, så den följer reciteringen.',
     'Rättat: videon började med den inbyggda bakgrunden en kort stund trots att du valt ett eget klipp. Nu syns ditt klipp från första bilden.',
     'Rättat: videor som bara visade en stillbild på TikTok. Varje MP4 sparas nu som en vanlig MP4 som TikTok kan läsa (tar några sekunder extra efter inspelningen).',
