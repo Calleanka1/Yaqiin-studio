@@ -159,6 +159,21 @@ a{color:var(--acc2)}
       <div class="row" style="margin-top:8px"><button class="btn" id="btnTrimPlay">▶ Lyssna på urklippet</button></div>
       <button class="btn" id="btnDetect" style="width:100%;margin-top:10px">🎧 Låt AI:n känna igen sura och vers</button>
       <button class="btn" id="btnUpSync" style="width:100%;margin-top:10px">✨ Hitta verserna automatiskt</button>
+      <div id="upTlBox" style="display:none">
+        <label class="f">Justera textsidorna för hand</label>
+        <p class="note" style="margin-top:0">Om texten byter sida för tidigt eller för sent: välj sidan, lyssna och flytta var den börjar. Du kan också dra strecket på vågformen. Det sparas för den här filen.</p>
+        <div class="chips" id="upTlPick"></div>
+        <canvas id="upTlCv" width="1000" height="160" style="width:100%;height:90px;margin-top:8px;border-radius:10px;background:var(--panel);border:1px solid var(--line);touch-action:none;display:block"></canvas>
+        <p class="note" id="upTlInfo" style="margin:6px 0 0;text-align:center"></p>
+        <div class="row" style="margin-top:6px" id="upTlNudge">
+          <button class="btn" data-u="-1">−1 s</button><button class="btn" data-u="-0.2">−0,2</button>
+          <button class="btn" data-u="0.2">+0,2</button><button class="btn" data-u="1">+1 s</button>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="upTlPlay">▶ Lyssna på gränsen</button><button class="btn" id="upTlReset">Återställ</button></div>
+        <label class="f">Färgen tidigare/senare</label>
+        <div class="range"><input type="range" id="hlOff" min="-1.5" max="1.5" step="0.05" value="0"><output id="hlOffO">0,0 s</output></div>
+        <p class="note" style="margin-top:0">Flyttar den rullande färgen på orden. Minus = färgen kommer tidigare, plus = senare. Kräver "Färga ordet som läses" under Text.</p>
+      </div>
       <p class="note" id="upSyncNote">Är filen en hel sura (t.ex. 078.mp3)? Välj sura och verser ovan och tryck på knappen, så klipps verserna ut och texten synkas.</p>
     </div>
     <p class="note">Annars: välj verserna ovan och klipp ljudet så att det bara innehåller just de verserna.</p>
@@ -461,7 +476,7 @@ let VERSES = [];          // {n, ar, tr}
 let AUDIO = [];           // AudioBuffer per verse (online) or [one buffer] (upload)
 let TIMELINE = [];        // pages: {start,end,ar,tr,num,last,idx}
 let TOTAL = 0;
-let uploadBuf = null, trimA = 0, trimB = 0, UP_SYNC = null;
+let uploadBuf = null, trimA = 0, trimB = 0, UP_SYNC = null, UP_FILE = '';
 let MQ = [];              // mp3quran reciters with verse timings
 let selected = [];        // chosen clips: {id,src,thumb,url,author,page}
 let videos = [];          // HTMLVideoElement per selected clip
@@ -931,7 +946,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-08f';
+const APP_VER = '2026-12-08g';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1335,7 +1350,7 @@ async function upSync() {
 $('#btnUpSync').onclick = () => upSync();
 if (DBG && /[?&]detect=/.test(location.search)) setTimeout(async () => {     // test only: ?debug&detect=<audio url>
   try { const u = decodeURIComponent(location.search.match(/[?&]detect=([^&]+)/)[1]); S.audioMode = 'upload'; showAudioMode();
-    uploadBuf = await decode(await (await fetchAny(u)).arrayBuffer()); setupTrim(); dlog('detect test file', uploadBuf.duration.toFixed(1));
+    uploadBuf = await decode(await (await fetchAny(u)).arrayBuffer()); UP_FILE = 'test|' + u; setupTrim(); dlog('detect test file', uploadBuf.duration.toFixed(1));
     if (await detectVerses()) await upSync(); dlog('detect test done', S.surah, S.from, S.to, JSON.stringify(TIMELINE.map(p => [+p.start.toFixed(1), +p.end.toFixed(1)]))); } catch (e) { dlog('detect test error', String(e)); } }, 2500);
 $('#btnDetect').onclick = async () => { if (!uploadBuf) return toast('Välj en ljudfil först.'); if (await detectVerses()) await upSync(); };
 // ---------- Recognise which surah and verses an uploaded clip contains: the AI listens to the start and the end,
@@ -1410,7 +1425,7 @@ $('#btnTrimPlay').onclick = async () => {
 };
 $('#audioFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { uploadBuf = await decode(await f.arrayBuffer()); UP_SYNC = null; setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
+  try { uploadBuf = await decode(await f.arrayBuffer()); UP_FILE = f.name + '|' + f.size; UP_SYNC = null; setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
   catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); return; }
   // a short clip: the AI works out the surah and verses itself, then finds them in the audio
   if (S.autoDetect !== false && uploadBuf.duration <= 900 && await detectVerses()) await upSync();
@@ -1448,12 +1463,89 @@ function buildTimeline() {
     else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length, vi: i, v0: t}, p)); s += d; }); }
     t += durs[i];
   });
+  if (S.audioMode === 'upload' && uploadBuf) upManApply();
   TOTAL = t + 1.2;
   if (DBG) dlog('timeline: ' + VERSES.map((v, i) => `v${v.n} ${durs[i].toFixed(1)}s`).join(', '));
 }
 // Own audio file: let each text page start when the reciter starts it. The page's share of the letters is placed on the
 // time the reciter is actually speaking (pauses skipped), and a page change close to a pause is moved to just before the
 // words after that pause.
+// ---------- Own audio file: move each text page change by hand (saved per file, surah, verses and words per page)
+const UPK = 'yaqiin-upman';
+const upKey = () => [UP_FILE, S.surah, S.from, S.to, S.wpp].join('|');
+function upDB() { try { return JSON.parse(localStorage.getItem(UPK) || '{}'); } catch (e) { return {}; } }
+function upRec() { return upDB()[upKey()] || {p: {}, h: 0}; }
+function upPut(r) { const db = upDB(), k = upKey();
+  if (Object.keys(r.p).length || r.h) db[k] = Object.assign(r, {t: Date.now()}); else delete db[k];
+  Object.keys(db).sort((a, b) => db[b].t - db[a].t).slice(60).forEach(x => delete db[x]);
+  try { localStorage.setItem(UPK, JSON.stringify(db)); } catch (e) {} }
+const upHl = () => { if (upHl.k !== upKey()) { upHl.k = upKey(); upHl.v = upRec().h || 0; } return upHl.v; };
+const upA = k => trimA + TIMELINE[k].start - 0.4;          // page k's start as a time in the audio file
+function upManApply() {
+  const P = upRec().p || {};
+  for (const k in P) { const i = +k; if (!(i > 0 && i < TIMELINE.length)) continue;
+    const lo = TIMELINE[i - 1].start + 0.4, hi = (i + 1 < TIMELINE.length ? TIMELINE[i + 1].start : TIMELINE[i].end) - 0.4;
+    const x = Math.min(hi, Math.max(lo, 0.4 + P[k] - trimA)); TIMELINE[i - 1].end = x; TIMELINE[i].start = x; }
+  upTlSetup();
+}
+let upSel = 1, upPk = null, upHead = -1, upFix = null;
+function upTlSetup() {
+  const show = S.audioMode === 'upload' && uploadBuf && TIMELINE.length > 1; $('#upTlBox').style.display = show ? 'block' : 'none'; if (!show) return;
+  upSel = Math.min(Math.max(1, upSel), TIMELINE.length - 1);
+  const multi = VERSES.length > 1, P = upRec().p || {};
+  $('#upTlPick').innerHTML = TIMELINE.slice(1).map((p, j) => `<button class="chip${j + 1 === upSel ? ' on' : ''}" data-k="${j + 1}">${multi ? 'v' + p.num + ' · ' : ''}Sida ${j + 2}${P[j + 1] != null ? ' ✎' : ''}</button>`).join('');
+  const h = upHl(); $('#hlOff').value = h; $('#hlOffO').textContent = (h > 0 ? '+' : '') + h.toFixed(2).replace('.', ',') + ' s';
+  upTlDraw();
+}
+const upRange = () => { if (upFix) return upFix; const c = upA(upSel); return [Math.max(0, c - 10), Math.min(uploadBuf.duration, c + 10)]; };
+function upTlDraw() {
+  if ($('#upTlBox').style.display === 'none' || !uploadBuf || TIMELINE.length < 2) return;
+  const cv2 = $('#upTlCv'), c = cv2.getContext('2d'), CW = cv2.width, CH = cv2.height, [a, b] = upRange(), X = t => (t - a) / (b - a) * CW;
+  if (!upPk || upPk.a !== a || upPk.b !== b || upPk.buf !== uploadBuf) {
+    const d = uploadBuf.getChannelData(0), sr = uploadBuf.sampleRate, pk = new Float32Array(CW);
+    for (let x = 0; x < CW; x++) { const i0 = Math.floor((a + (b - a) * x / CW) * sr), i1 = Math.floor((a + (b - a) * (x + 1) / CW) * sr); let m = 0;
+      for (let i = i0; i < i1; i += 8) { const v = Math.abs(d[i] || 0); if (v > m) m = v; } pk[x] = m; }
+    let mx = 0.001; pk.forEach(v => { if (v > mx) mx = v; }); upPk = {a, b, pk, mx, buf: uploadBuf}; }
+  c.clearRect(0, 0, CW, CH); c.fillStyle = 'rgba(214,169,72,0.45)';
+  upPk.pk.forEach((v, x) => { const hh = Math.max(1, v / upPk.mx * (CH - 30) * 0.9); c.fillRect(x, (CH + 18) / 2 - hh / 2, 1, hh); });
+  c.font = '600 22px Inter, sans-serif'; c.textAlign = 'center';
+  TIMELINE.forEach((p, k) => { const t = upA(k); if (!k || t < a || t > b) return; const x = X(t), on = k === upSel;
+    c.fillStyle = on ? '#f2c45a' : 'rgba(255,255,255,0.35)'; c.fillRect(x - (on ? 2 : 1), 22, on ? 4 : 2, CH - 22);
+    c.fillText(String(k + 1), Math.min(CW - 20, Math.max(20, x)), 19); });
+  if (upHead >= a && upHead <= b) { c.fillStyle = '#fff'; c.fillRect(X(upHead) - 1, 22, 2, CH - 22); }
+  const t = upA(upSel) - trimA, words = TIMELINE[upSel].ar.split(/\s+/).slice(0, 3).join(' ');
+  $('#upTlInfo').textContent = `Sida ${upSel + 1} börjar vid ${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')} – ”${words} …”`;
+}
+function upMove(d, abs, light) {
+  const k = upSel, lo = (k > 1 ? upA(k - 1) : trimA) + 0.4, hi = (k + 1 < TIMELINE.length ? upA(k + 1) : trimB) - 0.4;
+  const t = Math.min(hi, Math.max(lo, abs != null ? abs : upA(k) + d));
+  if (light) { TIMELINE[k].start = 0.4 + t - trimA; upTlDraw(); return; }
+  const r = upRec(); r.p = r.p || {}; r.p[k] = Math.round(t * 100) / 100; upPut(r);
+  buildTimeline(); draw0();
+}
+$('#upTlPick').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; upSel = +c.dataset.k;
+  $('#upTlPick').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); upTlDraw(); };
+$('#upTlNudge').querySelectorAll('[data-u]').forEach(bt => bt.onclick = () => upMove(+bt.dataset.u));
+$('#upTlReset').onclick = () => { const r = upRec(); r.p = {}; upPut(r); buildTimeline(); draw0(); toast('Textsidorna är tillbaka som AI:n placerade dem.'); };
+$('#hlOff').addEventListener('input', () => { const v = +$('#hlOff').value, r = upRec(); r.h = Math.abs(v) < 0.01 ? 0 : v; upPut(r); upHl.k = null;
+  $('#hlOffO').textContent = (v > 0 ? '+' : '') + v.toFixed(2).replace('.', ',') + ' s'; draw0(); });
+{ const cv2 = $('#upTlCv'); let drag = false;
+  const tAt = e => { const r = cv2.getBoundingClientRect(), [a, b] = upRange(); return a + (e.clientX - r.left) / r.width * (b - a); };
+  cv2.addEventListener('pointerdown', e => { if (!uploadBuf || TIMELINE.length < 2) return; const t = tAt(e), [a, b] = upRange(), px = (b - a) / cv2.getBoundingClientRect().width;
+    let best = -1, bd = 24 * px; TIMELINE.forEach((p, k) => { if (k && Math.abs(upA(k) - t) < bd) { bd = Math.abs(upA(k) - t); best = k; } });
+    if (best < 0) return; if (best !== upSel) { upSel = best; $('#upTlPick').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', +x.dataset.k === upSel)); }
+    upFix = upRange(); drag = true; cv2.setPointerCapture(e.pointerId); });
+  cv2.addEventListener('pointermove', e => { if (drag) upMove(0, tAt(e), true); });
+  const end = () => { if (drag) { drag = false; upFix = null; upMove(0); } }; cv2.addEventListener('pointerup', end); cv2.addEventListener('pointercancel', end); }
+let upSrc = null;
+$('#upTlPlay').onclick = async () => {
+  if (!uploadBuf || TIMELINE.length < 2) return; const c = await ensureCtx();
+  if (upSrc) { try { upSrc.stop(); } catch (e) {} return; }
+  const from = Math.max(0, upA(upSel) - 2), s2 = c.createBufferSource(); s2.buffer = uploadBuf; s2.connect(c.destination);
+  const t0 = c.currentTime + 0.05; s2.start(t0, from, 6); upSrc = s2; $('#upTlPlay').textContent = '■ Stoppa';
+  const tick = () => { if (upSrc !== s2) return; upHead = from + c.currentTime - t0; upTlDraw(); requestAnimationFrame(tick); }; tick();
+  s2.onended = () => { upSrc = null; upHead = -1; upTlDraw(); $('#upTlPlay').textContent = '▶ Lyssna på gränsen'; };
+};
 // Own audio file: the AI listens just after each pause near an estimated page change and picks the pause after which
 // the next page's first words are heard. Stored as audio times in UP_SYNC.pg[verse].
 async function upPagesAI(P, say) {
@@ -1726,7 +1818,7 @@ function render(t, live) {
     const isLastPage = p === TIMELINE[TIMELINE.length - 1];
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
     let hw = -1;
-    if (S.hlWord) { if (!p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0); for (let j = 0; j < p.wt.length && p.wt[j] <= t + 0.05; j++) hw = j; }
+    if (S.hlWord) { if (!p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0); const ho = S.audioMode === 'upload' ? upHl() : 0; for (let j = 0; j < p.wt.length && p.wt[j] <= t + 0.05 - ho; j++) hw = j; }
     if (a > 0.003) { const L = textLayer(p, T, hw); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
   } else if (!TIMELINE.length) {
     g.textAlign = 'center'; g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
@@ -2365,6 +2457,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-08', [
+    'Nytt för egen ljudfil: "Justera textsidorna för hand". Välj en sida, lyssna på gränsen och flytta den ±0,2 s eller ±1 s, eller dra strecket på vågformen. Reglaget "Färgen tidigare/senare" flyttar den rullande färgen. Allt sparas för filen.',
     'Bättre synk med egen ljudfil: AI:n lyssnar nu också efter var varje textsida börjar, så texten inte halkar efter mitt i klippet.',
     'Nytt: när du väljer en egen ljudfil (upp till 15 minuter) lyssnar AI:n själv på den, känner igen sura och verser, fyller i dem och synkar texten. Knappen "Låt AI:n känna igen sura och vers" gör om det.',
     'Rättat: "Hitta verserna" med egen ljudfil fungerar nu med korta klipp (t.ex. en inspelning av en eller några verser), inte bara hela suror. Texten byter också sida när qarin gör paus, så den följer reciteringen.',
