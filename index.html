@@ -930,7 +930,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-08a';
+const APP_VER = '2026-12-08b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1795,6 +1795,10 @@ async function run(record) {
           try { status('Gör om videon till MP4…', 0.02); out = await toMp4(out, k => status('Gör om videon till MP4…', k)); }
           catch (e) { dlog('mp4 failed', String(e), e && e.message); toast('Kunde inte göra om till MP4. Videon sparas som WebM.', 6000); }
           status(''); }
+        else {                                          // make the MP4 an ordinary one, so TikTok can read it
+          try { status('Gör videon klar för TikTok…', 0.02); out = await fixMp4(out, k => status('Gör videon klar för TikTok…', k)); }
+          catch (e) { dlog('fixMp4 failed', String(e)); }
+          status(''); }
         deliver(out); }
     }
     draw0();
@@ -1819,7 +1823,7 @@ $('#btnExport').onclick = () => run(true);
 
 // WebM -> MP4 (H.264 + AAC) in the browser with ffmpeg.wasm. Loaded only when needed (about 30 MB the first time).
 let FF = null, ffProg = null;
-async function toMp4(blob, prog) {
+async function ffLoad(prog) {
   const V = '0.12.10', base = 'https://cdn.jsdelivr.net/npm/@ffmpeg';
   if (!FF) {
     prog && prog(0.03);
@@ -1829,7 +1833,21 @@ async function toMp4(blob, prog) {
     ff.on('progress', e => ffProg && ffProg(Math.max(0.05, Math.min(0.99, e.progress || 0))));
     FF = ff;
   }
-  ffProg = prog;
+}
+// The browser records a "fragmented" MP4 with a varying frame rate. TikTok often cannot process that (only a still image shows),
+// so every MP4 is rewritten as an ordinary MP4 with its index at the start. Copying the streams takes a few seconds.
+async function fixMp4(blob, prog) {
+  await ffLoad(prog); ffProg = prog;
+  await FF.writeFile('rec.mp4', new Uint8Array(await blob.arrayBuffer()));
+  const code = await FF.exec(['-i', 'rec.mp4', '-map', '0', '-c', 'copy', '-movflags', '+faststart', 'fixed.mp4']);
+  if (code) throw new Error('ffmpeg ' + code);
+  const data = await FF.readFile('fixed.mp4'); ffProg = null;
+  try { await FF.deleteFile('rec.mp4'); await FF.deleteFile('fixed.mp4'); } catch (e) {}
+  if (data.length < blob.size * 0.9) throw new Error('fixMp4: result too small');
+  return new Blob([data], {type: 'video/mp4'});
+}
+async function toMp4(blob, prog) {
+  await ffLoad(prog); ffProg = prog;
   await FF.writeFile('in.webm', new Uint8Array(await blob.arrayBuffer()));
   const code = await FF.exec(['-i', 'in.webm', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30',
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', 'out.mp4']);
@@ -2216,6 +2234,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-08', [
+    'Rättat: videor som bara visade en stillbild på TikTok. Varje MP4 sparas nu som en vanlig MP4 som TikTok kan läsa (tar några sekunder extra efter inspelningen).',
     'Ny flik "Idéer": de mest visade Quran-Shorts på YouTube just nu, hashtaggarna de använder, färdiga hashtag-paket att kopiera och snabblänkar till trender på TikTok, Instagram och Facebook.',
   ]],
   ['2026-12-07', [
