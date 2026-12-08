@@ -38,7 +38,7 @@ header h1 b{color:var(--acc)}
 .btn.primary{background:var(--acc);color:#1a0f02;border-color:var(--acc)}
 .btn:disabled{opacity:.5}
 nav{display:flex;gap:6px;padding:0 14px;position:sticky;top:0;background:var(--bg);z-index:5;padding-bottom:8px}
-nav button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:600 13px Inter,sans-serif;cursor:pointer}
+nav button{flex:1;min-width:0;padding:0 4px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:600 13px Inter,sans-serif;cursor:pointer}
 nav button.on{color:var(--ink);border-color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc)}
 section.tab{display:none;padding:6px 14px 40px}
 section.tab.on{display:block}
@@ -98,6 +98,7 @@ a{color:var(--acc2)}
   <button data-tab="t2">Bakgrund</button>
   <button data-tab="t3">Text</button>
   <button data-tab="t4">Export</button>
+  <button data-tab="t5">Idéer</button>
 </nav>
 
 <section class="tab on" id="t1">
@@ -320,6 +321,33 @@ a{color:var(--acc2)}
   <div id="credits" class="note"></div>
   <p class="note" id="appVer" style="opacity:.5"></p>
 </section>
+
+<section class="tab" id="t5">
+  <h3 style="margin:4px 0 0;font-size:17px">Populärt just nu på YouTube Shorts</h3>
+  <p class="note">De mest visade Shorts för ett sökord. Tryck på en video för att se den.</p>
+  <label class="f" for="ideaQ">Sökord</label>
+  <input type="text" id="ideaQ" placeholder="quran recitation">
+  <div class="chips" id="ideaQuick"></div>
+  <label class="f">Period</label>
+  <div class="chips" id="ideaDays">
+    <button class="chip" data-v="1">Senaste dygnet</button>
+    <button class="chip" data-v="7">Senaste veckan</button>
+    <button class="chip" data-v="30">Senaste månaden</button>
+    <button class="chip" data-v="365">Senaste året</button>
+  </div>
+  <button class="btn primary" id="ideaGo" style="width:100%;margin-top:10px">🔎 Visa de populäraste</button>
+  <p class="note" id="ideaNote"></p>
+  <div id="ideaList"></div>
+
+  <h3 style="margin:22px 0 0;font-size:17px">Hashtaggar att kopiera</h3>
+  <p class="note">Tryck på hashtaggar för att välja dem och kopiera sedan. Använd hellre 3–6 träffsäkra än många.</p>
+  <div id="tagPacks"></div>
+  <div class="row" style="margin-top:10px"><button class="btn primary" id="tagCopy">📋 Kopiera valda (0)</button><button class="btn" id="tagClear">Rensa</button></div>
+
+  <h3 style="margin:22px 0 0;font-size:17px">Se trender på andra appar</h3>
+  <p class="note">TikTok, Instagram och Facebook låter inte appar hämta deras topplistor, men de här knapparna öppnar rätt sida direkt.</p>
+  <div class="chips" id="ideaLinks"></div>
+</section>
 </div>
 </main>
 
@@ -419,7 +447,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -902,7 +930,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-07zn';
+const APP_VER = '2026-12-08a';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2112,10 +2140,84 @@ if (navigator.canShare && navigator.canShare({files: [new File([''], 'x.png', {t
     navigator.share({files: out, title: 'Banner'}).then(() => bannerDone(parts), () => {}); }; }
 document.querySelector('nav button[data-tab="t4"]').addEventListener('click', () => setTimeout(drawBannerPrev, 0));
 
+// ---------------- Idéer: popular Shorts, hashtags, trend links ----------------
+const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mn' : n >= 1e3 ? Math.round(n / 1e3) + ' tn' : String(n);
+const ago = iso => { const d = (Date.now() - new Date(iso)) / 864e5; return d < 1 ? 'i dag' : d < 2 ? 'i går' : d < 30 ? Math.floor(d) + ' dagar sedan' : d < 365 ? Math.floor(d / 30) + ' mån sedan' : Math.floor(d / 365) + ' år sedan'; };
+const tagify = x => '#' + String(x || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['`’]/g, '').replace(/[^\p{L}\p{N}_]+/gu, '');
+const TAG_SEL = new Set();
+function ideaQuick() {
+  const q = [['quran recitation', 'Quran recitation'], ['تلاوة', 'تلاوة'], ['quran shorts', 'Quran shorts'], ['beautiful quran', 'Beautiful Quran']];
+  if (S.audioMode === 'online' && S.reciter) q.push([reciterName(S.reciter, false), reciterName(S.reciter, false)]);
+  const su = curSurah(); if (su.englishName) q.push(['surah ' + su.englishName, 'Surah ' + su.englishName]);
+  $('#ideaQuick').innerHTML = q.map(([v, l]) => `<button class="chip" data-q="${esc(v)}">${esc(l)}</button>`).join('');
+  const enc = encodeURIComponent, links = [
+    ['TikTok: trendande hashtaggar', 'https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en'],
+    ['TikTok #quran', 'https://www.tiktok.com/tag/quran'], ['TikTok #tilawah', 'https://www.tiktok.com/tag/tilawah'],
+    ['TikTok sök', 'https://www.tiktok.com/search/video?q=' + enc(S.ideaQ || 'quran recitation')],
+    ['Instagram #quran', 'https://www.instagram.com/explore/tags/quran/'], ['Instagram #تلاوة', 'https://www.instagram.com/explore/tags/' + enc('تلاوة') + '/'],
+    ['Facebook Reels', 'https://www.facebook.com/search/videos/?q=' + enc(S.ideaQ || 'quran recitation')],
+    ['YouTube Shorts (mest visade)', 'https://www.youtube.com/results?search_query=' + enc((S.ideaQ || 'quran recitation') + ' #shorts') + '&sp=CAM%253D']];
+  $('#ideaLinks').innerHTML = links.map(([l, u]) => `<a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(u)}">${esc(l)} ↗</a>`).join('');
+}
+function tagPacks(live) {
+  const su = curSurah(), qari = S.audioMode === 'online' ? reciterName(S.reciter, false) : '', qariAr = S.audioMode === 'online' ? reciterName(S.reciter, true) : '';
+  const packs = [];
+  if (live && live.length) packs.push(['Används mest i de populära videorna just nu', live.map(x => ({t: x.t, n: x.n}))]);
+  packs.push(['Den här videon', [su.englishName && tagify('surah' + su.englishName), su.name && tagify(su.name.replace(/^سُورَةُ\s*/, 'سورة_')), qari && tagify(qari), qariAr && tagify(qariAr)].filter(Boolean).map(t => ({t}))]);
+  packs.push(['Vanliga för Quran – engelska', ['#quran', '#quranrecitation', '#tilawah', '#quranverses', '#beautifulquran', '#islam', '#muslim', '#allah', '#islamicreminder', '#qurantime'].map(t => ({t}))]);
+  packs.push(['Vanliga för Quran – arabiska', ['#قرآن', '#القرآن_الكريم', '#تلاوة', '#تلاوات', '#تلاوة_خاشعة', '#قران_كريم', '#راحة_نفسية', '#اسلام'].map(t => ({t}))]);
+  packs.push(['Svenska', ['#koranen', '#islam', '#muslimisverige', '#islamsverige'].map(t => ({t}))]);
+  packs.push(['Räckvidd', ['#fyp', '#foryou', '#viral', '#shorts', '#reels'].map(t => ({t}))]);
+  $('#tagPacks').innerHTML = packs.map(([name, tags]) => `<label class="f">${esc(name)}</label><div class="chips">` +
+    tags.map(x => `<button class="chip${TAG_SEL.has(x.t) ? ' on' : ''}" data-t="${esc(x.t)}" dir="auto">${esc(x.t)}${x.n ? ` <span style="opacity:.6">${x.n}</span>` : ''}</button>`).join('') +
+    `<button class="chip" data-all="1" style="border-style:dashed">Välj alla</button></div>`).join('');
+  tagCount();
+}
+const tagCount = () => { $('#tagCopy').textContent = `📋 Kopiera valda (${TAG_SEL.size})`; };
+$('#tagPacks').onclick = e => {
+  const all = e.target.closest('[data-all]');
+  if (all) { all.parentElement.querySelectorAll('[data-t]').forEach(c => { TAG_SEL.add(c.dataset.t); c.classList.add('on'); }); return tagCount(); }
+  const c = e.target.closest('[data-t]'); if (!c) return; const t = c.dataset.t;
+  if (TAG_SEL.has(t)) TAG_SEL.delete(t); else TAG_SEL.add(t);
+  document.querySelectorAll(`#tagPacks [data-t="${CSS.escape(t)}"]`).forEach(x => x.classList.toggle('on', TAG_SEL.has(t))); tagCount();
+};
+$('#tagClear').onclick = () => { TAG_SEL.clear(); document.querySelectorAll('#tagPacks .chip.on').forEach(x => x.classList.remove('on')); tagCount(); };
+$('#tagCopy').onclick = async () => {
+  if (!TAG_SEL.size) return toast('Välj några hashtaggar först.');
+  const txt = [...TAG_SEL].join(' ');
+  try { await navigator.clipboard.writeText(txt); toast(`${TAG_SEL.size} hashtaggar kopierade. Klistra in dem i beskrivningen.`); }
+  catch (e) { prompt('Kopiera texten:', txt); }
+};
+let ideaLive = null;
+async function ideaSearch() {
+  const note = $('#ideaNote'), list = $('#ideaList');
+  if (!S.worker) { note.textContent = 'Lägg in din Worker-adress under ⚙ först.'; return; }
+  const q = (S.ideaQ || 'quran recitation').trim(); $('#ideaGo').disabled = true; note.textContent = 'Söker…';
+  try {
+    const r = await fetch(`${S.worker.replace(/\/$/, '')}/youtube?q=${encodeURIComponent(q)}&days=${S.ideaDays || 7}`), j = await r.json();
+    if (!r.ok || j.error) throw new Error(/YOUTUBE_KEY/.test(j.error || '') ? 'YouTube-nyckeln saknas i din Worker. Se instruktionen i chatten.' : (j.error || 'Något gick fel.'));
+    ideaLive = j.tags || []; tagPacks(ideaLive);
+    note.textContent = j.results.length ? `${j.results.length} videor, sorterade efter visningar.` : 'Inga Shorts hittades för det sökordet och den perioden.';
+    list.innerHTML = j.results.map((v, i) => `<a href="${esc(v.url)}" target="_blank" rel="noopener" style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none">
+      <b style="width:22px;text-align:center;color:var(--acc)">${i + 1}</b>
+      <img src="${esc(v.thumb)}" alt="" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none;background:#222">
+      <span style="min-width:0"><span dir="auto" style="display:block;font-weight:600;font-size:14px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(v.title)}</span>
+      <span style="display:block;font-size:12px;color:var(--mute);margin-top:3px">${fmtN(v.views)} visningar · ${esc(v.channel)} · ${ago(v.published)}</span></span></a>`).join('');
+  } catch (e) { note.textContent = e.message || String(e); }
+  finally { $('#ideaGo').disabled = false; }
+}
+bindInput('ideaQ', 'ideaQ', null, ideaQuick); chips('ideaDays', 'ideaDays');
+$('#ideaQuick').onclick = e => { const c = e.target.closest('[data-q]'); if (!c) return; S.ideaQ = c.dataset.q; $('#ideaQ').value = S.ideaQ; save(); ideaQuick(); ideaSearch(); };
+$('#ideaGo').onclick = ideaSearch;
+document.querySelector('nav button[data-tab="t5"]').addEventListener('click', () => { ideaQuick(); tagPacks(ideaLive); });
+
 // ---------------- start ----------------
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-08', [
+    'Ny flik "Idéer": de mest visade Quran-Shorts på YouTube just nu, hashtaggarna de använder, färdiga hashtag-paket att kopiera och snabblänkar till trender på TikTok, Instagram och Facebook.',
+  ]],
   ['2026-12-07', [
     'Nytt val under Export: "Lägg omslaget först i videon". Omslaget blir videons första bild, så YouTube Shorts, WhatsApp och galleriet visar rätt omslag automatiskt.',
     'Nytt: flytta en versgräns för hand (fliken Vers & ljud, efter Ladda verserna). Välj versen, lyssna och flytta dess början, eller dra strecket. Ändringen sparas.',
