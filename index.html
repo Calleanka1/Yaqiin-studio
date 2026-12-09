@@ -122,6 +122,7 @@ a{color:var(--acc2)}
       <button class="iconbtn" id="favBtn" style="flex:0 0 46px;width:46px;height:46px;font-size:22px" aria-label="Favorit">☆</button>
     </div>
     <p class="note" id="mqInfo"></p>
+    <p class="note" id="qcNote" style="display:none">Exakt synk: Quran.com har mätt när qarin börjar varje ord, så texten byts och orden lyser precis när han läser dem. Ingen AI behövs.</p>
     <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar. Med AI-synk lyssnar appen på recitationen och hittar rätt vers automatiskt. Första gången laddas AI:n ner (ca 100 MB, helst på wifi).</p>
     <div class="switch" id="aiSyncRow" style="display:none"><span>AI-synk: känner igen versen automatiskt (ca 100 MB första gången)</span><input type="checkbox" id="aiSync"></div>
     <div id="w2qSurahs"></div>
@@ -542,6 +543,7 @@ const latin = folder => (folder.split('/audio/')[1] || '').split('/')[0].split('
 function reciterName(v, ar) {
   if (String(v).startsWith('w2q:')) { const r = w2qName(v.slice(4).split('|')[0]); return r ? (ar ? r.ar : r.en) : ''; }
   if (String(v).startsWith('mq:')) { const r = MQ.find(r => 'mq:' + r.id === v); return r ? (ar ? r.name : r.latin) : ''; }
+  if (String(v).startsWith('qc:')) { const r = QC.find(r => 'qc:' + r[0] === v); return r ? (ar ? r[2] : r[1]) : ''; }
   const r = RECITERS.find(r => r[0] === v); return r ? (ar ? r[2] : r[1]) : '';
 }
 function buildReciters() {
@@ -555,9 +557,11 @@ function buildReciters() {
   const wPin = W2Q_PINNED.filter(r => notFav('w2q:' + r.slug) && ok(r.en + ' ' + r.ar + ' ebada obada abadh mossad musaad'));
   const wFound = q ? W2Q_FOUND.filter(r => notFav('w2q:' + r.slug)) : [];
   const ea = RECITERS.filter(r => notFav(r[0]) && ok(r[1] + ' ' + r[2]));
+  const qc = QC.filter(r => notFav('qc:' + r[0]) && ok(r[1] + ' ' + r[2] + ' quran.com exakt'));
   const rest = MQ.filter(r => !POPULAR.includes(r.id) && notFav('mq:' + r.id) && ok(r.latin + ' ' + r.name));
   const sel = $('#reciter');
-  sel.innerHTML = (favOpts.length ? `<optgroup label="⭐ Mina favoriter">${favOpts.map(f => `<option value="${esc(f.v)}">${esc(f.n)} – ${esc(f.a)}</option>`).join('')}</optgroup>` : '') + (pop.length ? `<optgroup label="Populära">${pop.map(mqOpt).join('')}</optgroup>` : '') +
+  sel.innerHTML = (favOpts.length ? `<optgroup label="⭐ Mina favoriter">${favOpts.map(f => `<option value="${esc(f.v)}">${esc(f.n)} – ${esc(f.a)}</option>`).join('')}</optgroup>` : '') +
+    (qc.length ? `<optgroup label="Exakt synk ord för ord (Quran.com)">${qc.map(r => `<option value="qc:${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('')}</optgroup>` : '') + (pop.length ? `<optgroup label="Populära">${pop.map(mqOpt).join('')}</optgroup>` : '') +
     (wPin.length ? `<optgroup label="Unga qurra (auto-synk)">${wPin.map(w2qOpt).join('')}</optgroup>` : '') +
     (ea.length ? `<optgroup label="Klassiska (per vers)">${ea.map(r => `<option value="${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('')}</optgroup>` : '') +
     (rest.length ? `<optgroup label="Fler qurra (mp3quran)">${rest.map(mqOpt).join('')}</optgroup>` : '') +
@@ -567,6 +571,7 @@ function buildReciters() {
   else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
   $('#adjBox').style.display = String(S.reciter).startsWith('w2q:') && W2Q_SYNC ? 'block' : 'none';
   $('#w2qNote').style.display = $('#aiSyncRow').style.display = String(S.reciter).startsWith('w2q:') ? '' : 'none';
+  $('#qcNote').style.display = String(S.reciter).startsWith('qc:') ? '' : 'none';
   showW2QSurahs();
   renderFavs();
   if (q && !sel.options.length && q === w2qLastQ) {
@@ -574,7 +579,7 @@ function buildReciters() {
     $('#goUpload').onclick = () => { $('#rq').value = ''; buildReciters(); document.querySelector('#audioMode .chip[data-v=upload]').click(); };
     return;
   }
-  $('#mqInfo').textContent = MQ.length ? `${RECITERS.length + MQ.length} qurra att välja bland.` : 'Laddar fler qurra…';
+  $('#mqInfo').textContent = MQ.length ? `${RECITERS.length + MQ.length + QC.length} qurra att välja bland.` : 'Laddar fler qurra…';
 }
 async function loadMQ() {
   let cached = null; try { cached = JSON.parse(localStorage.getItem('yaqiin-mq') || 'null'); } catch (e) {}
@@ -658,7 +663,7 @@ $('#btnTestWorker').onclick = async () => {
   } catch (e) { o.textContent = 'Fick inget svar. Kontrollera adressen (den ska börja med https://).'; }
 };
 
-function invalidate() { versesKey = ''; VERSES = []; AUDIO = []; TIMELINE = []; W2Q_SYNC = null; $('#verseInfo').textContent = ''; }
+function invalidate() { versesKey = ''; VERSES = []; AUDIO = []; TIMELINE = []; W2Q_SYNC = null; QC_SYNC = null; $('#verseInfo').textContent = ''; }
 
 // ---------------- data ----------------
 async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); }
@@ -713,6 +718,7 @@ async function loadAudio(progress) {
   if (AUDIO.length === VERSES.length && AUDIO.length) return;
   if (String(S.reciter).startsWith('mq:')) return loadMQAudio(progress);
   if (String(S.reciter).startsWith('w2q:')) return loadW2QAudio(progress);
+  if (String(S.reciter).startsWith('qc:')) return loadQCAudio(progress);
   let done = 0;
   AUDIO = await Promise.all(VERSES.map(async v => {
     const url = `https://everyayah.com/data/${S.reciter}/${pad3(S.surah)}${pad3(v.n)}.mp3`;
@@ -798,6 +804,84 @@ async function loadMQAudio(progress) {
   const off = (s0 - a0) / 1000;
   AUDIO = VERSES.map(v => sliceBuf(buf, off + (T[v.n].start_time - s0) / 1000, off + (T[v.n].end_time - s0) / 1000));
   progress && progress(1);
+}
+
+// ---------- Quran.com: whole-surah recordings with a start time for every word -> exact sync, no AI and no guessing
+const QC_API = 'https://api.qurancdn.com/api/qdc/audio/reciters';
+const QC = [   // id at Quran.com, name, Arabic name
+  [7, 'Mishari al-Afasy', 'مشاري راشد العفاسي'], [9, 'Muhammad Siddiq al-Minshawi', 'محمد صديق المنشاوي'],
+  [6, 'Mahmoud Khalil al-Husary', 'محمود خليل الحصري'], [2, 'Abdul Basit (murattal)', 'عبد الباسط عبد الصمد'],
+  [1, 'Abdul Basit (mujawwad)', 'عبد الباسط عبد الصمد – مجود'], [3, 'Abdur-Rahman as-Sudais', 'عبد الرحمن السديس'],
+  [10, "Sa'ud ash-Shuraim", 'سعود الشريم'], [4, 'Abu Bakr al-Shatri', 'أبو بكر الشاطري'], [5, 'Hani ar-Rifai', 'هاني الرفاعي'],
+  [97, 'Yasser ad-Dussary', 'ياسر الدوسري'], [161, 'Khalifa at-Tunaiji', 'خليفة الطنيجي'], [12, 'al-Husary (muallim)', 'الحصري – معلم'],
+];
+let QC_SYNC = null;       // {key, segs}: per verse a list of [word number, start s, end s], counted from the start of that verse's audio
+// Quran.com gives [word, start ms, end ms]; an older form is [first word (from 0), word after the last, start ms, end ms].
+function qcSegs(e) {
+  const t0 = e.timestamp_from || 0;
+  return (e.segments || []).filter(s => Array.isArray(s) && s.length >= 3)
+    .map(s => s.length >= 4 ? [s[0] + 1, s[2], s[3]] : s).filter(s => s[0] >= 1 && isFinite(s[1]))
+    .map(s => [s[0], Math.max(0, (s[1] - t0) / 1000), Math.max(0, (s[2] - t0) / 1000)]);
+}
+async function loadQCAudio(progress) {
+  const id = +S.reciter.slice(3), rec = QC.find(r => r[0] === id);
+  if (!rec) throw new Error('Qarin hittades inte. Välj en annan.');
+  const j = await fetchJSONAny(`${QC_API}/${id}/audio_files?chapter=${S.surah}&segments=true`);
+  const f = (j.audio_files || [])[0];
+  if (!f || !f.audio_url) throw new Error(`${rec[1]} saknar ljud för sura ${S.surah} hos Quran.com. Välj en annan qari.`);
+  const T = {}; (f.verse_timings || []).forEach(e => { T[+String(e.verse_key).split(':')[1]] = e; });
+  if (!T[S.from] || !T[S.to]) throw new Error('Den här qarin saknar tidsdata för sura ' + S.surah + '. Välj en annan qari.');
+  progress && progress(0.15);
+  const map = await mp3Map(f.audio_url, f.duration || Math.max(...Object.values(T).map(e => e.timestamp_to || 0)));
+  progress && progress(0.3);
+  const s0 = T[S.from].timestamp_from, e0 = T[S.to].timestamp_to, a0 = Math.max(0, s0 - 1500);
+  const buf = await fetchRange(map, a0, e0 + 1200);
+  progress && progress(0.9);
+  // One continuous piece, cut exactly where Quran.com says each verse begins: no gaps and no clicks between verses.
+  const off = (s0 - a0) / 1000, n = VERSES.length, B = VERSES.map(v => off + (T[v.n].timestamp_from - s0) / 1000);
+  B.push(Math.min(buf.duration, off + (e0 - s0) / 1000));
+  for (let i = 1; i <= n; i++) B[i] = Math.max(B[i], B[i - 1] + 0.3);
+  AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1));
+  QC_SYNC = {key: S.reciter + '|' + versesKey, segs: VERSES.map(v => qcSegs(T[v.n]))};
+  dlog('qc words', QC_SYNC.segs.map((s, i) => `v${VERSES[i].n}:${s.length}/${VERSES[i].ar.split(/\s+/).filter(qcIsWord).length}`).join(' '));
+  if (QC_SYNC.segs.some(s => !s.length)) toast('Quran.com saknar ordtider för någon av verserna. Där följer texten ljudet ungefär.', 5000);
+  progress && progress(1);
+}
+// A token of the verse text that is a word (not only a pause mark such as ۖ or a sign such as ۞).
+const qcIsWord = w => /[ء-يٱ-ۓ]/.test(w);
+// When each token of verse i begins, in seconds from the start of the verse's audio. Pause marks take the time of the word before.
+function qcTokenTimes(i) {
+  const Q = QC_SYNC, segs = Q && Q.key === S.reciter + '|' + versesKey && Q.segs[i];
+  if (!segs || !segs.length || !VERSES[i]) return null;
+  const toks = VERSES[i].ar.split(/\s+/).filter(Boolean), real = toks.filter(qcIsWord).length;
+  const first = {}; segs.forEach(s => { if (!(s[0] in first)) first[s[0]] = s[1]; });   // a repeated word: its first reading
+  const nW = Math.max(...segs.map(s => s[0])), endT = Math.max(...segs.map(s => s[2]));
+  const at = w => {                                    // a word Quran.com did not time: in between its neighbours
+    if (w in first) return first[w];
+    let a = w - 1; while (a >= 1 && !(a in first)) a--; let b = w + 1; while (b <= nW && !(b in first)) b++;
+    const ta = a >= 1 ? first[a] : 0, tb = b <= nW ? first[b] : endT, wa = a >= 1 ? a : 0, wb = b <= nW ? b : nW + 1;
+    return ta + (tb - ta) * (w - wa) / (wb - wa);
+  };
+  // The same words in the same order: word k is Quran.com's word k+1. Otherwise (rare spelling differences) by position.
+  let k = 0; const out = [];
+  toks.forEach(t => {
+    if (!qcIsWord(t)) { out.push(out.length ? out[out.length - 1] : 0); return; }
+    const w = real === nW ? k + 1 : Math.min(nW, 1 + Math.round(k * nW / Math.max(1, real))); k++;
+    out.push(Math.max(out.length ? out[out.length - 1] : 0, at(w)));
+  });
+  return out;
+}
+// Pages of verse i: a page appears just before the reciter starts its first word, and every word lights up when he says it.
+const QC_LEAD = 0.12;
+function qcPages(i, pages, dur, t) {
+  if (AUDIO.length !== VERSES.length) return null;
+  const tt = qcTokenTimes(i); if (!tt) return null;
+  let j = 0; const words = pages.map(p => { const n = p.ar.split(/\s+/).filter(Boolean).length, s = tt.slice(j, j + n); j += n; return s; });
+  if (j !== tt.length) return null;
+  const st = pages.map((p, k) => k ? Math.max(0, words[k][0] - QC_LEAD) : 0);
+  for (let k = 1; k < st.length; k++) st[k] = Math.min(Math.max(st[k], st[k - 1] + 0.3), Math.max(st[k - 1], dur - 0.3));
+  return pages.map((p, k) => Object.assign({start: t + st[k], end: t + (k + 1 < pages.length ? st[k + 1] : dur), idx: TIMELINE.length + k, vi: i, v0: t,
+    wt: words[k].map(x => t + Math.max(x, st[k]))}, p));
 }
 
 // ---------- Way2Quran: whole-surah recordings without verse timings -> automatic verse sync
@@ -955,7 +1039,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09k';
+const APP_VER = '2026-12-09m';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1450,7 +1534,7 @@ function splitPages(v) {
   const tw = (v.tr || '').split(/\s+/).filter(Boolean), tper = Math.ceil(tw.length / pages);
   return out.map((ar, i) => ({ar, tr: tw.slice(i * tper, (i + 1) * tper).join(' '), num: v.n, last: i === pages - 1}));
 }
-const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && String(S.reciter).startsWith('w2q:') ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
+const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && /^(w2q|qc):/.test(String(S.reciter)) ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
 function buildTimeline() {
   TIMELINE = []; TOTAL = 0;
   if (!VERSES.length) return;
@@ -1467,7 +1551,9 @@ function buildTimeline() {
   VERSES.forEach((v, i) => {
     const pages = pagesPer[i], tot = pages.reduce((a, p) => a + p.ar.length, 0);
     const follow = String(S.reciter).startsWith('w2q:') && phrasePages(i, pages, durs[i]);
+    const exact = !follow && S.audioMode === 'online' && String(S.reciter).startsWith('qc:') && qcPages(i, pages, durs[i], t);
     if (follow) follow.forEach(x => TIMELINE.push(Object.assign({start: t + x.a, end: t + x.b, idx: TIMELINE.length, vi: i, v0: t}, pages[x.k])));
+    else if (exact) exact.forEach(x => TIMELINE.push(x));
     else if (S.audioMode === 'upload' && uploadBuf && pages.length > 1) upPages(pages, i, t, durs[i], tot).forEach(x => TIMELINE.push(x));
     else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length, vi: i, v0: t}, p)); s += d; }); }
     t += durs[i];
@@ -2561,6 +2647,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-09', [
+    'Nytt: "Exakt synk ord för ord" överst i qari-listan (Mishari al-Afasy, al-Minshawi, al-Husary, Abdul Basit, as-Sudais med flera). Quran.com har mätt när qarin börjar varje ord, så texten byts och orden lyser precis när han läser dem.',
     'Ny, enkel "Synka text med ljud" för egen ljudfil: en textrad och ljudet under. Pausa och dra textraden så att ordet hamnar under det vita strecket – orden efter följer med. ↶ Ångra och Klar. Fler verktyg under "Avancerat".',
   ]],
   ['2026-12-08', [
