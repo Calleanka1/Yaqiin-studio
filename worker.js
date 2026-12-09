@@ -11,6 +11,7 @@ const MEDIA_HOSTS = [
   'videos.pexels.com', 'player.vimeo.com', 'vod-progressive.akamaized.net', 'images.pexels.com',
   'cdn.pixabay.com', 'pixabay.com',
   'everyayah.com', 'www.everyayah.com', 'cdn.islamic.network', 'mp3quran.net',
+  'qurancdn.com', 'quranicaudio.com',   // Quran.com: ordtider (api.qurancdn.com) och ljud (download.quranicaudio.com)
 ];
 
 function cors(env, req) {
