@@ -1039,7 +1039,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09m';
+const APP_VER = '2026-12-09n';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1387,6 +1387,169 @@ $('#btnAdjPlay').onclick = async () => {
   let t = c.currentTime + 0.05; adjSrc = AUDIO.map(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(t); t += b.duration + gap(); return s; });
   $('#btnAdjPlay').textContent = '■ Stoppa'; adjSrc[adjSrc.length - 1].onended = () => { adjSrc = null; $('#btnAdjPlay').textContent = '▶ Lyssna'; };
 };
+// ---------- Word-exact sync for an own audio file: a small model trained on Quran recitation (26 MB, Apache-2.0,
+// ridloabelian/quran-recitation-align-onnx) hears which letter sounds when, and the known verse text is laid along it
+// (CTC forced alignment). Gives the start of every word, also with echo, music or noise. Runs in a background worker.
+const CTC_MODEL = 'https://huggingface.co/ridloabelian/quran-recitation-align-onnx/resolve/main/onnx/quran-recitation-align-v1-int8.onnx';
+const ORT_VER = '1.22.0', ORT_LIB = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VER}/dist/`;
+const CTC_SHIFT = 0.1;     // the model hears a word a little after it starts
+function ctcWorkerMain() {
+  const VOC = ['', ' ', 'ء', 'ا', 'ب', 'ة', 'ت', 'ث', 'ج', 'ح', 'خ', 'د', 'ذ', 'ر', 'ز', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ع', 'غ', 'ف', 'ق', 'ك', 'ل', 'م', 'ن', 'ه', 'و', 'ي'];
+  const CID = {}; VOC.forEach((c, i) => { if (i > 1) CID[c] = i; });
+  let sess = null, last = null;
+  // Whisper log-mel: 16 kHz, 400-point window, hop 160, 80 slaney mel bands up to 8 kHz.
+  const hz2mel = f => f >= 1000 ? 15 + Math.log(f / 1000) * (27 / Math.log(6.4)) : 3 * f / 200;
+  const mel2hz = m => m >= 15 ? 1000 * Math.exp((Math.log(6.4) / 27) * (m - 15)) : 200 * m / 3;
+  const FB = (() => { const m0 = hz2mel(0), m1 = hz2mel(8000), ff = [];
+    for (let i = 0; i < 82; i++) ff.push(mel2hz(m0 + (m1 - m0) * i / 81));
+    const fb = new Float64Array(80 * 201);
+    for (let j = 0; j < 80; j++) { const en = 2 / (ff[j + 2] - ff[j]);
+      for (let k = 0; k < 201; k++) { const x = 8000 * k / 200, lo = (x - ff[j]) / (ff[j + 1] - ff[j]), hi = (ff[j + 2] - x) / (ff[j + 2] - ff[j + 1]);
+        fb[j * 201 + k] = Math.max(0, Math.min(lo, hi)) * en; } }
+    return fb; })();
+  const WIN = new Float64Array(400), COS = new Float64Array(400), SIN = new Float64Array(400);
+  for (let n = 0; n < 400; n++) { WIN[n] = 0.5 - 0.5 * Math.cos(2 * Math.PI * n / 400); COS[n] = Math.cos(2 * Math.PI * n / 400); SIN[n] = Math.sin(2 * Math.PI * n / 400); }
+  function logMel(w) {
+    const n = w.length, p = new Float64Array(n + 400);
+    for (let i = 0; i < n + 400; i++) { let j = i - 200; if (n > 200) { if (j < 0) j = -j; if (j >= n) j = 2 * n - 2 - j; } p[i] = j >= 0 && j < n ? w[j] : 0; }
+    const nf = Math.floor((p.length - 400) / 160) + 1 - 1, out = new Float32Array(80 * nf), fr = new Float64Array(400), pw = new Float64Array(201);
+    let mx = -Infinity;
+    for (let f = 0; f < nf; f++) {
+      for (let i = 0; i < 400; i++) fr[i] = p[f * 160 + i] * WIN[i];
+      for (let k = 0; k < 201; k++) { let re = 0, im = 0, ix = 0; for (let i = 0; i < 400; i++) { re += fr[i] * COS[ix]; im -= fr[i] * SIN[ix]; ix += k; if (ix >= 400) ix -= 400; } pw[k] = re * re + im * im; }
+      for (let j = 0; j < 80; j++) { let s = 0; const o = j * 201; for (let k = 0; k < 201; k++) s += FB[o + k] * pw[k]; const v = Math.log10(Math.max(s, 1e-10)); out[j * nf + f] = v; if (v > mx) mx = v; }
+    }
+    for (let i = 0; i < out.length; i++) out[i] = (Math.max(out[i], mx - 8) + 4) / 4;
+    return {mel: out, nf};
+  }
+  // Log-probabilities of the 32 tokens every 20 ms, over 28 s windows that overlap by 8 s.
+  async function logprobs(a) {
+    const sr = 16000, dur = a.length / sr, W = 28, H = 20, starts = [];
+    if (dur <= W) starts.push(0); else { for (let s = 0; s < dur - W; s += H) starts.push(s); starts.push(Math.max(0, dur - W)); }
+    const T = Math.max(1, Math.floor(dur * 50)), L = new Float32Array(T * 32).fill(-30), filled = new Uint8Array(T);
+    for (const [k, s] of starts.entries()) {
+      const a0 = Math.floor(s * sr), {mel, nf} = logMel(a.subarray(a0, Math.min(a.length, a0 + W * sr)));
+      const mask = new BigInt64Array(nf).fill(1n);
+      const r = await sess.run({log_mel: new ort.Tensor('float32', mel, [1, 80, nf]), mel_mask: new ort.Tensor('int64', mask, [1, nf])});
+      const lg = r.ctc_logits.data, F = r.ctc_logits.dims[1], f0 = Math.round(s * 50), edge = (W - H) / 2 * 50;
+      const lo = k === 0 ? 0 : edge, hi = k === starts.length - 1 ? F : F - edge;
+      for (let j = lo; j < hi; j++) { const t = f0 + j; if (t >= T || (filled[t] && j < edge)) continue;
+        let m = -Infinity; for (let c = 0; c < 32; c++) m = Math.max(m, lg[j * 32 + c]);
+        let z = 0; for (let c = 0; c < 32; c++) z += Math.exp(lg[j * 32 + c] - m); z = m + Math.log(z);
+        for (let c = 0; c < 32; c++) L[t * 32 + c] = lg[j * 32 + c] - z; filled[t] = 1; }
+      self.postMessage({type: 'progress', k: (k + 1) / starts.length});
+    }
+    return {L, T};
+  }
+  const normWord = w => {
+    let s = w.replace(/[ؐ-ًؚ-ٟۖ-ۭـ]/g, '').replace(/ىٰ/g, 'ا');
+    s = s.replace(/(?<=[صزح][لكي])وٰ/g, 'ا').replace(/ٰ/g, 'ا').replace(/[ٱأإآ]/g, 'ا').replace(/ؤ/g, 'و').replace(/[ئى]/g, 'ي');
+    return [...s].filter(c => CID[c]).join('').replace(/ا{2,}/g, 'ا');
+  };
+  // Lay the text along the audio. Skip states (S) take any sound that is not the text: talk or music before or after,
+  // a verse or a few words the reciter says twice. Entering one costs a fixed penalty, so real words are never skipped lightly.
+  function align(L, T, verses) {
+    const BL = 0, SP = 1, ST = -1, ext = [BL], pen = [0], ws = [];
+    const star = p => { ext.push(ST, BL); pen.push(p, 0); };
+    star(0.5);
+    verses.forEach((toks, vi) => {
+      if (vi) star(1.0);
+      let first = true; const row = [];
+      toks.forEach(w => { const nw = /[ء-يٱ-ۓ]/.test(w) ? normWord(w) : '';
+        if (!nw) { row.push(-1); return; }
+        if (!first) { star(6); ext.push(SP, BL); pen.push(0, 0); }
+        first = false; row.push(ext.length); for (const c of nw) { ext.push(CID[c], BL); pen.push(0, 0); } });
+      ws.push(row);
+    });
+    star(0.5);
+    const S = ext.length;
+    if (T * S > 1.5e8) throw new Error('too long');
+    const skip2 = new Uint8Array(S), enter = new Float64Array(S);
+    for (let s = 2; s < S; s++) { const m = ext[s - 1]; skip2[s] = (m === BL || m === SP || m === ST) && !(m === BL && ext[s] === ext[s - 2]) ? 1 : 0; }
+    for (let s = 0; s < S; s++) enter[s] = ext[s] === ST ? pen[s] : 0;
+    let dp = new Float64Array(S).fill(-1e18), nd = new Float64Array(S); const bp = new Uint8Array(T * S);
+    const em = (t, s) => { const o = t * 32; if (ext[s] !== ST) return L[o + ext[s]]; let m = -1e9; for (let c = 0; c < 32; c++) if (L[o + c] > m) m = L[o + c]; return m - 0.3; };
+    dp[0] = em(0, 0); dp[1] = em(0, 1); if (S > 2 && skip2[2]) dp[2] = em(0, 2);
+    const best = new Float64Array(T); for (let t = 0; t < T; t++) { let m = -1e9; for (let c = 0; c < 32; c++) if (L[t * 32 + c] > m) m = L[t * 32 + c]; best[t] = m - 0.3; }
+    for (let t = 1; t < T; t++) {
+      const o = t * 32, ob = t * S;
+      for (let s = 0; s < S; s++) {
+        let v = dp[s], a = 0;
+        if (s > 0) { const x = dp[s - 1] - enter[s]; if (x > v) { v = x; a = 1; } }
+        if (s > 1 && skip2[s]) { const x = dp[s - 2] - enter[s]; if (x > v) { v = x; a = 2; } }
+        nd[s] = v + (ext[s] === ST ? best[t] : L[o + ext[s]]); bp[ob + s] = a;
+      }
+      const tmp = dp; dp = nd; nd = tmp;
+    }
+    let s = dp[S - 1] >= dp[S - 2] ? S - 1 : S - 2; const firstT = new Int32Array(S).fill(-1), lastT = new Int32Array(S).fill(-1), conf = new Float64Array(S).fill(-30);
+    for (let t = T - 1; t >= 0; t--) { if (lastT[s] < 0) lastT[s] = t; firstT[s] = t; if (ext[s] > 1) conf[s] = Math.max(conf[s], L[t * 32 + ext[s]]); if (t > 0) s -= bp[t * S + s]; }
+    // per word: start (s), end (s) and how sure the model is (0..1: the mean of its letters' best probability)
+    const words = ws.map(row => row.map(s0 => { if (s0 < 0 || firstT[s0] < 0) return null;
+      let e = s0, sc = 0, n = 0; while (e < S && ext[e] !== SP && ext[e] !== ST) { if (ext[e] > 1) { sc += conf[e]; n++; } e++; }
+      let end = -1; for (let q = s0; q < e; q++) if (lastT[q] > end) end = lastT[q];
+      return [firstT[s0] * 0.02, (end + 1) * 0.02, Math.exp(Math.max(-15, Math.min(0, sc / Math.max(1, n))))]; }));
+    return words;
+  }
+  function greedy(L, T) {
+    let out = '', prev = -1;
+    for (let t = 0; t < T; t++) { let b = 0, m = -1e9; for (let c = 0; c < 32; c++) if (L[t * 32 + c] > m) { m = L[t * 32 + c]; b = c; }
+      if (b !== prev && b > 1) out += VOC[b]; else if (b !== prev && b === 1) out += ' '; prev = b; }
+    return out;
+  }
+  self.onmessage = async ({data: m}) => {
+    try {
+      if (!sess) {
+        importScripts(m.ortLib + 'ort.min.js'); ort.env.wasm.wasmPaths = m.ortLib; ort.env.wasm.numThreads = 1;
+        sess = await ort.InferenceSession.create(new Uint8Array(m.model), {executionProviders: ['wasm']});
+      }
+      // the same audio heard twice (first to find the verses, then to place the words): reuse what the model heard
+      const {L, T} = m.key && last && last.key === m.key ? last : (last = Object.assign(await logprobs(m.audio), {key: m.key}));
+      if (m.type === 'hear') self.postMessage({id: m.id, text: greedy(L, T)});
+      else self.postMessage({id: m.id, words: align(L, T, m.verses), text: greedy(L, T)});
+    } catch (e) { self.postMessage({id: m.id, error: String(e && e.message || e)}); }
+  };
+}
+let ctcW = null, ctcModel = null;
+async function ctcModelBytes(say) {
+  if (ctcModel) return ctcModel;
+  let store = null, ab = null; try { store = await caches.open('yaqiin-models'); const hit = await store.match(CTC_MODEL); if (hit) ab = await hit.arrayBuffer(); } catch (e) {}
+  if (!ab) {
+    say && say('Laddar ner synk-modellen (26 MB, bara första gången)…');
+    const r = await fetch(CTC_MODEL); if (!r.ok) throw new Error('modellen ' + r.status);
+    ab = await r.arrayBuffer(); try { if (store) await store.put(CTC_MODEL, new Response(ab.slice(0))); } catch (e) {}
+  }
+  return ctcModel = ab;
+}
+// Run the model on [a, b] seconds of buf. type 'hear' -> the letters it heard; 'align' -> per verse, per token [start, end, sure] in buf seconds.
+async function ctcRun(type, buf, a, b, verses, say) {
+  const model = await ctcModelBytes(say);
+  if (!ctcW) { ctcW = new Worker(URL.createObjectURL(new Blob([`(${ctcWorkerMain.toString()})()`], {type: 'text/javascript'}))); ctcW.seq = 0; ctcW.wait = {};
+    ctcW.onmessage = ({data: d}) => { if (d.type === 'progress') { ctcW.onProgress && ctcW.onProgress(d.k); return; }
+      const q = ctcW.wait[d.id]; if (!q) return; delete ctcW.wait[d.id]; d.error ? q.rej(new Error(d.error)) : q.res(d); };
+    ctcW.onerror = e => { e.preventDefault && e.preventDefault(); Object.values(ctcW.wait).forEach(q => q.rej(new Error(e.message || 'worker'))); ctcW = null; }; }
+  const audio = await to16k(buf, a, b), id = ++ctcW.seq, key = [UP_FILE, buf.length, a.toFixed(2), b.toFixed(2)].join('|');
+  ctcW.onProgress = k => say && say(type === 'hear' ? `AI:n lyssnar på filen… ${Math.round(k * 100)}%` : `Synkar varje ord… ${Math.round(k * 100)}%`);
+  const d = await new Promise((res, rej) => { ctcW.wait[id] = {res, rej}; ctcW.postMessage({id, type, key, audio, verses, model: model.slice(0), ortLib: ORT_LIB}, [audio.buffer]); });
+  if (d.words) d.words = d.words.map(row => row.map(w => w && [a + Math.max(0, w[0] - CTC_SHIFT), a + w[1], w[2]]));
+  return d;
+}
+// After the verses are known: the start of every word of the selected verses in the uploaded file.
+async function upAlign(a, b, say) {
+  const verses = VERSES.map(v => v.ar.split(/\s+/).filter(Boolean));
+  const d = await ctcRun('align', uploadBuf, a, b, verses, say);
+  const W = d.words, n = VERSES.length;
+  const firstOf = i => (W[i] || []).find(Boolean), lastOf = i => (W[i] || []).filter(Boolean).pop();
+  if (!firstOf(0) || !lastOf(n - 1)) throw new Error('no words');
+  // a word the model could not place gets the time of the word before it
+  const wt = W.map((row, i) => { let prev = null; return row.map(w => { const t = w ? w[0] : prev; prev = t; return t; }); });
+  wt.forEach((row, i) => { const f = firstOf(i); if (f) for (let j = 0; j < row.length && row[j] == null; j++) row[j] = f[0]; });
+  const bounds = []; for (let i = 0; i < n; i++) { const f = firstOf(i); bounds.push(f ? Math.max(a, f[0] - 0.15) : null); }
+  bounds.push(Math.min(b, lastOf(n - 1)[1] + 0.4));
+  for (let i = 1; i < n; i++) if (bounds[i] == null) bounds[i] = bounds[i - 1] + 0.5;
+  const sure = W.flat().filter(Boolean), unsure = sure.filter(w => w[2] < 0.3).length;
+  dlog('ctc align', n, 'verses', sure.length, 'words', unsure, 'unsure', 'heard:', d.text.slice(0, 200));
+  return {bounds, wt, conf: W.map(row => row.map(w => w ? w[2] : 0)), unsure, words: sure.length};
+}
 // Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
 async function upSync() {
   if (!uploadBuf) return toast('Välj en ljudfil först.');
@@ -1422,20 +1585,26 @@ async function upSync() {
       const t = fit.s0 + fit.rho * (refB[j] - refB[j0]), p = clip && (j === j0 || j === j1) ? null : snap(t);
       bounds.push(fit.w0 + (p ? (j === j1 ? Math.min(p.e, p.s + 0.3) : Math.max(p.s, p.e - 0.12)) : t));
     }
-    let ai = 0;
-    if (S.aiSync !== false) {
+    let ai = 0, exact = null;
+    if (S.aiSync !== false) {                       // first choice: every word placed by the Quran alignment model
+      try { const a = clip ? 0 : Math.max(0, bounds[0] - 45), b = clip ? dur : Math.min(dur, bounds[bounds.length - 1] + 45);
+        exact = await upAlign(a, b, t => { btn.textContent = t; }); exact.bounds.forEach((t, i) => { bounds[i] = t; }); ai = VERSES.length;
+      } catch (e) { exact = null; dlog('ctc failed', String(e)); }
+    }
+    if (!exact && S.aiSync !== false) {
       try {
         const r = await asrRefine(fit.buf, P, bounds.map(b => b - fit.w0), S.from, (txt, k) => { btn.textContent = txt; });
         r.forEach((t, i) => { if (t == null) return; const p = snap(t); bounds[i] = fit.w0 + (p && i === r.length - 1 ? Math.min(p.e, p.s + 0.3) : t); ai++; });
       } catch (e) { dlog('ai failed', String(e)); }
     }
     for (let i = 1; i < bounds.length; i++) bounds[i] = Math.max(bounds[i], bounds[i - 1] + 0.5);
-    UP_SYNC = {key: versesKey, bounds};
+    UP_SYNC = {key: versesKey, bounds, wt: exact && exact.wt, conf: exact && exact.conf};
     trimA = Math.max(0, bounds[0]); trimB = Math.min(dur, bounds[bounds.length - 1]);
     $('#trimA').value = trimA; $('#trimB').value = trimB;
     $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
     AUDIO = []; buildTimeline(); draw0();
-    if (S.aiSync !== false) try { await upPagesAI(fit.P, t => { btn.textContent = t; }); } catch (e) { dlog('pages ai failed', String(e)); }
+    if (!exact && S.aiSync !== false) try { await upPagesAI(fit.P, t => { btn.textContent = t; }); } catch (e) { dlog('pages ai failed', String(e)); }
+    if (exact) toast(exact.unsure ? `Klart! Varje ord är synkat. ${exact.unsure} ord är lite osäkra – lyssna gärna på dem.` : 'Klart! Varje ord är synkat med reciteringen.', 6000); else
     toast(clip && !ai && VERSES.length > 1 ? 'Klippet är inläst. Versgränserna är uppskattade – lyssna och finjustera vid behov.' : clip ? 'Klippet är inläst och texten följer reciteringen.' : !ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
   } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
   btn.disabled = false; btn.textContent = old;
@@ -1467,6 +1636,16 @@ function qFind(pat, txt, from = 0, to = txt.length) {   // best place of pat in 
   let best = 1e9, end = 0; for (let j = 0; j <= n; j++) if (prev[j] < best) { best = prev[j]; end = j; }
   return {score: 1 - best / m, end: from + end};
 }
+// Where the heard letters a end in the text b, when a starts at the start of b.
+function spanEnd(a, b) {
+  const n = a.length, m = b.length; let prev = new Int32Array(m + 1), cur = new Int32Array(m + 1);
+  for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) { cur[0] = i; const c = a.charCodeAt(i - 1);
+    for (let j = 1; j <= m; j++) { const x = prev[j - 1] + (b.charCodeAt(j - 1) === c ? 0 : 1), y = prev[j] + 1, z = cur[j - 1] + 1; cur[j] = x < y ? (x < z ? x : z) : (y < z ? y : z); }
+    const t = prev; prev = cur; cur = t; }
+  let best = 1e9, end = 0; for (let j = 0; j <= m; j++) if (prev[j] < best) { best = prev[j]; end = j; }
+  return end;
+}
 function qVerseAt(Q, pos) { let lo = 0, hi = Q.st.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (Q.st[mid] <= pos) lo = mid; else hi = mid - 1; } return lo; }
 async function detectVerses() {
   if (!uploadBuf || uploadBuf.duration > 900) return false;
@@ -1474,28 +1653,50 @@ async function detectVerses() {
   const say = t => { btn.textContent = t; };
   try {
     say('AI:n lyssnar på filen…');
-    const [Q, asr] = await Promise.all([quranPlain(), getASR((txt, k) => say('Laddar AI-modellen (bara första gången)…'))]);
+    const Q = await quranPlain();
     const dur = uploadBuf.duration, P = pauseList(uploadBuf);
     const a0 = P.length && P[0].s < 0.1 ? P[0].e : 0, lp = P[P.length - 1], a1 = lp && lp.e > dur - 0.1 ? lp.s : dur;
+    let head = '', tail = '', heardAll = '';
+    try { const all = heardAll = arNorm((await ctcRun('hear', uploadBuf, 0, uploadBuf.duration, null, say)).text); head = all.slice(0, 160); tail = all.slice(-160); dlog('detect ctc heard', all.length); }
+    catch (e) { dlog('ctc hear failed', String(e)); }
+    const asr = head.length >= 15 ? null : await getASR((txt, k) => say('Laddar AI-modellen (bara första gången)…'));
     const hear = async (a, b) => arNorm((await asr(await to16k(uploadBuf, a, b), {language: 'arabic', task: 'transcribe'})).text);
     const L = 24;
-    const head = await hear(a0, Math.min(a1, a0 + L));
-    const tail = a1 - a0 > L + 2 ? await hear(Math.max(a0, a1 - L), a1) : head;
+    if (head.length < 15) { head = await hear(a0, Math.min(a1, a0 + L)); tail = a1 - a0 > L + 2 ? await hear(Math.max(a0, a1 - L), a1) : head; }
     dlog('detect heard', head.length, tail.length);
     // the opening (isti'adha, basmala) is not part of the verses
     let h = head; for (const o of ['اعوذ بالله من الشيطان الرجيم', 'بسم الله الرحمن الرحيم']) { const on = arNorm(o); if (editSim(on, h, false) > 0.7) h = h.slice(editSim.end); }
     say('Letar i Koranen…'); await new Promise(r => setTimeout(r, 30));
-    let S0 = null;
-    for (const off of [0, 15, 35]) { const pat = h.slice(off, off + 90); if (pat.length < 15) break;
+    let S0 = null, vi0 = -1, vi1 = -1;
+    const vlen = i => (Q.st[i + 1] || Q.txt.length) - Q.st[i];
+    if (heardAll) {                    // the whole file was heard: find exactly where it starts and ends in the Quran
+      let h2 = heardAll; for (const o of ['اعوذ بالله من الشيطان الرجيم', 'بسم الله الرحمن الرحيم']) { const on = arNorm(o); if (editSim(on, h2, false) > 0.7) h2 = h2.slice(editSim.end); }
+      const pat = h2.slice(0, 60), r = pat.length >= 15 ? qFind(pat, Q.txt) : {score: 0};
+      dlog('detect ctc start', r.score && r.score.toFixed(2));
+      if (r.score >= 0.55) {
+        const lo = Math.max(0, r.end - pat.length - 80), Lc = locate(pat, Q.txt.slice(lo, r.end + 10)), start = lo + Lc.start;
+        vi0 = qVerseAt(Q, start);
+        if ((start - Q.st[vi0]) / vlen(vi0) > 0.6 && vi0 + 1 < Q.st.length) vi0++;
+        // a short opening verse (يس, كهيعص, والضحى …) can be heard differently from how it is written: if sound comes before the match, include it
+        const lead = locate(Q.txt.slice(Q.st[vi0], Q.st[vi0] + 40), h2.slice(0, 200)).start;
+        if (vi0 > 0 && Q.ref[vi0 - 1][0] === Q.ref[vi0][0] && vlen(vi0 - 1) <= 30 && lead >= Math.min(vlen(vi0 - 1), 4) * 0.6) vi0--;
+        const end = Q.st[vi0] + spanEnd(h2, Q.txt.slice(Q.st[vi0], Q.st[vi0] + Math.round(h2.length * 1.3) + 200));
+        vi1 = Math.max(vi0, qVerseAt(Q, Math.max(Q.st[vi0], end - 1)));
+        if (vi1 > vi0 && (end - Q.st[vi1]) / vlen(vi1) < 0.5) vi1--;     // only the start of the next verse is in the file
+        S0 = {score: r.score, start};
+      }
+    }
+    if (!S0) for (const off of [0, 15, 35]) { const pat = h.slice(off, off + 90); if (pat.length < 15) break;
       const r = qFind(pat, Q.txt); r.start = r.end - pat.length; if (!S0 || r.score > S0.score) S0 = r; }
     if (!S0 || S0.score < 0.55) { toast('AI:n kunde inte känna igen versen i filen. Välj sura och vers själv.', 6000); dlog('detect start fail', S0 && S0.score); return false; }
-    let vi0 = qVerseAt(Q, Math.max(0, S0.start) + 6);
-    let vi1 = vi0;
-    if (tail !== head || head.length > 40) {
+    if (vi0 < 0) { vi0 = qVerseAt(Q, Math.max(0, S0.start) + 6); vi1 = vi0; }
+    if (!heardAll && (tail !== head || head.length > 40)) {
       let E = null; const lim = Math.min(Q.txt.length, S0.start + 60000);
       for (const off of [0, 15, 35]) { const pat = tail.slice(Math.max(0, tail.length - off - 90), tail.length - off); if (pat.length < 15) break;
         const r = qFind(pat, Q.txt, Math.max(0, S0.start), lim); if (!E || r.score > E.score) E = r; }
       if (E && E.score >= 0.5) vi1 = Math.max(vi0, qVerseAt(Q, Math.max(0, E.end - 4)));
+      // the clip ends just after the next verse began: that verse is not part of it
+      if (E && vi1 > vi0) { const st = Q.st[vi1], len = (Q.st[vi1 + 1] || Q.txt.length) - st; if ((E.end - st) / len < 0.5) vi1--; }
     }
     let [su, f] = Q.ref[vi0], [su1, t] = Q.ref[vi1];
     if (su1 !== su) t = (SURAHS.find(x => x.number === su) || {numberOfAyahs: f}).numberOfAyahs;   // the clip runs into the next surah: keep the first one
@@ -1772,7 +1973,8 @@ function upPages(pages, i, t, dur, tot) {
   pages.forEach((p, k) => { if (!k) return; c += pages[k - 1].ar.length; let b = sp > 0.5 ? at(c / tot) : ta + dur * c / tot;
     let bq = null, bd = 1.2; P.forEach(q => { if (q.s <= ta || q.e >= tb) return; const d = b < q.s ? q.s - b : b > q.e ? b - q.e : 0; if (d < bd) { bd = d; bq = q; } });
     if (bq) b = bq.e - 0.15;
-    const ai = UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.pg && UP_SYNC.pg[i] && UP_SYNC.pg[i].length === pages.length - 1 ? UP_SYNC.pg[i][k - 1] : null;
+    const ex = upExactAt(i, pages, k);
+    const ai = ex != null ? ex : UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.pg && UP_SYNC.pg[i] && UP_SYNC.pg[i].length === pages.length - 1 ? UP_SYNC.pg[i][k - 1] : null;
     if (ai != null && ai > ta && ai < tb) b = ai;
     cut.push(Math.min(tb - 0.3, Math.max(cut[cut.length - 1] + 0.6, b))); });
   cut.push(tb);
@@ -1781,7 +1983,20 @@ function upPages(pages, i, t, dur, tot) {
 }
 // When each word of a page is recited: spread the page's letters over the time the reciter is actually speaking (pauses skipped).
 const PAUSES = new WeakMap();
+// Own audio file synced word by word: page k of verse i starts just before its first word.
+const toksOf = t => t.split(/\s+/).filter(Boolean);
+function upExactAt(i, pages, k) {
+  const U = UP_SYNC; if (!U || U.key !== versesKey || !U.wt || !U.wt[i]) return null;
+  let j = 0; for (let m = 0; m < k; m++) j += toksOf(pages[m].ar).length;
+  const t = U.wt[i][j]; return t == null ? null : t - 0.12;
+}
 function wordTimes(p, i, v0, a, b) {
+  const U = UP_SYNC;
+  if (S.audioMode === 'upload' && U && U.key === versesKey && U.wt && U.wt[i]) {
+    let j = 0; for (const q of TIMELINE) { if (q === p) break; if (q.vi === i) j += toksOf(q.ar).length; }
+    const out = toksOf(p.ar).map((w, m) => U.wt[i][j + m]);
+    if (out.every(x => x != null)) { let last = p.start; return out.map(x => (last = Math.min(p.end - 0.05, Math.max(last, toTl(x))))); }
+  }
   const words = p.ar.split(/\s+/).filter(Boolean), lens = words.map(w => Math.max(1, arNorm(w).length));
   const tot = lens.reduce((x, y) => x + y, 0);
   let speech = [[a, b]];
@@ -2647,6 +2862,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-09', [
+    'Mycket bättre synk med egen ljudfil: en ny AI tränad på Koranrecitation (26 MB) lyssnar på hela filen, hittar rätt sura och verser och lägger varje ord exakt där qarin säger det, även med eko, musik eller brus. Texten byts när ordet börjar och "Markera ordet" följer qarin ord för ord.',
     'Nytt: "Exakt synk ord för ord" överst i qari-listan (Mishari al-Afasy, al-Minshawi, al-Husary, Abdul Basit, as-Sudais med flera). Quran.com har mätt när qarin börjar varje ord, så texten byts och orden lyser precis när han läser dem.',
     'Ny, enkel "Synka text med ljud" för egen ljudfil: en textrad och ljudet under. Pausa och dra textraden så att ordet hamnar under det vita strecket – orden efter följer med. ↶ Ångra och Klar. Fler verktyg under "Avancerat".',
   ]],
