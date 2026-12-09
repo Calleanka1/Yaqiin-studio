@@ -364,7 +364,7 @@ a{color:var(--acc2)}
     <div style="display:flex;justify-content:space-between;font:13px Inter,sans-serif;color:var(--mut,#a39b8c)"><span id="seNow">0:00,0</span><span id="seWhere"></span><span id="seEnd"></span></div>
     <canvas id="seTl" style="display:block;width:100%;height:190px;border-radius:12px;border:1px solid var(--line);background:var(--panel);touch-action:none"></canvas>
     <div class="row" style="align-items:center;gap:6px"><button class="btn" id="seZoomOut" style="flex:0 0 44px;padding:0" aria-label="Zooma ut">−</button><button class="btn" id="seNudgeL" style="flex:0 0 60px;padding:0">◀ 0,1</button><div id="seSel" style="flex:1;text-align:center;font:12px Inter,sans-serif;color:var(--mut,#a39b8c)">Tryck på ett ord eller en sida i tidslinjen</div><button class="btn" id="seNudgeR" style="flex:0 0 60px;padding:0">0,1 ▶</button><button class="btn" id="seZoomIn" style="flex:0 0 44px;padding:0" aria-label="Zooma in">+</button></div>
-    <p class="note" style="margin:0;text-align:center;font-size:12px">Tryck på en <b>sida</b> eller ett <b>ord</b> och dra var som helst i samma rad – det flyttas lika långt som fingret. ◀ ▶ finjusterar. Dra i vågformen för att spola.</p>
+    <p class="note" style="margin:0;text-align:center;font-size:12px">Enklast: <b>Tryck i takt</b>. Eller tryck på en <b>sida</b> eller ett <b>ord</b> och dra i samma rad – det flyttas långsamt så att du kan träffa rätt. ◀ ▶ finjusterar.</p>
     <div class="row"><button class="btn" id="seBack">⏪ 3 s</button><button class="btn primary" id="sePlay">▶ Spela</button><button class="btn" id="seRate">1× fart</button></div>
     <button class="btn" id="seTapMode" style="width:100%">👆 Tryck i takt – sätt varje ord med ett tryck</button>
     <button class="btn primary" id="seTap" style="display:none;width:100%;min-height:96px;font-size:18px;line-height:1.35"></button>
@@ -951,7 +951,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09f';
+const APP_VER = '2026-12-09g';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1617,7 +1617,7 @@ $('#seHl').onclick = () => { S.hlWord = !S.hlWord; const hb = $('#hlWord'); if (
     SE.drag = d; c.setPointerCapture(e.pointerId); seDraw(); });
   c.addEventListener('pointermove', e => { const d = SE.drag; if (!d) return; const {w, pps} = seGeom(), r = c.getBoundingClientRect(), x = e.clientX - r.left;
     if (d.type === 'pan') SE.t = Math.min(trimB, Math.max(trimA, d.t0 - (x - d.x0) / pps));
-    else { if (Math.abs(x - d.x0) > 4) d.moved = true; if (!d.moved) return; d.a = d.a0 + (x - d.x0) / pps;
+    else { if (Math.abs(x - d.x0) > 4) d.moved = true; if (!d.moved) return; d.a = d.a0 + (x - d.x0) / pps / 4;
       if (d.type === 'page') { const lo = upA(d.k - 1) + 0.4, hi = (d.k + 1 < TIMELINE.length ? upA(d.k + 1) : trimB) - 0.4, v = toTl(Math.min(hi, Math.max(lo, d.a))); TIMELINE[d.k - 1].end = v; TIMELINE[d.k].start = v; TIMELINE[d.k].wt = TIMELINE[d.k - 1].wt = null; }
       else { const p = TIMELINE[d.k], wt = wtOf(p), lo = wt[d.j - 1] + 0.08, hi = (d.j + 1 < wt.length ? wt[d.j + 1] : p.end) - 0.08; wt[d.j] = Math.min(hi, Math.max(lo, toTl(d.a))); } }
     seDraw(); });
