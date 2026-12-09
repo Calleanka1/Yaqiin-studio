@@ -948,7 +948,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09b';
+const APP_VER = '2026-12-09c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1560,7 +1560,7 @@ function seNearPage(a, lim) { let best = -1, bd = lim; TIMELINE.forEach((p, k) =
 function seNearWord(a, lim) { let best = null, bd = lim; TIMELINE.forEach((p, k) => wtOf(p).forEach((s0, j) => { if (j && Math.abs(toAu(s0) - a) < bd) { bd = Math.abs(toAu(s0) - a); best = [k, j]; } })); return best; }
 function seOpen() {
   if (!uploadBuf || !TIMELINE.length) return toast('Välj en ljudfil och ladda verserna först.');
-  SE.open = true; SE.undo = []; SE.t = trimA; $('#syncEd').style.display = 'block'; document.body.style.overflow = 'hidden';
+  SE.open = true; SE.undo = []; SE.t = Math.min(trimB, upA(0) + 0.6); $('#syncEd').style.display = 'block'; document.body.style.overflow = 'hidden';
   requestAnimationFrame(seDraw);
 }
 function seClose() { seStop(); SE.open = false; $('#syncEd').style.display = 'none'; document.body.style.overflow = ''; draw0(); }
@@ -2502,10 +2502,8 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 const NEWS = [
   ['2026-12-09', [
     'Nytt: "Synka text med ljud" för egen ljudfil. Spela hela klippet med texten synlig, dra i sidbyten och ord på tidslinjen, eller tryck "Byt sida här" / "Byt ord här" i takt med qarin. Ångra, 0,5× fart och sparas för filen.',
-    'Justera textsidorna för hand: en liten förhandsvisning visar nu texten direkt vid vågformen, och spelar med när du trycker "Lyssna på gränsen". Du behöver inte scrolla upp.',
   ]],
   ['2026-12-08', [
-    'Nytt för egen ljudfil: "Justera textsidorna för hand". Välj en sida, lyssna på gränsen och flytta den ±0,2 s eller ±1 s, eller dra strecket på vågformen. Reglaget "Färgen tidigare/senare" flyttar den rullande färgen. Allt sparas för filen.',
     'Bättre synk med egen ljudfil: AI:n lyssnar nu också efter var varje textsida börjar, så texten inte halkar efter mitt i klippet.',
     'Nytt: när du väljer en egen ljudfil (upp till 15 minuter) lyssnar AI:n själv på den, känner igen sura och verser, fyller i dem och synkar texten. Knappen "Låt AI:n känna igen sura och vers" gör om det.',
     'Rättat: "Hitta verserna" med egen ljudfil fungerar nu med korta klipp (t.ex. en inspelning av en eller några verser), inte bara hela suror. Texten byter också sida när qarin gör paus, så den följer reciteringen.',
