@@ -951,7 +951,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09h';
+const APP_VER = '2026-12-09i';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1481,15 +1481,25 @@ const upKey = () => [UP_FILE, S.surah, S.from, S.to, S.wpp].join('|');
 function upDB() { try { return JSON.parse(localStorage.getItem(UPK) || '{}'); } catch (e) { return {}; } }
 function upRec() { const r = upDB()[upKey()] || {}; r.p = r.p || {}; r.w = r.w || {}; r.h = r.h || 0; return r; }
 function upPut(r) { const db = upDB(), k = upKey();
-  if (Object.keys(r.p).length || Object.keys(r.w).length || r.h) db[k] = Object.assign(r, {t: Date.now()}); else delete db[k];
+  if (Object.keys(r.p).length || Object.keys(r.w).length || r.h || (r.f && r.f.length)) db[k] = Object.assign(r, {t: Date.now()}); else delete db[k];
   Object.keys(db).sort((a, b) => db[b].t - db[a].t).slice(60).forEach(x => delete db[x]);
   try { localStorage.setItem(UPK, JSON.stringify(db)); } catch (e) {} upHl.k = null; }
 const upHl = () => { if (upHl.k !== upKey()) { upHl.k = upKey(); upHl.v = upRec().h || 0; } return upHl.v; };
 const upA = k => trimA + TIMELINE[k].start - 0.4;          // page k's start as a time in the audio file
 const toTl = a => 0.4 + a - trimA, toAu = t => trimA + t - 0.4;
 const wtOf = p => p.wt || (p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0));
+// Once the person edits in the sync editor, one list of every word start (audio seconds, all pages in order) is the
+// whole truth: moving one start changes only that start, and nothing is worked out again around it.
+function upFlatApply(f) {
+  const n = []; TIMELINE.forEach(p => { p.wt = null; n.push(wtOf(p).length); });
+  if (f.length !== n.reduce((a, b) => a + b, 0)) return false;
+  let i = 0; TIMELINE.forEach((p, k) => { const wt = []; for (let j = 0; j < n[k]; j++, i++) wt.push(k || j ? toTl(f[i]) : p.start); p.wt = wt; });
+  TIMELINE.forEach((p, k) => { if (k) { p.start = p.wt[0]; TIMELINE[k - 1].end = p.start; } });
+  return true;
+}
 function upManApply() {
   const r = upRec();
+  if (r.f && upFlatApply(r.f)) { upTlSetup(); return; }
   for (const k in r.p) { const i = +k; if (!(i > 0 && i < TIMELINE.length)) continue;
     const lo = TIMELINE[i - 1].start + 0.3, hi = TIMELINE[TIMELINE.length - 1].end - 0.3 * (TIMELINE.length - i);
     const x = Math.min(hi, Math.max(lo, toTl(r.p[k]))); TIMELINE[i - 1].end = x; TIMELINE[i].start = x;
@@ -1521,37 +1531,37 @@ function seDraw() {
   g2.fillStyle = 'rgba(214,169,72,0.5)';
   for (let x = 0; x < w; x += 2) { const a = SE.t + (x - w / 2) / pps; if (a < 0 || a > uploadBuf.duration) continue; const v = P.pk[Math.floor(a * P.R)] || 0, hh = Math.max(1, v / P.mx * 86); g2.fillRect(x, 142 - hh / 2, 1.5, hh); }
   g2.fillStyle = 'rgba(0,0,0,0.45)'; if (X(trimA) > 0) g2.fillRect(0, 0, X(trimA), h); if (X(trimB) < w) g2.fillRect(X(trimB), 0, w - X(trimB), h);
-  const cur = pageAtA(SE.t);
+  const cur = pageAtA(SE.t), selL = SE.sel > 0 ? seCur()[SE.sel] : null; let gi = 0;
   g2.font = '600 11px Inter, sans-serif'; g2.textBaseline = 'middle';
   TIMELINE.forEach((p, k) => {
     const x0 = X(toAu(p.start)), x1 = X(toAu(p.end)); if (x1 < 0 || x0 > w) return;
     g2.fillStyle = k === cur ? '#6b5426' : '#3a3020'; g2.fillRect(x0 + 1, 4, Math.max(1, x1 - x0 - 2), 36);
     g2.save(); g2.beginPath(); g2.rect(x0 + 1, 4, Math.max(1, x1 - x0 - 2), 36); g2.clip();
     g2.fillStyle = '#f3efe6'; g2.font = '600 12px Inter, sans-serif'; g2.fillText('Sida ' + (k + 1) + (VERSES.length > 1 ? ' · v' + p.num : ''), x0 + 8, 22); g2.restore();
-    const ps = SE.sel && SE.sel.type === 'page' && SE.sel.k === k;
+    const ps = selL && !selL.j && selL.k === k;
     if (k) { g2.fillStyle = ps ? '#fff' : '#f2c45a'; g2.fillRect(x0 - (ps ? 2.5 : 1.5), 2, ps ? 5 : 3, 40); }
     // words of this page
     const wt = wtOf(p), aw = S.hlWord && k === cur ? (() => { let hw = 0; for (let j = 0; j < wt.length && wt[j] <= toTl(SE.t) + 0.05 - upHl(); j++) hw = j; return hw; })() : -1;
     const words = p.ar.split(/\s+/).filter(Boolean);
-    wt.forEach((s0, j) => { const a0 = X(toAu(s0)), a1 = X(toAu(j + 1 < wt.length ? wt[j + 1] : p.end)); if (a1 < 0 || a0 > w) return;
+    wt.forEach((s0, j) => { gi++; const a0 = X(toAu(s0)), a1 = X(toAu(j + 1 < wt.length ? wt[j + 1] : p.end)); if (a1 < 0 || a0 > w) return;
       g2.fillStyle = j === aw ? '#d6a948' : (j % 2 ? '#56462a' : '#433722'); g2.fillRect(a0 + 1, 46, Math.max(1, a1 - a0 - 2), 40);
       g2.save(); g2.beginPath(); g2.rect(a0 + 3, 46, Math.max(1, a1 - a0 - 6), 40); g2.clip(); g2.fillStyle = j === aw ? '#1a1408' : '#f3efe6';
       g2.font = '700 17px Amiri, serif'; g2.textAlign = 'center'; g2.fillText(words[j] || '', (Math.max(a0, 0) + Math.min(a1, w)) / 2, 67); g2.textAlign = 'left'; g2.restore();
-      const ws = SE.sel && SE.sel.type === 'word' && SE.sel.k === k && SE.sel.j === j;
+      const ws = selL && selL.j && selL.k === k && selL.j === j;
       if (j) { g2.fillStyle = ws ? '#fff' : 'rgba(242,196,90,0.9)'; g2.fillRect(a0 - (ws ? 2.5 : 1), 44, ws ? 5 : 2, 44); } });
   });
   g2.fillStyle = '#fff'; g2.fillRect(w / 2 - 1, 0, 2, h);
   // preview + labels
   try { const pv = $('#sePv'), pw = Math.round(cv.width / 3), ph = Math.round(cv.height / 3); if (pv.width !== pw || pv.height !== ph) { pv.width = pw; pv.height = ph; }
-    render(toTl(SE.drag && SE.drag.type !== 'pan' ? SE.drag.a + 0.05 : SE.t), false); pv.getContext('2d').drawImage(cv, 0, 0, pw, ph); } catch (e) {}
+    render(toTl(SE.drag && SE.drag.type === 'edge' && SE.drag.moved ? SE.drag.a + 0.05 : SE.t), false); pv.getContext('2d').drawImage(cv, 0, 0, pw, ph); } catch (e) {}
   $('#seNow').textContent = fmtT(SE.t - trimA); $('#seEnd').textContent = fmtT(trimB - trimA);
   const pc = TIMELINE[cur], wt = wtOf(pc); let wj = 0; for (let j = 0; j < wt.length && wt[j] <= toTl(SE.t); j++) wj = j;
   $('#seWhere').textContent = `Sida ${cur + 1} av ${TIMELINE.length} · ord ${wj + 1} av ${wt.length}`;
   $('#seHl').textContent = 'Färga orden: ' + (S.hlWord ? 'på' : 'av');
-  const sl = SE.sel, at = seSelAt();
-  $('#seSel').textContent = at == null ? 'Tryck på ett ord eller en sida i tidslinjen' : (sl.type === 'page' ? `Sida ${sl.k + 1} börjar ` : `Ord ${sl.j + 1} på sida ${sl.k + 1} börjar `) + fmtT(at - trimA);
+  const at = seSelAt();
+  $('#seSel').textContent = at == null ? 'Tryck på ett ord eller en sida i tidslinjen' : (selL.j ? `Ord ${selL.j + 1} på sida ${selL.k + 1}` : `Sida ${selL.k + 1}`) + ' börjar ' + fmtT(at - trimA);
 }
-function seSelAt() { const sl = SE.sel; if (!sl || !TIMELINE[sl.k]) return null; if (sl.type === 'page') return sl.k > 0 ? upA(sl.k) : null; const wt = wtOf(TIMELINE[sl.k]); return sl.j > 0 && sl.j < wt.length ? toAu(wt[sl.j]) : null; }
+function seSelAt() { const L = seCur(), x = SE.sel > 0 && L[SE.sel]; return x ? x.a : null; }
 function seStop() { if (SE.src) { const s2 = SE.src; SE.src = null; try { s2.stop(); } catch (e) {} } SE.play = false; $('#sePlay').textContent = '▶ Spela'; }
 async function seStart() {
   const c = await ensureCtx(); seStop(); if (SE.t >= trimB - 0.1) SE.t = trimA;
@@ -1561,15 +1571,13 @@ async function seStart() {
     if (SE.t >= trimB) { seStop(); SE.t = trimB; seDraw(); return; } if (!SE.drag || SE.drag.type !== 'pan') seDraw(); requestAnimationFrame(tick); };
   s2.onended = () => { if (SE.src === s2) seStop(); }; tick();
 }
-function seSave(fn) { const r = upRec(); SE.undo.push(JSON.stringify({p: r.p, w: r.w})); if (SE.undo.length > 50) SE.undo.shift(); fn(r); upPut(r); buildTimeline(); seDraw(); }
-function seSetPage(k, a) { if (!(k > 0 && k < TIMELINE.length)) return;
-  const lo = upA(k - 1) + 0.4, hi = (k + 1 < TIMELINE.length ? upA(k + 1) : trimB) - 0.4, x = Math.min(hi, Math.max(lo, a));
-  seSave(r => { r.p[k] = Math.round(x * 100) / 100; delete r.w[k - 1]; delete r.w[k]; }); }
-function seSetWord(k, j, a) { if (!j) return seSetPage(k, a); const p = TIMELINE[k], wt = wtOf(p).slice(); if (!(j > 0 && j < wt.length)) return;
-  const lo = wt[j - 1] + 0.08, hi = (j + 1 < wt.length ? wt[j + 1] : p.end) - 0.08; wt[j] = Math.min(hi, Math.max(lo, toTl(a)));
-  seSave(r => { r.w[k] = wt.map(t => Math.round(toAu(t) * 100) / 100); }); }
-function seNearPage(a, lim) { let best = -1, bd = lim; TIMELINE.forEach((p, k) => { if (k && Math.abs(upA(k) - a) < bd) { bd = Math.abs(upA(k) - a); best = k; } }); return best; }
-function seNearWord(a, lim, inPage) { let best = null, bd = lim; TIMELINE.forEach((p, k) => wtOf(p).forEach((s0, j) => { if ((j || (k && !inPage)) && Math.abs(toAu(s0) - a) < bd) { bd = Math.abs(toAu(s0) - a); best = [k, j]; } })); return best; }
+// the editor works on the flat list: L[i] = {k: page, j: word in page, a: audio time, w: word}
+function seCur() { const L = []; TIMELINE.forEach((p, k) => { const ws = p.ar.split(/\s+/).filter(Boolean); wtOf(p).forEach((t, j) => L.push({k, j, a: toAu(t), w: ws[j] || ''})); }); return L; }
+function seCommit(L) { const r = upRec(); SE.undo.push(JSON.stringify(r)); if (SE.undo.length > 60) SE.undo.shift();
+  r.f = L.map(x => Math.round(x.a * 1000) / 1000); r.p = {}; r.w = {}; upPut(r); buildTimeline(); seDraw(); }
+const seLim = (L, i) => [L[i - 1].a + 0.08, (L[i + 1] ? L[i + 1].a : trimB) - 0.08];
+function seMove(i, a) { const L = seCur(); if (!(i > 0 && i < L.length)) return; const [lo, hi] = seLim(L, i); L[i].a = Math.min(hi, Math.max(lo, a)); seCommit(L); }
+function seNear(a, lim, ok) { const L = seCur(); let best = -1, bd = lim; L.forEach((x, i) => { if (i && ok(x) && Math.abs(x.a - a) < bd) { bd = Math.abs(x.a - a); best = i; } }); return best; }
 function seOpen() {
   if (!uploadBuf || !TIMELINE.length) return toast('Välj en ljudfil och ladda verserna först.');
   SE.open = true; SE.undo = []; SE.sel = null; seTapOff(); SE.t = Math.min(trimB, upA(0) + 0.6); $('#syncEd').style.display = 'block'; document.body.style.overflow = 'hidden';
@@ -1580,17 +1588,14 @@ $('#seOpen').onclick = seOpen; $('#seClose').onclick = seClose; $('#seDone').onc
 $('#sePlay').onclick = () => SE.play ? seStop() : seStart();
 $('#seBack').onclick = () => { const was = SE.play; seStop(); SE.t = Math.max(trimA, SE.t - 3); if (SE.tap) seTapStart(); seDraw(); if (was) seStart(); };
 $('#seRate').onclick = () => { SE.rate = SE.rate === 1 ? 0.5 : SE.rate === 0.5 ? 0.75 : 1; $('#seRate').textContent = String(SE.rate).replace('.', ',') + '× fart'; if (SE.play) seStart(); };
-$('#seSetPage').onclick = () => { const k = seNearPage(SE.t, 6); if (k < 0) return toast('Inget sidbyte nära här.'); seSetPage(k, SE.t - 0.1 * SE.rate); };
-$('#seSetWord').onclick = () => { const n = seNearWord(SE.t, 1.5, true) || seNearWord(SE.t, 4); if (!n) return toast('Inget ordbyte nära här.'); seSetWord(n[0], n[1], SE.t - 0.1 * SE.rate); };
-const seNudge = dt => { const at = seSelAt(); if (at == null) return toast('Tryck först på ett ord eller en sida i tidslinjen.'); const sl = SE.sel;
-  if (sl.type === 'page') seSetPage(sl.k, at + dt); else seSetWord(sl.k, sl.j, at + dt); };
+$('#seSetPage').onclick = () => { const i = seNear(SE.t, 6, x => !x.j); if (i < 0) return toast('Inget sidbyte nära här.'); seMove(i, SE.t - 0.1 * SE.rate); };
+$('#seSetWord').onclick = () => { let i = seNear(SE.t, 1.5, x => x.j > 0); if (i < 0) i = seNear(SE.t, 4, () => true); if (i < 0) return toast('Inget ordbyte nära här.'); seMove(i, SE.t - 0.1 * SE.rate); };
+const seNudge = dt => { const at = seSelAt(); if (at == null) return toast('Tryck först på ett ord eller en sida i tidslinjen.'); seMove(SE.sel, at + dt); };
 $('#seNudgeL').onclick = () => seNudge(-0.1); $('#seNudgeR').onclick = () => seNudge(0.1);
 $('#seZoomIn').onclick = () => { SE.span = Math.max(2, (SE.span || 5) / 1.5); seDraw(); };
 $('#seZoomOut').onclick = () => { SE.span = Math.min(20, (SE.span || 5) * 1.5); seDraw(); };
 // "tap in time": every tap = the next word (or the next text) starts now; later ones that would come too early are pushed along
-function seFlat() { const L = []; TIMELINE.forEach((p, k) => { const ws = p.ar.split(/\s+/).filter(Boolean); wtOf(p).forEach((t, j) => L.push({k, j, a: toAu(t), w: ws[j] || ''})); }); return L; }
-function seWriteFlat(L) { seSave(r => { const by = {}; L.forEach(x => { (by[x.k] = by[x.k] || []).push(Math.round(x.a * 100) / 100); });
-  Object.keys(by).forEach(k => { if (+k > 0) r.p[k] = by[k][0]; r.w[k] = by[k]; }); }); }
+const seFlat = seCur;
 function seTapLabel() { const L = seFlat(), x = L[SE.ti]; const b = $('#seTap');
   if (!x) { b.innerHTML = 'Alla ord är satta ✓<br><span style="font-size:13px;font-weight:500">Tryck på "Avsluta" eller spola tillbaka</span>'; return; }
   b.innerHTML = 'TRYCK när qarin börjar<br><span style="font-family:Amiri,serif;font-size:22px">' + x.w.replace(/[<>&]/g, '') + '</span><span style="font-size:13px;font-weight:500"> · ' + (x.j ? 'ord ' + (x.j + 1) : 'ny text') + ', sida ' + (x.k + 1) + '</span>'; }
@@ -1601,29 +1606,27 @@ $('#seTapMode').onclick = () => { if (SE.tap) return seTapOff(); SE.tap = true; 
 $('#seTap').addEventListener('pointerdown', e => { e.preventDefault(); if (!SE.tap) return; const L = seFlat(), i = SE.ti; if (!L[i]) return;
   const x = Math.min(trimB - 0.1, Math.max(L[i - 1].a + 0.08, SE.t - 0.12 * SE.rate)); L[i].a = x;
   for (let m = i + 1; m < L.length; m++) if (L[m].a < L[m - 1].a + 0.08) L[m].a = L[m - 1].a + 0.08;
-  seWriteFlat(L); SE.ti = i + 1; seTapLabel(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (e2) {} });
-$('#seUndo').onclick = () => { const u = SE.undo.pop(); if (!u) return toast('Inget att ångra.'); if (SE.tap && SE.ti > 1) { SE.ti--; setTimeout(seTapLabel); } const r = upRec(), o = JSON.parse(u); r.p = o.p; r.w = o.w; upPut(r); buildTimeline(); seDraw(); };
-$('#seReset').onclick = () => { seSave(r => { r.p = {}; r.w = {}; r.h = 0; }); toast('Allt är tillbaka som AI:n placerade det.'); };
+  seCommit(L); SE.ti = i + 1; seTapLabel(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (e2) {} });
+$('#seUndo').onclick = () => { const u = SE.undo.pop(); if (!u) return toast('Inget att ångra.'); if (SE.tap && SE.ti > 1) { SE.ti--; setTimeout(seTapLabel); } const o = JSON.parse(u), r = upRec(); r.p = o.p || {}; r.w = o.w || {}; r.h = o.h || 0; if (o.f) r.f = o.f; else delete r.f; upPut(r); buildTimeline(); seDraw(); };
+$('#seReset').onclick = () => { const r = upRec(); SE.undo.push(JSON.stringify(r)); r.p = {}; r.w = {}; r.h = 0; delete r.f; upPut(r); buildTimeline(); SE.sel = null; seDraw(); toast('Allt är tillbaka som AI:n placerade det.'); };
 $('#seHl').onclick = () => { S.hlWord = !S.hlWord; const hb = $('#hlWord'); if (hb) hb.checked = S.hlWord; save(); seDraw(); };
 { const c = $('#seTl');
   c.addEventListener('pointerdown', e => { if (!uploadBuf) return; const {w, pps} = seGeom(), r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, a = SE.t + (x - w / 2) / pps;
-    let d = null;
-    const keep = SE.sel && ((y < 43 && SE.sel.type === 'page') || (y >= 43 && y < 90 && SE.sel.type === 'word')) && seSelAt() != null && Math.abs(seSelAt() - a) < 90 / pps;
-    if (keep) d = Object.assign({}, SE.sel);
-    else if (y < 43) { const k = seNearPage(a, 1e9); if (k > 0) d = {type: 'page', k}; }
-    else if (y < 90) { const n = seNearWord(a, 1e9, true); if (n) d = {type: 'word', k: n[0], j: n[1]}; }
-    if (d) { SE.sel = {type: d.type, k: d.k, j: d.j}; d.x0 = x; d.a0 = seSelAt(); d.a = d.a0; d.moved = false; if (SE.play) { d.was = true; seStop(); } }
+    let d = null; const L = seCur(), lane = y < 43 ? (x2 => !x2.j) : y < 90 ? (x2 => x2.j > 0) : null;
+    if (lane) { const cur = SE.sel > 0 && L[SE.sel] && lane(L[SE.sel]) && Math.abs(L[SE.sel].a - a) < 90 / pps ? SE.sel : seNear(a, 1e9, lane);
+      if (cur > 0) d = {type: 'edge', i: cur, L, x0: x, a0: L[cur].a, a: L[cur].a, moved: false}; }
+    if (d) { SE.sel = d.i; if (SE.play) { d.was = true; seStop(); } }
     else { d = {type: 'pan', x0: x, t0: SE.t, was: SE.play}; seStop(); }
     SE.drag = d; c.setPointerCapture(e.pointerId); seDraw(); });
   c.addEventListener('pointermove', e => { const d = SE.drag; if (!d) return; const {w, pps} = seGeom(), r = c.getBoundingClientRect(), x = e.clientX - r.left;
     if (d.type === 'pan') SE.t = Math.min(trimB, Math.max(trimA, d.t0 - (x - d.x0) / pps));
-    else { if (Math.abs(x - d.x0) > 4) d.moved = true; if (!d.moved) return; d.a = d.a0 + (x - d.x0) / pps / 4;
-      if (d.type === 'page') { const lo = upA(d.k - 1) + 0.4, hi = (d.k + 1 < TIMELINE.length ? upA(d.k + 1) : trimB) - 0.4, v = toTl(Math.min(hi, Math.max(lo, d.a))); TIMELINE[d.k - 1].end = v; TIMELINE[d.k].start = v; TIMELINE[d.k].wt = TIMELINE[d.k - 1].wt = null; }
-      else { const p = TIMELINE[d.k], wt = wtOf(p), lo = wt[d.j - 1] + 0.08, hi = (d.j + 1 < wt.length ? wt[d.j + 1] : p.end) - 0.08; wt[d.j] = Math.min(hi, Math.max(lo, toTl(d.a))); } }
+    else { if (Math.abs(x - d.x0) > 4) d.moved = true; if (!d.moved) return;
+      const [lo, hi] = seLim(d.L, d.i); d.a = Math.min(hi, Math.max(lo, d.a0 + (x - d.x0) / pps / 4));
+      const f = d.L.map((q, m) => m === d.i ? d.a : q.a); upFlatApply(f); }
     seDraw(); });
   const up = () => { const d = SE.drag; SE.drag = null; if (!d) return;
     if (d.type !== 'pan' && !d.moved) { seDraw(); return; }
-    if (d.type === 'page') seSetPage(d.k, d.a); else if (d.type === 'word') seSetWord(d.k, d.j, d.a); else if (d.was) seStart(); };
+    if (d.type === 'edge') seMove(d.i, d.a); else if (d.was) seStart(); };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
   addEventListener('resize', () => { if (SE.open) seDraw(); }); }
 // Own audio file: the AI listens just after each pause near an estimated page change and picks the pause after which
@@ -2537,6 +2540,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-09', [
+    'Synka text med ljud är omgjord: när du flyttar ett ord eller ett sidbyte flyttas bara just det – inga andra rutor växer, krymper eller räknas om efteråt. Ångra och Återställ fungerar som förut.',
     'Synka text med ljud: nytt läge "Tryck i takt". Ljudet spelas och du trycker på den stora knappen varje gång qarin börjar nästa ord – knappen visar vilket ord som kommer. Inget att dra eller träffa.',
     'Synka text med ljud: enklare med fingret. Tryck på ett ord (orden står nu i raden) eller en sida för att välja det, dra sedan i raden – det flyttas långsamt så att du träffar rätt, och ett ord drar aldrig med sig sidan. ◀ ▶ finjusterar 0,1 s, och + / − zoomar.',
     'Synka text med ljud: "Byt ord här" och ordraden kan nu också flytta fram nästa text när du är på sidans sista ord.',
