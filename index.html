@@ -948,7 +948,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09c';
+const APP_VER = '2026-12-09d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1529,7 +1529,7 @@ function seDraw() {
     const wt = wtOf(p), aw = S.hlWord && k === cur ? (() => { let hw = 0; for (let j = 0; j < wt.length && wt[j] <= toTl(SE.t) + 0.05 - upHl(); j++) hw = j; return hw; })() : -1;
     wt.forEach((s0, j) => { const a0 = X(toAu(s0)), a1 = X(toAu(j + 1 < wt.length ? wt[j + 1] : p.end)); if (a1 < 0 || a0 > w) return;
       g2.fillStyle = j === aw ? '#d6a948' : (j % 2 ? '#4a3d24' : '#3d3220'); g2.fillRect(a0 + 1, 38, Math.max(1, a1 - a0 - 2), 18);
-      if (j) { g2.fillStyle = 'rgba(242,196,90,0.8)'; g2.fillRect(a0 - 1, 36, 2, 22); } });
+      if (j || k) { g2.fillStyle = j ? 'rgba(242,196,90,0.8)' : '#f2c45a'; g2.fillRect(a0 - (j ? 1 : 1.5), 36, j ? 2 : 3, 22); } });
   });
   g2.fillStyle = '#fff'; g2.fillRect(w / 2 - 1, 0, 2, h);
   // preview + labels
@@ -1553,11 +1553,11 @@ function seSave(fn) { const r = upRec(); SE.undo.push(JSON.stringify({p: r.p, w:
 function seSetPage(k, a) { if (!(k > 0 && k < TIMELINE.length)) return;
   const lo = upA(k - 1) + 0.4, hi = (k + 1 < TIMELINE.length ? upA(k + 1) : trimB) - 0.4, x = Math.min(hi, Math.max(lo, a));
   seSave(r => { r.p[k] = Math.round(x * 100) / 100; delete r.w[k - 1]; delete r.w[k]; }); }
-function seSetWord(k, j, a) { const p = TIMELINE[k], wt = wtOf(p).slice(); if (!(j > 0 && j < wt.length)) return;
+function seSetWord(k, j, a) { if (!j) return seSetPage(k, a); const p = TIMELINE[k], wt = wtOf(p).slice(); if (!(j > 0 && j < wt.length)) return;
   const lo = wt[j - 1] + 0.08, hi = (j + 1 < wt.length ? wt[j + 1] : p.end) - 0.08; wt[j] = Math.min(hi, Math.max(lo, toTl(a)));
   seSave(r => { r.w[k] = wt.map(t => Math.round(toAu(t) * 100) / 100); }); }
 function seNearPage(a, lim) { let best = -1, bd = lim; TIMELINE.forEach((p, k) => { if (k && Math.abs(upA(k) - a) < bd) { bd = Math.abs(upA(k) - a); best = k; } }); return best; }
-function seNearWord(a, lim) { let best = null, bd = lim; TIMELINE.forEach((p, k) => wtOf(p).forEach((s0, j) => { if (j && Math.abs(toAu(s0) - a) < bd) { bd = Math.abs(toAu(s0) - a); best = [k, j]; } })); return best; }
+function seNearWord(a, lim) { let best = null, bd = lim; TIMELINE.forEach((p, k) => wtOf(p).forEach((s0, j) => { if ((j || k) && Math.abs(toAu(s0) - a) < bd) { bd = Math.abs(toAu(s0) - a); best = [k, j]; } })); return best; }
 function seOpen() {
   if (!uploadBuf || !TIMELINE.length) return toast('Välj en ljudfil och ladda verserna först.');
   SE.open = true; SE.undo = []; SE.t = Math.min(trimB, upA(0) + 0.6); $('#syncEd').style.display = 'block'; document.body.style.overflow = 'hidden';
@@ -1569,7 +1569,7 @@ $('#sePlay').onclick = () => SE.play ? seStop() : seStart();
 $('#seBack').onclick = () => { const was = SE.play; seStop(); SE.t = Math.max(trimA, SE.t - 3); seDraw(); if (was) seStart(); };
 $('#seRate').onclick = () => { SE.rate = SE.rate === 1 ? 0.5 : SE.rate === 0.5 ? 0.75 : 1; $('#seRate').textContent = String(SE.rate).replace('.', ',') + '× fart'; if (SE.play) seStart(); };
 $('#seSetPage').onclick = () => { const k = seNearPage(SE.t, 6); if (k < 0) return toast('Inget sidbyte nära här.'); seSetPage(k, SE.t - 0.1 * SE.rate); };
-$('#seSetWord').onclick = () => { const n = seNearWord(SE.t, 2.5); if (!n) return toast('Inget ordbyte nära här.'); seSetWord(n[0], n[1], SE.t - 0.1 * SE.rate); };
+$('#seSetWord').onclick = () => { const n = seNearWord(SE.t, 4); if (!n) return toast('Inget ordbyte nära här.'); seSetWord(n[0], n[1], SE.t - 0.1 * SE.rate); };
 $('#seUndo').onclick = () => { const u = SE.undo.pop(); if (!u) return toast('Inget att ångra.'); const r = upRec(), o = JSON.parse(u); r.p = o.p; r.w = o.w; upPut(r); buildTimeline(); seDraw(); };
 $('#seReset').onclick = () => { seSave(r => { r.p = {}; r.w = {}; r.h = 0; }); toast('Allt är tillbaka som AI:n placerade det.'); };
 $('#seHl').onclick = () => { S.hlWord = !S.hlWord; const hb = $('#hlWord'); if (hb) hb.checked = S.hlWord; save(); seDraw(); };
@@ -1577,7 +1577,7 @@ $('#seHl').onclick = () => { S.hlWord = !S.hlWord; const hb = $('#hlWord'); if (
   c.addEventListener('pointerdown', e => { if (!uploadBuf) return; const {w, pps} = seGeom(), r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, a = SE.t + (x - w / 2) / pps;
     let d = null;
     if (y < 34) { const k = seNearPage(a, 18 / pps); if (k > 0) d = {type: 'page', k}; }
-    else if (y < 62) { const n = seNearWord(a, 14 / pps); if (n) d = {type: 'word', k: n[0], j: n[1]}; }
+    else if (y < 62) { const n = seNearWord(a, 14 / pps); if (n) d = n[1] ? {type: 'word', k: n[0], j: n[1]} : {type: 'page', k: n[0]}; }
     if (!d) { d = {type: 'pan', x0: x, t0: SE.t, was: SE.play}; seStop(); }
     d.a = a; SE.drag = d; c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', e => { const d = SE.drag; if (!d) return; const {w, pps} = seGeom(), r = c.getBoundingClientRect(), x = e.clientX - r.left;
@@ -2501,6 +2501,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-09', [
+    'Synka text med ljud: "Byt ord här" och ordraden kan nu också flytta fram nästa text när du är på sidans sista ord.',
     'Nytt: "Synka text med ljud" för egen ljudfil. Spela hela klippet med texten synlig, dra i sidbyten och ord på tidslinjen, eller tryck "Byt sida här" / "Byt ord här" i takt med qarin. Ångra, 0,5× fart och sparas för filen.',
   ]],
   ['2026-12-08', [
