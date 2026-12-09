@@ -50,6 +50,6 @@ Videon görs direkt i din mobil, så ingen server behöver rendera något.
 ## Bra att veta
 - **Inspelningen sker i realtid**, så 20 sekunders video tar ungefär 20 sekunder.
 - **Filformat:** de flesta nyare mobiler ger MP4. Ger din webbläsare WebM fungerar det på YouTube och TikTok. Instagram vill ha MP4, och då kan du konvertera i CapCut.
-- **Källor:** Koranens text och översättningar kommer från alquran.cloud, recitationerna från everyayah.com och klippen från Pexels/Pixabay. Klippen får användas fritt enligt sajternas licenser, men det är snyggt att nämna fotografen. Appen visar namnen under fliken Export.
+- **Källor:** Koranens text och översättningar kommer från alquran.cloud, recitationerna från everyayah.com, mp3quran.net, Way2Quran och Quran.com, och klippen från Pexels/Pixabay. Synken för egen ljudfil använder modellen quran-recitation-align-onnx av ridloabelian (Apache-2.0), som laddas ner till mobilen första gången (26 MB) och körs där. Klippen får användas fritt enligt sajternas licenser, men det är snyggt att nämna fotografen. Appen visar namnen under fliken Export.
 - **Kostnad:** Cloudflare Workers gratisnivå räcker gott för privat bruk. GitHub Pages är gratis.
 - **Kontrollera alltid texten** innan du publicerar. Appen visar texten exakt som den kommer från källan, men det är du som ansvarar för det du lägger upp.
