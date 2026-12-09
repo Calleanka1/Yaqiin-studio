@@ -81,6 +81,27 @@ dialog::backdrop{background:#000a}
 a{color:var(--acc2)}
 #result video{width:100%;border-radius:12px;margin-top:10px;max-height:60vh;background:#000}
 @media (min-width:900px){main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);max-width:1200px;margin:0 auto;gap:10px}#left{position:sticky;top:0;height:100vh}}
+header .ttl{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
+header .t1{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+header .t1 img{height:26px;width:auto}header .t1 b{color:var(--acc)}
+header .t2{font-size:12px;color:var(--mute)}
+header .btn.primary{flex:0 0 auto;min-height:40px;padding:0 16px;border-radius:20px;font-size:14px}
+.transport{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 6px;font-size:12px;color:var(--mute)}
+.transport>span{width:96px}.transport>span+button+span{text-align:right}
+.playbtn{width:48px;height:48px;border-radius:24px;border:0;background:var(--ink);color:#0d0c0a;font-size:18px;cursor:pointer;display:grid;place-items:center}
+#strip{display:block;width:calc(100% - 24px);height:64px;margin:0 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+h2.sec{font-size:17px;margin:6px 0 4px}
+nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+@media (max-width:899px){
+  #left{position:sticky;top:0;z-index:6;background:var(--bg);padding-bottom:8px;border-bottom:1px solid var(--line)}
+  nav{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:20;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);gap:2px}
+  nav button{min-height:58px;border:0;background:transparent;font-size:11px}
+  nav button.on{color:var(--acc);box-shadow:none}
+  section.tab{padding-bottom:110px}
+  #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  section.tab *{scroll-margin-top:calc(var(--lefth,0px) + 8px);scroll-margin-bottom:90px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -88,23 +109,26 @@ a{color:var(--acc2)}
 <main>
 <div id="left">
   <header>
-    <h1><img src="logo-mark.png" alt="">Yaqiin <b>Studio</b></h1>
     <button class="iconbtn" id="btnSettings" aria-label="Inställningar">⚙</button>
+    <div class="ttl"><span class="t1"><img src="logo-mark.png" alt=""><span id="hdTitle">Yaqiin <b>Studio</b></span></span><span class="t2" id="hdSub"></span></div>
+    <button class="btn primary" id="btnToExport">Exportera</button>
   </header>
   <div id="stage"><div id="wrap"><canvas id="cv" width="720" height="1280"></canvas>
     <div id="status"><span id="statusText"></span><div class="bar"><i id="statusBar"></i></div></div></div></div>
-  <div class="controls">
-    <button class="btn" id="btnPlay">▶ Förhandsvisa</button>
-    <button class="btn primary" id="btnExport">⬇ Skapa video</button>
+  <div class="transport">
+    <span id="tpTime">0:00 / 0:00</span>
+    <button class="playbtn" id="btnPlay" aria-label="Förhandsvisa">▶</button>
+    <span id="tpInfo"></span>
   </div>
+  <canvas id="strip" width="1000" height="120" aria-hidden="true"></canvas>
 </div>
 <div id="right">
 <nav>
-  <button data-tab="t1" class="on">Vers & ljud</button>
-  <button data-tab="t2">Bakgrund</button>
-  <button data-tab="t3">Text</button>
-  <button data-tab="t4">Export</button>
-  <button data-tab="t5">Idéer</button>
+  <button data-tab="t1" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Ljud</button>
+  <button data-tab="t3"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3"/><path d="M12 4v16"/><path d="M9 20h6"/></svg>Text</button>
+  <button data-tab="t2"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>Bakgrund</button>
+  <button data-tab="tS"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg>Synk</button>
+  <button data-tab="t5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg>Idéer</button>
 </nav>
 
 <section class="tab on" id="t1">
@@ -132,28 +156,7 @@ a{color:var(--acc2)}
     <p class="note" id="w2qNote" style="display:none">Den här qarin hämtas från Way2Quran. Appen letar själv upp var verserna börjar. Med AI-synk lyssnar appen på recitationen och hittar rätt vers automatiskt. Första gången laddas AI:n ner (ca 100 MB, helst på wifi).</p>
     <div class="switch" id="aiSyncRow" style="display:none"><span>AI-synk: känner igen versen automatiskt (ca 100 MB första gången)</span><input type="checkbox" id="aiSync"></div>
     <div id="w2qSurahs"></div>
-    <div id="adjBox" style="display:none">
-      <label class="f">Justera början</label>
-      <div class="range"><input type="range" id="adjA" min="-3" max="3" step="0.1" value="0"><output id="adjAO">0.0 s</output></div>
-      <label class="f">Justera slutet</label>
-      <div class="range"><input type="range" id="adjB" min="-3" max="3" step="0.1" value="0"><output id="adjBO">0.0 s</output></div>
-      <div class="row" style="margin-top:8px"><button class="btn" id="btnAdjPlay">▶ Lyssna</button></div>
-      <div id="tlBox" style="display:none">
-        <label class="f">Flytta en versgräns för hand</label>
-        <p class="note" style="margin-top:0">Om texten byter vers för tidigt eller för sent: välj versen, lyssna och flytta dess början. Du kan också dra strecket.</p>
-        <div class="chips" id="tlPick"></div>
-        <canvas id="tlCv" width="1000" height="160" style="width:100%;height:90px;margin-top:8px;border-radius:10px;background:var(--panel);border:1px solid var(--line);touch-action:none;display:block"></canvas>
-        <p class="note" id="tlInfo" style="margin:6px 0 0;text-align:center"></p>
-        <div class="row" style="margin-top:6px">
-          <button class="btn" data-d="-1">−1 s</button><button class="btn" data-d="-0.2">−0,2</button>
-          <button class="btn" data-d="0.2">+0,2</button><button class="btn" data-d="1">+1 s</button>
-        </div>
-        <div class="row" style="margin-top:8px"><button class="btn" id="tlPlay">▶ Lyssna på gränsen</button><button class="btn" id="tlReset">Återställ</button></div>
-      </div>
-      <label class="f">Läser qarin en annan vers än texten?</label>
-      <div class="row"><button class="btn" id="btnShiftBack">⏪ En vers bakåt</button><button class="btn" id="btnShiftFwd">En vers framåt ⏩</button></div>
-      <p class="note" id="shiftNote">Lyssna först. Hör du versen <i>före</i> den du valt, tryck "En vers framåt". Hör du versen <i>efter</i>, tryck "En vers bakåt".</p>
-    </div>
+    
   </div>
   <div id="uploadBox" style="display:none">
     <label class="f" for="audioFile">Ljudfil (mp3, m4a, wav – eller ett videoklipp)</label>
@@ -166,17 +169,7 @@ a{color:var(--acc2)}
       <div class="row" style="margin-top:8px"><button class="btn" id="btnTrimPlay">▶ Lyssna på urklippet</button></div>
       <button class="btn" id="btnDetect" style="width:100%;margin-top:10px">🎧 Låt AI:n känna igen sura och vers</button>
       <button class="btn" id="btnUpSync" style="width:100%;margin-top:10px">✨ Hitta verserna automatiskt</button>
-      <div id="upTlBox" style="display:none">
-        <div class="chk" id="chkBox" style="display:none">
-          <div class="hd"><b id="chkTitle"></b><span id="chkPct"></span></div>
-          <div class="bar" id="chkBar"></div>
-          <p class="note" id="chkNote" style="margin-bottom:0"></p>
-          <div id="chkList"></div>
-        </div>
-        <label class="f">Stämmer inte texten eller färgen med ljudet?</label>
-        <button class="btn primary" id="seOpen" style="width:100%">🎚 Synka text med ljud</button>
-        <p class="note" style="margin-top:6px">Spela hela klippet och dra i sidbytena och orden tills texten och färgen följer qarin. Sparas för den här filen.</p>
-      </div>
+      
       <p class="note" id="upSyncNote">Är filen en hel sura (t.ex. 078.mp3)? Välj sura och verser ovan och tryck på knappen, så klipps verserna ut och texten synkas.</p>
     </div>
     <p class="note">Annars: välj verserna ovan och klipp ljudet så att det bara innehåller just de verserna.</p>
@@ -272,6 +265,8 @@ a{color:var(--acc2)}
 </section>
 
 <section class="tab" id="t4">
+  <h2 class="sec">Exportera</h2>
+  <button class="btn primary" id="btnExport" style="width:100%">⬇ Skapa video</button>
   <label class="f">Format</label>
   <div class="chips" id="aspect">
     <button class="chip on" data-v="9:16">9:16 Reels/TikTok</button>
@@ -339,6 +334,44 @@ a{color:var(--acc2)}
   <p class="note">Bilderna heter 1, 2 och 3. Lägg upp videorna i den ordningen, utan andra videor emellan. TikTok visar det senaste först, så då hamnar bilden rätt.</p>
   <div id="credits" class="note"></div>
   <p class="note" id="appVer" style="opacity:.5"></p>
+</section>
+
+<section class="tab" id="tS">
+  <h2 class="sec">Synk</h2>
+  <p class="note" id="syncNone"></p>
+  <div id="upTlBox" style="display:none">
+        <div class="chk" id="chkBox" style="display:none">
+          <div class="hd"><b id="chkTitle"></b><span id="chkPct"></span></div>
+          <div class="bar" id="chkBar"></div>
+          <p class="note" id="chkNote" style="margin-bottom:0"></p>
+          <div id="chkList"></div>
+        </div>
+        <label class="f">Stämmer inte texten eller färgen med ljudet?</label>
+        <button class="btn primary" id="seOpen" style="width:100%">🎚 Synka text med ljud</button>
+        <p class="note" style="margin-top:6px">Spela hela klippet och dra i sidbytena och orden tills texten och färgen följer qarin. Sparas för den här filen.</p>
+      </div>
+  <div id="adjBox" style="display:none">
+      <label class="f">Justera början</label>
+      <div class="range"><input type="range" id="adjA" min="-3" max="3" step="0.1" value="0"><output id="adjAO">0.0 s</output></div>
+      <label class="f">Justera slutet</label>
+      <div class="range"><input type="range" id="adjB" min="-3" max="3" step="0.1" value="0"><output id="adjBO">0.0 s</output></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="btnAdjPlay">▶ Lyssna</button></div>
+      <div id="tlBox" style="display:none">
+        <label class="f">Flytta en versgräns för hand</label>
+        <p class="note" style="margin-top:0">Om texten byter vers för tidigt eller för sent: välj versen, lyssna och flytta dess början. Du kan också dra strecket.</p>
+        <div class="chips" id="tlPick"></div>
+        <canvas id="tlCv" width="1000" height="160" style="width:100%;height:90px;margin-top:8px;border-radius:10px;background:var(--panel);border:1px solid var(--line);touch-action:none;display:block"></canvas>
+        <p class="note" id="tlInfo" style="margin:6px 0 0;text-align:center"></p>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" data-d="-1">−1 s</button><button class="btn" data-d="-0.2">−0,2</button>
+          <button class="btn" data-d="0.2">+0,2</button><button class="btn" data-d="1">+1 s</button>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="tlPlay">▶ Lyssna på gränsen</button><button class="btn" id="tlReset">Återställ</button></div>
+      </div>
+      <label class="f">Läser qarin en annan vers än texten?</label>
+      <div class="row"><button class="btn" id="btnShiftBack">⏪ En vers bakåt</button><button class="btn" id="btnShiftFwd">En vers framåt ⏩</button></div>
+      <p class="note" id="shiftNote">Lyssna först. Hör du versen <i>före</i> den du valt, tryck "En vers framåt". Hör du versen <i>efter</i>, tryck "En vers bakåt".</p>
+    </div>
 </section>
 
 <section class="tab" id="t5">
@@ -530,10 +563,30 @@ async function fetchJSONAny(url) { return (await fetchAny(url)).json(); }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------------- UI wiring ----------------
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
-  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === b.dataset.tab));
-});
+function showTab(id) {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === id));
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === id));
+  if (id === 'tS') syncTabInfo();
+  const r = $('#right'); if (r && innerWidth < 900 && scrollY > r.offsetTop - 10) scrollTo({top: 0});
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('#btnToExport').onclick = () => showTab('t4');
+// The Synk tab: what there is to adjust for the chosen recitation.
+function syncTabInfo() {
+  const r = String(S.reciter), up = S.audioMode === 'upload', note = $('#syncNone');
+  const has = (up && $('#upTlBox').style.display !== 'none') || (!up && $('#adjBox').style.display !== 'none');
+  note.textContent = has ? '' : up ? (uploadBuf ? 'Tryck "Ladda verserna" under Ljud, så synkas varje ord och du kan kolla synken här.' : 'Välj en ljudfil under Ljud först.')
+    : r.startsWith('qc:') ? 'Exakt synk: Quran.com har mätt när qarin börjar varje ord. Inget behöver justeras.'
+    : r.startsWith('w2q:') ? 'Tryck "Ladda verserna" under Ljud, så kan du justera versgränserna här.'
+    : 'Varje vers har sin egen ljudfil, så verserna byts alltid rätt. Välj en qari under "Exakt synk ord för ord" om orden också ska följa qarin exakt.';
+  note.style.display = has ? 'none' : '';
+}
+// Title at the top: what is being made.
+function updateHeader() {
+  if (!VERSES.length) { $('#hdTitle').innerHTML = 'Yaqiin <b>Studio</b>'; $('#hdSub').textContent = ''; return; }
+  $('#hdTitle').textContent = `${curSurah().englishName} ${S.from}${S.to > S.from ? '–' + S.to : ''}`;
+  $('#hdSub').textContent = `${S.aspect} · ${S.quality}p · ${Math.round(TOTAL)} s`;
+}
 function chips(id, key, cb) {
   const box = $('#' + id);
   const set = v => box.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === String(v)));
@@ -675,7 +728,7 @@ $('#btnTestWorker').onclick = async () => {
   } catch (e) { o.textContent = 'Fick inget svar. Kontrollera adressen (den ska börja med https://).'; }
 };
 
-function invalidate() { versesKey = ''; VERSES = []; AUDIO = []; TIMELINE = []; W2Q_SYNC = null; QC_SYNC = null; $('#verseInfo').textContent = ''; }
+function invalidate() { versesKey = ''; VERSES = []; AUDIO = []; TIMELINE = []; W2Q_SYNC = null; QC_SYNC = null; setTimeout(() => { updateHeader(); drawStrip(-1); }); $('#verseInfo').textContent = ''; }
 
 // ---------------- data ----------------
 async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); }
@@ -1051,7 +1104,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09p';
+const APP_VER = '2026-12-09q';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2055,6 +2108,48 @@ function wordTimes(p, i, v0, a, b) {
   let c = 0; return lens.map(l => { const t = v0 + at(c / tot); c += l; return t; });
 }
 function rebuildAndDraw() { buildTimeline(); draw0(); }
+// The strip under the preview: one block per verse over the sound of the whole video, and where the preview is now.
+let STRIP = {key: '', pk: null};
+function stripPeaks(n) {
+  const key = [TOTAL, TIMELINE.length, AUDIO.length, S.audioMode, trimA, trimB, uploadBuf && uploadBuf.length, n].join('|');
+  if (STRIP.key === key) return STRIP.pk;
+  const pk = new Float32Array(n); let mx = 1e-4;
+  const at = t => {                                    // the recording's buffer and second for a moment of the video
+    if (S.audioMode === 'upload' && uploadBuf) return [uploadBuf, trimA + t - 0.4];
+    for (const p of TIMELINE) if (t >= p.v0 && AUDIO[p.vi] && t < p.v0 + AUDIO[p.vi].duration) return [AUDIO[p.vi], t - p.v0];
+    return null; };
+  for (let x = 0; x < n; x++) { const t = (x + 0.5) / n * TOTAL, r = at(t); if (!r) continue;
+    const [b, sec] = r, d = b.getChannelData(0), i0 = Math.floor(sec * b.sampleRate), w = Math.floor(TOTAL / n * b.sampleRate); let m = 0;
+    for (let i = Math.max(0, i0); i < Math.min(d.length, i0 + w); i += 16) { const v = Math.abs(d[i]); if (v > m) m = v; }
+    pk[x] = m; if (m > mx) mx = m; }
+  for (let x = 0; x < n; x++) pk[x] /= mx;
+  STRIP = {key, pk}; return pk;
+}
+function drawStrip(t) {
+  const c = $('#strip'); if (!c || !c.getContext) return;
+  const r = c.getBoundingClientRect(); if (!r.width) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), CW = Math.round(r.width * dpr), CH = Math.round(r.height * dpr);
+  if (c.width !== CW || c.height !== CH) { c.width = CW; c.height = CH; }
+  const x = c.getContext('2d'); x.clearRect(0, 0, CW, CH);
+  const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  $('#tpTime').textContent = `${fmt(Math.max(0, t))} / ${fmt(TOTAL || 0)}`;
+  $('#tpInfo').textContent = VERSES.length ? `${VERSES.length} vers` : '';
+  if (!TIMELINE.length || !TOTAL) { x.fillStyle = '#a59d8c'; x.font = `${12 * dpr}px Inter, sans-serif`; x.textAlign = 'center'; x.fillText('Ladda verserna för att se tidslinjen', CW / 2, CH / 2 + 4 * dpr); return; }
+  const X = s => s / TOTAL * CW, top = 6 * dpr, bh = 18 * dpr, cur = pageAt(Math.max(0, t));
+  // verse blocks
+  const V = {}; TIMELINE.forEach(p => { const v = V[p.vi] || (V[p.vi] = {a: p.start, b: p.end, n: p.num}); v.a = Math.min(v.a, p.start); v.b = Math.max(v.b, p.end); });
+  x.font = `600 ${10 * dpr}px Inter, sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'left';
+  Object.entries(V).forEach(([vi, v]) => { const on = cur && +vi === cur.vi && t >= 0, x0 = X(v.a) + dpr, w = Math.max(2, X(v.b) - X(v.a) - 2 * dpr);
+    x.fillStyle = on ? '#5a4720' : '#3a3020'; x.fillRect(x0, top, w, bh);
+    if (on) { x.strokeStyle = '#d6a948'; x.lineWidth = 2 * dpr; x.strokeRect(x0 + dpr, top + dpr, w - 2 * dpr, bh - 2 * dpr); }
+    if (w > 46 * dpr) { x.fillStyle = on ? '#f3ede0' : '#cfc6b4'; x.save(); x.beginPath(); x.rect(x0, top, w, bh); x.clip(); x.fillText('Vers ' + v.n, x0 + 6 * dpr, top + bh / 2); x.restore(); } });
+  // sound
+  const n = Math.max(40, Math.floor(CW / (3 * dpr))), pk = stripPeaks(n), mid = top + bh + (CH - top - bh) / 2, hh = (CH - top - bh) / 2 - 4 * dpr;
+  x.fillStyle = '#8a6f35';
+  for (let i = 0; i < n; i++) { const h = Math.max(1, pk[i] * hh); x.fillRect(i * CW / n, mid - h, Math.max(1, CW / n - dpr), 2 * h); }
+  if (t >= 0) { x.fillStyle = '#f3ede0'; x.fillRect(X(t) - dpr, 0, 2 * dpr, CH); }
+}
+addEventListener('resize', () => drawStrip(-1));
 
 // ---------------- canvas ----------------
 const cv = $('#cv'), g = cv.getContext('2d');
@@ -2068,9 +2163,10 @@ function resize(qPreview) {
 }
 function fitStage() {
   const wide = innerWidth >= 900;
-  const maxH = wide ? innerHeight - 160 : Math.min(innerHeight * 0.5, 560), maxW = wide ? 640 : innerWidth - 28;
+  const maxH = wide ? innerHeight - 260 : Math.max(170, Math.min(innerHeight * 0.34, 330)), maxW = wide ? 640 : innerWidth - 28;
   const k = Math.min(maxW / W, maxH / H);
   $('#wrap').style.width = Math.round(W * k) + 'px'; $('#wrap').style.height = Math.round(H * k) + 'px';
+  document.documentElement.style.setProperty('--lefth', (wide ? 0 : $('#left').offsetHeight) + 'px');   // content scrolled into view stays below the preview
 }
 addEventListener('resize', fitStage);
 
@@ -2274,7 +2370,7 @@ function render(t, live) {
   // fade out at the end
   if (TOTAL && t > TOTAL - 0.8) { g.fillStyle = `rgba(0,0,0,${ease((t - (TOTAL - 0.8)) / 0.8)})`; g.fillRect(0, 0, W, H); }
 }
-function draw0() { curClip = -1; lastV = null; prevClip = -1; const t = TIMELINE[0] ? TIMELINE[0].start + 0.6 : 0; render(t, false); }
+function draw0() { curClip = -1; lastV = null; prevClip = -1; const t = TIMELINE[0] ? TIMELINE[0].start + 0.6 : 0; render(t, false); if (!running) drawStrip(-1); }
 
 let fontReady = false;
 async function loadFont() {
@@ -2408,6 +2504,7 @@ async function prepare() {
   }
   status('');
   $('#verseInfo').textContent = `${curSurah().englishName} ${S.from}–${S.to} · ${VERSES.length} vers · ${TOTAL.toFixed(1)} s`;
+  updateHeader(); drawStrip(-1);
 }
 $('#btnLoad').onclick = async () => {
   if (loadBusy) { toast('Verserna laddas redan – vänta lite.'); return; }
@@ -2452,7 +2549,7 @@ async function run(record) {
   if (rec) rec.start(500);
   let raf = 0, stopped = false;
   const btn = record ? $('#btnExport') : $('#btnPlay'), other = record ? $('#btnPlay') : $('#btnExport');
-  const label = btn.textContent; btn.textContent = '■ Stoppa'; other.disabled = true;
+  const label = btn.textContent; btn.textContent = record ? '■ Stoppa' : '■'; other.disabled = true;
   let finish = async (complete) => {
     if (stopped) return; stopped = true; cancelAnimationFrame(raf);
     srcs.forEach(s => { try { s.stop(); } catch (e) {} }); media().forEach(clipPause);
@@ -2471,7 +2568,7 @@ async function run(record) {
           status(''); }
         deliver(out); }
     }
-    draw0();
+    draw0(); drawStrip(-1);
   };
   running = {stop: () => finish(false)};
   const onHide = () => { if (document.hidden && record && !stopped) { finish(false); toast('Inspelningen avbröts eftersom appen lämnades. Håll appen öppen tills videon är klar.', 7000); } };
@@ -2483,6 +2580,7 @@ async function run(record) {
     const t = c.currentTime - t0 - lat;
     if (!now || now - lastDraw >= 31) { lastDraw = now || 0; if (coverFrame && t < COVER_T) drawCoverFrame(); else render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
     if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', t / TOTAL); }
+    if (!loop.u || now - loop.u > 120) { loop.u = now; drawStrip(t); }
     if (t >= TOTAL) { finish(true); return; }
     raf = requestAnimationFrame(loop);
   };
@@ -2541,7 +2639,7 @@ function deliver(blob) {
     </div>
     ${ext === 'webm' ? '<p class="note">Den här gången blev det WebM. Det fungerar på YouTube och TikTok. Instagram vill ha MP4, så öppna appen i Chrome eller Safari om du behöver det.</p>' : ''}`;
   if (canShare) $('#btnShare').onclick = () => navigator.share({files: [file], title: name}).catch(() => {});
-  document.querySelector('nav button[data-tab="t4"]').click();
+  $('#btnToExport').click();
   toast('Videon är klar!');
 }
 
@@ -2734,7 +2832,7 @@ bindInput('coverTitle', 'coverTitle', null, drawCover); bindInput('coverSeries',
 bindInput('coverNo', 'coverNo', null, drawCover); bindInput('coverInVideo', 'coverInVideo', null); bindInput('coverAuto', 'coverAuto', null); bindInput('coverZones', 'coverZones', null, drawCover);
 $('#coverImg').onchange = e => { const f = e.target.files[0]; if (!f) return; const im = new Image();
   im.onload = () => { coverImg = im; drawCover(); }; im.src = URL.createObjectURL(f); };
-document.querySelector('nav button[data-tab="t4"]').addEventListener('click', () => setTimeout(drawCover, 0));
+$('#btnToExport').addEventListener('click', () => setTimeout(drawCover, 0));
 async function coverForVideo() {
   try { await Promise.all([document.fonts.load('700 80px Amiri', 'سورة'), document.fonts.load('700 60px "Playfair Display"', 'Åäö'), document.fonts.load('600 40px Inter'), document.fonts.load('800 40px Inter')]); } catch (e) {}
   const c2 = document.createElement('canvas'); c2.width = 1080; c2.height = 1920; drawCoverTo(c2); return c2;
@@ -2826,7 +2924,7 @@ $('#btnBanner').onclick = async () => { const {out, parts} = await bannerFiles()
 if (navigator.canShare && navigator.canShare({files: [new File([''], 'x.png', {type: 'image/png'})]})) {
   $('#btnBannerShare').style.display = ''; $('#btnBannerShare').onclick = async () => { const {out, parts} = await bannerFiles();
     navigator.share({files: out, title: 'Banner'}).then(() => bannerDone(parts), () => {}); }; }
-document.querySelector('nav button[data-tab="t4"]').addEventListener('click', () => setTimeout(drawBannerPrev, 0));
+$('#btnToExport').addEventListener('click', () => setTimeout(drawBannerPrev, 0));
 
 // ---------------- Idéer: popular Shorts, hashtags, trend links ----------------
 const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mn' : n >= 1e3 ? Math.round(n / 1e3) + ' tn' : String(n);
@@ -2904,6 +3002,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-09', [
+    'Nytt utseende: förhandsvisningen ligger överst med en tidslinje där du ser verserna och ljudet. Flikarna Ljud, Text, Bakgrund, Synk och Idéer ligger längst ner, och Exportera uppe till höger. Synk-fliken samlar allt för att kolla och rätta synken.',
     'Nytt: "Kolla synken" under din ljudfil visar hur många ord AI:n är säker på, och de få orange orden du bör lyssna på. Tryck "Lyssna och rätta" så öppnas synk-redigeraren precis vid ordet.',
     'Mycket bättre synk med egen ljudfil: en ny AI tränad på Koranrecitation (26 MB) lyssnar på hela filen, hittar rätt sura och verser och lägger varje ord exakt där qarin säger det, även med eko, musik eller brus. Texten byts när ordet börjar och "Markera ordet" följer qarin ord för ord.',
     'Nytt: "Exakt synk ord för ord" överst i qari-listan (Mishari al-Afasy, al-Minshawi, al-Husary, Abdul Basit, as-Sudais med flera). Quran.com har mätt när qarin börjar varje ord, så texten byts och orden lyser precis när han läser dem.',
@@ -2968,7 +3067,7 @@ window.addEventListener('focus', checkUpdate); window.addEventListener('pageshow
 setInterval(checkUpdate, 5 * 60 * 1000); setTimeout(checkUpdate, 5000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 resize();
-loadFont().then(draw0);
+loadFont().then(draw0); syncTabInfo();
 loadSurahs();
 buildReciters();
 loadMQ();
