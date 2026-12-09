@@ -91,6 +91,25 @@ header .btn.primary{flex:0 0 auto;min-height:40px;padding:0 16px;border-radius:2
 .playbtn{width:48px;height:48px;border-radius:24px;border:0;background:var(--ink);color:#0d0c0a;font-size:18px;cursor:pointer;display:grid;place-items:center}
 #strip{display:block;width:calc(100% - 24px);height:64px;margin:0 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
 h2.sec{font-size:17px;margin:6px 0 4px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.card>b{display:block;font-size:15px;margin-bottom:2px}
+.cardhd{display:flex;justify-content:space-between;align-items:center;gap:8px}.cardhd b{font-size:15px}
+.mini{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:transparent;color:var(--acc);font:600 13px Inter,sans-serif;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--bg);border-radius:12px;padding:3px}
+.seg .chip{border:0;background:transparent;color:var(--mute);border-radius:10px;min-height:40px;font-weight:600}
+.seg .chip.on{background:var(--acc);color:#1a0f02}
+.anims{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.anims button{padding:0;border:2px solid transparent;border-radius:12px;background:none;color:var(--mute);font:600 11px Inter,sans-serif;cursor:pointer;text-align:center}
+.anims button canvas{display:block;width:100%;aspect-ratio:9/16;height:auto;border-radius:10px}
+.anims button span{display:block;padding:4px 0 2px;line-height:1.2}
+.anims button.on{border-color:var(--acc);color:var(--ink)}
+.swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px}
+.swatches button{background:none;border:0;padding:0;color:var(--mute);font:600 10px Inter,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
+.swatches i{display:block;width:100%;aspect-ratio:1;border-radius:50%;border:2px solid var(--line)}
+.swatches button.on i{border-color:var(--acc);outline:2px solid var(--acc);outline-offset:2px}
+.swatches button.on{color:var(--ink)}
+details#fxBox summary{display:flex;justify-content:space-between;align-items:center;min-height:46px;cursor:pointer;font-size:14px;list-style:none;border-top:1px solid var(--line);margin-top:10px}
+details#fxBox summary span{color:var(--mute);font-size:13px}
 nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 @media (max-width:899px){
@@ -183,18 +202,18 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
 </section>
 
 <section class="tab" id="t2">
-  <label class="f">Min stil</label>
-  <div class="chips" id="styleChips"></div>
-  <button class="btn" id="btnStyleSave" style="width:100%;margin-top:8px">💾 Spara utseendet som en stil</button>
-  <p class="note">En stil sparar färgmall, bakgrundens inställningar, typsnitt och text, vattenmärke, format, ljudeffekter och omslagsmall. Tryck på en stil för att använda den, och på × för att ta bort den.</p>
-  <label class="f">Mall</label>
-  <div class="tpl" id="templates"></div>
-  <label class="f">Bakgrund</label>
-  <div class="chips" id="bgMode">
-    <button class="chip on" data-v="builtin">Animerad (inbyggd)</button>
-    <button class="chip" data-v="clips">Videoklipp</button>
-    <button class="chip" data-v="own">Egna bilder/videor</button>
+  <div class="card">
+    <div class="cardhd"><b>Min stil</b><button class="mini" id="btnStyleSave">+ Spara nuvarande</button></div>
+    <div class="chips" id="styleChips"></div>
   </div>
+  <div class="card">
+    <b>Bakgrund</b>
+    <div class="chips seg" id="bgMode">
+      <button class="chip on" data-v="builtin">Animerad</button>
+      <button class="chip" data-v="clips">Videoklipp</button>
+      <button class="chip" data-v="own">Egna</button>
+    </div>
+    <div class="anims" id="anims"></div>
   <div id="ownBox" style="display:none">
     <label class="btn" style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:10px;cursor:pointer">📁 Välj bilder eller videor från telefonen
       <input type="file" id="ownFiles" accept="image/*,video/*" multiple style="display:none"></label>
@@ -216,15 +235,20 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
     <div class="grid" id="results"></div>
     <button class="btn" id="btnMore" style="width:100%;margin-top:10px;display:none">Visa fler</button>
   </div>
-  <div id="fxBox" style="display:none">
-    <label class="f">Oskärpa på bakgrunden</label>
-    <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
-    <label class="f">Zooma in bakgrunden</label>
-    <div class="range"><input type="range" id="zoom" min="1" max="1.6" step="0.05" value="1"><output id="zoomO">100%</output></div>
-    <div class="switch"><span>Långsam rörelse på bilder (filmisk)</span><input type="checkbox" id="kenBurns" checked></div>
+    <label class="f">Mörka ner bakgrunden</label>
+    <div class="range"><input type="range" id="dim" min="0" max="0.85" step="0.05" value="0.45"><output id="dimO">45%</output></div>
+    <details id="fxBox" style="display:none"><summary>Justera bilden <span>Oskärpa, zoom, rörelse ›</span></summary>
+      <label class="f">Oskärpa på bakgrunden</label>
+      <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
+      <label class="f">Zooma in bakgrunden</label>
+      <div class="range"><input type="range" id="zoom" min="1" max="1.6" step="0.05" value="1"><output id="zoomO">100%</output></div>
+      <div class="switch"><span>Långsam rörelse på bilder (filmisk)</span><input type="checkbox" id="kenBurns" checked></div>
+    </details>
   </div>
-  <label class="f">Mörka ner bakgrunden</label>
-  <div class="range"><input type="range" id="dim" min="0" max="0.85" step="0.05" value="0.45"><output id="dimO">45%</output></div>
+  <div class="card">
+    <b>Färgmall</b>
+    <div class="swatches" id="templates"></div>
+  </div>
 </section>
 
 <section class="tab" id="t3">
@@ -517,7 +541,7 @@ const FONTS = [
 ];
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
-  template:'yaqiin', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
+  template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
   favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
@@ -686,7 +710,7 @@ bindInput('showSurah', 'showSurah', null, draw0); bindInput('aiSync', 'aiSync', 
 bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
 bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
 chips('audioMode', 'audioMode', () => { showAudioMode(); invalidate(); });
-const bgBoxes = () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none'; $('#ownBox').style.display = S.bgMode === 'own' ? 'block' : 'none';
+const bgBoxes = () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none'; $('#ownBox').style.display = S.bgMode === 'own' ? 'block' : 'none'; $('#anims').style.display = S.bgMode === 'builtin' ? '' : 'none';
   $('#fxBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; };
 chips('bgMode', 'bgMode', () => { bgBoxes(); curClip = -1; draw0(); });
 bindInput('blur', 'blur', v => v + ' px', draw0); bindInput('zoom', 'zoom', v => Math.round(v * 100) + '%', draw0); bindInput('kenBurns', 'kenBurns', null, draw0);
@@ -714,10 +738,10 @@ function showAudioMode() { $('#onlineBox').style.display = S.audioMode === 'onli
 showAudioMode();
 
 $('#templates').innerHTML = Object.entries(TEMPLATES).map(([k, t]) =>
-  `<button data-v="${k}" style="background:linear-gradient(${t.top},${t.bot})"><span style="color:${t.hl}">${esc(t.name)}</span></button>`).join('');
+  `<button data-v="${k}"><i style="background:linear-gradient(${t.top},${t.bot});box-shadow:inset 0 0 0 3px ${t.hl}55"></i><span>${esc(t.name)}</span></button>`).join('');
 const setTpl = () => $('#templates').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.template));
 setTpl();
-$('#templates').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.template = b.dataset.v; setTpl(); save(); draw0(); };
+$('#templates').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.template = b.dataset.v; setTpl(); save(); draw0(); renderAnims(); };
 
 $('#btnSettings').onclick = () => $('#dlgSettings').showModal();
 $('#btnCloseSettings').onclick = () => $('#dlgSettings').close();
@@ -1104,7 +1128,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09q';
+const APP_VER = '2026-12-09r';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2170,33 +2194,196 @@ function fitStage() {
 }
 addEventListener('resize', fitStage);
 
-const PARTS = Array.from({length: 46}, (_, i) => ({x: (i * 0.6180339) % 1, y: (i * 0.4142135) % 1, r: 1 + (i % 5) * 0.7, sp: 0.012 + (i % 7) * 0.004, ph: i * 1.7}));
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
 const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
-function drawBuiltin(t, T) {
-  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, T.top); gr.addColorStop(1, T.bot);
-  g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  const cx = W * (0.5 + 0.08 * Math.sin(t * 0.15)), cy = H * (0.62 + 0.03 * Math.cos(t * 0.11));
-  const rg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.55);
-  rg.addColorStop(0, hexA(T.glow, T.lightBg ? 0.55 : 0.28)); rg.addColorStop(1, hexA(T.glow, 0));
-  g.fillStyle = rg; g.fillRect(0, 0, W, H);
-  // soft light rays
-  g.save(); g.translate(cx, -H * 0.1); g.globalCompositeOperation = T.lightBg ? 'source-over' : 'lighter';
-  for (let i = 0; i < 5; i++) {
-    const a = -0.35 + i * 0.17 + 0.04 * Math.sin(t * 0.3 + i);
-    g.rotate(0); g.beginPath(); g.moveTo(0, 0);
-    g.lineTo(Math.sin(a - 0.03) * H * 1.3, Math.cos(a - 0.03) * H * 1.3); g.lineTo(Math.sin(a + 0.03) * H * 1.3, Math.cos(a + 0.03) * H * 1.3);
-    g.closePath(); g.fillStyle = hexA(T.glow, 0.035 + 0.02 * Math.sin(t * 0.5 + i * 2)); g.fill();
+// ---------------- Animated backgrounds, drawn on the phone frame by frame. Colours come from the colour template (T). ----------------
+const ANIMS = [
+  ['voice', 'Följer rösten'], ['rain', 'Regn på fönster'], ['clouds', 'Moln'], ['night', 'Natthimmel'],
+  ['mosque', 'Moské i natten'], ['lanterns', 'Lyktor'], ['pattern', 'Islamiskt mönster'], ['flow', 'Färgvåg'],
+];
+const rnd = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+const LAYERS = new Map();
+function layer(key, w, h, draw) {                 // drawn once, reused every frame
+  const k = key + '|' + Math.round(w) + 'x' + Math.round(h); let c = LAYERS.get(k);
+  if (!c) { c = mkCanvas(w, h); draw(c.getContext('2d'), c.width, c.height); LAYERS.set(k, c); if (LAYERS.size > 40) LAYERS.delete(LAYERS.keys().next().value); }
+  return c;
+}
+function skyFill(x, w, h, T, k = 1) {
+  const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, T.top); gr.addColorStop(1, T.bot);
+  x.fillStyle = gr; x.fillRect(0, 0, w, h);
+  if (k < 1) { x.fillStyle = `rgba(0,0,0,${1 - k})`; x.fillRect(0, 0, w, h); }
+}
+const glowAt = (x, cx, cy, r, col, a) => { const g2 = x.createRadialGradient(cx, cy, 0, cx, cy, r); g2.addColorStop(0, hexA(col, a)); g2.addColorStop(1, hexA(col, 0)); x.fillStyle = g2; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); };
+
+// How loud the recitation is at time t of the video (0..1), smoothed so the picture breathes with the voice.
+let LVL = {key: '', a: null};
+function audioAt(t) {
+  if (S.audioMode === 'upload' && uploadBuf) return [uploadBuf, trimA + t - 0.4];
+  for (const p of TIMELINE) if (t >= p.v0 && AUDIO[p.vi] && t < p.v0 + AUDIO[p.vi].duration) return [AUDIO[p.vi], t - p.v0];
+  return null;
+}
+function levelAt(t) {
+  const key = [TOTAL, TIMELINE.length, AUDIO.length, S.audioMode, trimA, trimB, uploadBuf && uploadBuf.length].join('|');
+  if (LVL.key !== key) {
+    const n = Math.max(1, Math.ceil((TOTAL || 0) * 25)), raw = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const r = audioAt(i / 25); if (!r) continue; const [b, sec] = r, d = b.getChannelData(0), i0 = Math.floor(sec * b.sampleRate), w = Math.floor(0.04 * b.sampleRate);
+      let s = 0, c = 0; for (let j = Math.max(0, i0); j < Math.min(d.length, i0 + w); j += 8) { s += d[j] * d[j]; c++; } raw[i] = c ? Math.sqrt(s / c) : 0; }
+    const srt = Array.from(raw).sort((a, b) => a - b), top = srt[Math.floor(n * 0.95)] || 1e-4, a = new Float32Array(n); let v = 0;
+    for (let i = 0; i < n; i++) { const x = Math.min(1, raw[i] / top); v += (x - v) * (x > v ? 0.45 : 0.08); a[i] = v; }
+    LVL = {key, a};
   }
-  g.restore();
-  const s = Math.min(W, H) / 720;
-  PARTS.forEach(p => {
-    const y = ((p.y - t * p.sp) % 1 + 1) % 1, x = p.x + 0.02 * Math.sin(t * 0.5 + p.ph);
-    const a = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.3 + p.ph));
-    g.beginPath(); g.arc(x * W, y * H, p.r * s * 1.6, 0, 6.283); g.fillStyle = hexA(T.particles, a * (T.lightBg ? 0.9 : 0.8)); g.fill();
+  if (!LVL.a || !LVL.a.length || !TOTAL) return 0.35 + 0.25 * Math.sin(t * 2.1) * Math.sin(t * 0.7);   // nothing loaded: breathe gently
+  return LVL.a[Math.min(LVL.a.length - 1, Math.max(0, Math.floor(t * 25)))];
+}
+function cloudLayer(seed, w, h, col, a) {
+  return layer('cloud' + seed + col + a, w, h, (x, cw, ch) => {
+    for (let i = 0; i < 26; i++) { const cx = rnd(seed * 100 + i) * cw, cy = ch * (0.35 + 0.3 * rnd(seed * 200 + i)), r = ch * (0.18 + 0.22 * rnd(seed * 300 + i));
+      for (const dx of [-cw, 0, cw]) glowAt(x, cx + dx, cy, r, col, a); }
   });
 }
+function starLayer(w, h, n) {
+  return layer('stars' + n, w, h, (x, cw, ch) => { const s = Math.min(cw, ch) / 720;
+    for (let i = 0; i < n; i++) { x.beginPath(); x.arc(rnd(i) * cw, rnd(i + 999) * ch, (0.4 + 1.3 * rnd(i + 555) ** 3) * s * 1.6, 0, 6.283);
+      x.fillStyle = `rgba(255,250,235,${0.25 + 0.6 * rnd(i + 77)})`; x.fill(); } });
+}
+function moon(x, cx, cy, r, T) {
+  glowAt(x, cx, cy, r * 4, T.glow, 0.22);
+  const m = layer('moon', r * 2.4, r * 2.4, (y, w) => { const c = w / 2;
+    y.fillStyle = '#f7efd8'; y.beginPath(); y.arc(c, c, r, 0, 6.283); y.fill();
+    y.globalCompositeOperation = 'destination-out'; y.beginPath(); y.arc(c + r * 0.45, c - r * 0.2, r * 0.92, 0, 6.283); y.fill(); });
+  x.drawImage(m, cx - m.width / 2, cy - m.height / 2);
+}
+const ANIM_DRAW = {
+  // light and sound waves that swell when the reciter recites and settle in his pauses
+  voice(x, w, h, t, T) {
+    skyFill(x, w, h, T); const s = Math.min(w, h) / 720, L = levelAt(t);
+    glowAt(x, w / 2, h * 0.5, Math.max(w, h) * (0.36 + 0.26 * L), T.glow, (T.lightBg ? 0.3 : 0.24) + 0.4 * L);
+    x.save(); x.globalCompositeOperation = T.lightBg ? 'source-over' : 'lighter';
+    for (let k = 0; k < 4; k++) {
+      x.beginPath(); const y0 = h * 0.8, amp = h * 0.06 * (0.15 + L) * (1 - k * 0.2);
+      for (let i = 0; i <= 80; i++) { const u = i / 80, env = Math.sin(Math.PI * u) ** 1.5;
+        const y = y0 + amp * env * Math.sin(u * 9 + t * (1.4 + k * 0.5) + k * 2) * Math.sin(u * 3.1 - t * 0.6 + k);
+        i ? x.lineTo(u * w, y) : x.moveTo(0, y); }
+      x.strokeStyle = hexA(T.hl, 0.7 - k * 0.14); x.lineWidth = (3.2 - k * 0.6) * s; x.stroke();
+    }
+    for (let k = 0; k < 3; k++) {                      // rings that grow outward
+      const ph = ((t * 0.25 + k / 3) % 1), r = Math.min(w, h) * (0.18 + 0.5 * ph);
+      x.beginPath(); x.arc(w / 2, h * 0.5, r, 0, 6.283); x.strokeStyle = hexA(T.hl, (1 - ph) * 0.25 * (0.3 + L)); x.lineWidth = 2.5 * s; x.stroke();
+    }
+    x.restore();
+  },
+  // rain running down a window, evening city lights behind it
+  rain(x, w, h, t, T) {
+    x.drawImage(layer('rainbg' + T.top + T.glow, w, h, (y, cw, ch) => { skyFill(y, cw, ch, T, T.lightBg ? 1 : 0.85);
+      const cols = [T.glow, T.hl, T.particles];
+      for (let i = 0; i < 30; i++) glowAt(y, rnd(i + 40) * cw, ch * (0.25 + 0.7 * rnd(i + 90)), Math.min(cw, ch) * (0.05 + 0.13 * rnd(i + 3)), cols[i % 3], 0.18 + 0.3 * rnd(i + 7)); }), 0, 0);
+    const s = Math.min(w, h) / 720;
+    x.drawImage(layer('drops', w, h, (y, cw, ch) => { const k = Math.min(cw, ch) / 720;
+      for (let i = 0; i < 170; i++) { const dx = rnd(i + 300) * cw, dy = rnd(i + 600) * ch, r = (1.2 + 4 * rnd(i + 900) ** 2) * k * 1.4;
+        y.beginPath(); y.ellipse(dx, dy, r * 0.85, r, 0, 0, 6.283); y.fillStyle = 'rgba(0,0,0,0.22)'; y.fill(); y.strokeStyle = 'rgba(255,255,255,0.18)'; y.lineWidth = 0.8 * k; y.stroke();
+        y.beginPath(); y.arc(dx - r * 0.3, dy - r * 0.35, r * 0.35, 0, 6.283); y.fillStyle = 'rgba(255,255,255,0.45)'; y.fill(); } }), 0, 0);
+    for (let i = 0; i < 12; i++) {                      // drops that run down
+      const sp = (60 + 140 * rnd(i + 50)) * s, len = (30 + 90 * rnd(i + 51)) * s, span = h + len * 2;
+      const y = ((rnd(i + 52) * span + t * sp) % span) - len, xx = rnd(i + 53) * w + 4 * s * Math.sin(t * 0.7 + i), r = (2.5 + 2.5 * rnd(i + 54)) * s;
+      const tr = x.createLinearGradient(0, y - len, 0, y); tr.addColorStop(0, 'rgba(255,255,255,0)'); tr.addColorStop(1, 'rgba(255,255,255,0.22)');
+      x.fillStyle = tr; x.fillRect(xx - r * 0.35, y - len, r * 0.7, len);
+      x.beginPath(); x.ellipse(xx, y, r * 0.8, r, 0, 0, 6.283); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fill();
+      x.beginPath(); x.arc(xx - r * 0.3, y - r * 0.3, r * 0.4, 0, 6.283); x.fillStyle = 'rgba(255,255,255,0.6)'; x.fill();
+    }
+  },
+  // slow clouds drifting past, sunlight behind them
+  clouds(x, w, h, t, T) {
+    skyFill(x, w, h, T); glowAt(x, w * 0.68, h * 0.28, Math.max(w, h) * 0.5, T.glow, T.lightBg ? 0.5 : 0.3);
+    const col = T.lightBg ? '#ffffff' : T.glow;
+    [[1, 0.02, 0.45, 0.10, 0.05], [2, 0.42, 0.5, 0.16, 0.07], [3, 0.7, 0.4, 0.24, 0.09]].forEach(([seed, y0, hh, sp, a]) => {
+      const L = cloudLayer(seed, w, h * hh, col, T.lightBg ? a * 4 : a), off = (t * sp * w * 0.04) % w;
+      x.drawImage(L, -off, h * y0); x.drawImage(L, w - off, h * y0); });
+  },
+  // a slowly turning starry sky with a crescent moon
+  night(x, w, h, t, T) {
+    skyFill(x, w, h, T, T.lightBg ? 1 : 0.75); glowAt(x, w * 0.5, h * 1.05, Math.max(w, h) * 0.7, T.glow, 0.18);
+    const st = starLayer(w, h, 260), off = (t * 3) % h;
+    x.globalAlpha = T.lightBg ? 0.35 : 1; x.drawImage(st, 0, off - h); x.drawImage(st, 0, off); x.globalAlpha = 1;
+    const s = Math.min(w, h) / 720;
+    for (let i = 0; i < 40; i++) { const a = 0.5 + 0.5 * Math.sin(t * (1 + rnd(i + 5)) * 2 + i); if (a < 0.6) continue;
+      x.beginPath(); x.arc(rnd(i + 1300) * w, ((rnd(i + 1700) * h + off) % h), 1.8 * s, 0, 6.283); x.fillStyle = `rgba(255,248,225,${(a - 0.6) * 2})`; x.fill(); }
+    moon(x, w * 0.74, h * 0.2, 44 * s, T);
+    const L = cloudLayer(9, w, h * 0.3, T.lightBg ? '#ffffff' : T.text, 0.06), o2 = (t * 0.008 * w) % w;
+    x.drawImage(L, -o2, h * 0.6); x.drawImage(L, w - o2, h * 0.6);
+  },
+  // a mosque under the night sky, its windows glowing softly
+  mosque(x, w, h, t, T) {
+    ANIM_DRAW.night(x, w, h, t, T);
+    const s = Math.min(w, h) / 720, sil = layer('mosque' + T.bot, w, h * 0.42, (y, cw, ch) => {
+      const k = cw / 720, base = ch, col = T.lightBg ? 'rgba(60,45,25,0.85)' : 'rgba(4,4,6,0.92)'; y.fillStyle = col;
+      const dome = (cx, r, by) => { y.beginPath(); y.moveTo(cx - r, by); y.bezierCurveTo(cx - r, by - r * 1.25, cx - r * 0.15, by - r * 1.45, cx, by - r * 1.75);
+        y.bezierCurveTo(cx + r * 0.15, by - r * 1.45, cx + r, by - r * 1.25, cx + r, by); y.fill(); y.fillRect(cx - 1.5 * k, by - r * 2.05, 3 * k, r * 0.35);
+        y.beginPath(); y.arc(cx, by - r * 2.12, 5 * k, 0, 6.283); y.fill(); };
+      const minaret = (cx, top) => { y.fillRect(cx - 9 * k, top, 18 * k, base - top); y.fillRect(cx - 14 * k, top + 40 * k, 28 * k, 7 * k);
+        y.beginPath(); y.moveTo(cx - 10 * k, top); y.lineTo(cx, top - 34 * k); y.lineTo(cx + 10 * k, top); y.fill(); };
+      y.fillRect(0, base - ch * 0.22, cw, ch * 0.22);
+      y.fillRect(cw * 0.25, base - ch * 0.42, cw * 0.5, ch * 0.42);
+      dome(cw / 2, cw * 0.15, base - ch * 0.42); dome(cw * 0.3, cw * 0.07, base - ch * 0.3); dome(cw * 0.7, cw * 0.07, base - ch * 0.3);
+      y.fillRect(cw * 0.22, base - ch * 0.3, cw * 0.16, ch * 0.3); y.fillRect(cw * 0.62, base - ch * 0.3, cw * 0.16, ch * 0.3);
+      minaret(cw * 0.12, base - ch * 0.82); minaret(cw * 0.88, base - ch * 0.82);
+    });
+    const top = h - sil.height; glowAt(x, w / 2, h * 0.86, Math.max(w, h) * 0.55, T.glow, 0.35); x.drawImage(sil, 0, top);
+    const glow = 0.55 + 0.25 * Math.sin(t * 0.9);       // windows: arches lit from inside
+    for (let i = 0; i < 5; i++) { const cx = w * (0.34 + i * 0.08), wy = top + sil.height * 0.72, ww = 12 * s, wh = 30 * s;
+      x.beginPath(); x.moveTo(cx - ww, wy + wh); x.lineTo(cx - ww, wy); x.quadraticCurveTo(cx - ww, wy - ww * 1.4, cx, wy - ww * 1.6); x.quadraticCurveTo(cx + ww, wy - ww * 1.4, cx + ww, wy); x.lineTo(cx + ww, wy + wh); x.closePath();
+      x.fillStyle = hexA(T.glow, glow * (0.8 + 0.2 * Math.sin(t * 1.7 + i))); x.fill(); }
+    glowAt(x, w / 2, top + sil.height * 0.75, w * 0.35, T.glow, 0.12 * glow);
+  },
+  // Ramadan lanterns swaying gently at the sides
+  lanterns(x, w, h, t, T) {
+    skyFill(x, w, h, T); glowAt(x, w / 2, h * 0.55, Math.max(w, h) * 0.5, T.glow, T.lightBg ? 0.35 : 0.14);
+    const s = Math.min(w, h) / 720;
+    [[0.09, 0.14, 0.9], [0.25, 0.2, 1.1], [0.75, 0.17, 1.0], [0.91, 0.1, 0.85], [0.17, 0.05, 0.65], [0.84, 0.24, 0.7]].forEach(([px, len, sc], i) => {
+      const ax = w * px, ang = 0.07 * Math.sin(t * 0.8 + i * 1.3), L = h * len, k = s * sc * 1.25;
+      x.save(); x.translate(ax, 0); x.rotate(ang);
+      x.strokeStyle = hexA(T.hl, 0.5); x.lineWidth = 1.2 * s; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, L); x.stroke();
+      const flick = 0.75 + 0.15 * Math.sin(t * 6 + i * 2) + 0.1 * Math.sin(t * 9.7 + i);
+      glowAt(x, 0, L + 38 * k, 120 * k, T.glow, 0.32 * flick);
+      x.fillStyle = hexA(T.hl, 0.95);                    // cap, glass body and bottom
+      x.beginPath(); x.moveTo(-14 * k, L + 14 * k); x.lineTo(0, L); x.lineTo(14 * k, L + 14 * k); x.fill();
+      x.beginPath(); x.moveTo(-20 * k, L + 16 * k); x.lineTo(20 * k, L + 16 * k); x.lineTo(24 * k, L + 40 * k); x.lineTo(18 * k, L + 64 * k); x.lineTo(-18 * k, L + 64 * k); x.lineTo(-24 * k, L + 40 * k); x.closePath();
+      x.fillStyle = hexA(T.glow, 0.55 * flick + 0.2); x.fill(); x.strokeStyle = hexA(T.hl, 0.95); x.lineWidth = 2 * k; x.stroke();
+      x.beginPath(); x.moveTo(0, L + 16 * k); x.lineTo(0, L + 64 * k); x.moveTo(-20 * k, L + 40 * k); x.lineTo(20 * k, L + 40 * k); x.strokeStyle = hexA(T.hl, 0.6); x.lineWidth = 1.2 * k; x.stroke();
+      x.fillStyle = hexA(T.hl, 0.95); x.beginPath(); x.moveTo(-16 * k, L + 64 * k); x.lineTo(16 * k, L + 64 * k); x.lineTo(0, L + 82 * k); x.fill();
+      x.restore();
+    });
+  },
+  // an eight-pointed star pattern that turns slowly while light sweeps across it
+  pattern(x, w, h, t, T) {
+    skyFill(x, w, h, T); const D = Math.hypot(w, h);
+    const P = layer('pat' + T.hl + T.lightBg, D, D, (y, cw) => { const c = cw / 12, k = Math.min(w, h) / 720;
+      y.strokeStyle = hexA(T.hl, T.lightBg ? 0.4 : 0.3); y.lineWidth = 1.6 * k;
+      for (let gx = -1; gx <= 13; gx++) for (let gy = -1; gy <= 13; gy++) { const cx = gx * c, cy = gy * c, r = c * 0.42;
+        for (const rot of [0, Math.PI / 4]) { y.beginPath(); for (let q = 0; q < 4; q++) { const a = rot + q * Math.PI / 2 + Math.PI / 4; q ? y.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)) : y.moveTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); } y.closePath(); y.stroke(); }
+        y.beginPath(); y.arc(cx, cy, r * 0.38, 0, 6.283); y.stroke();
+        y.beginPath(); y.moveTo(cx + r, cy); y.lineTo(cx + c - r, cy); y.moveTo(cx, cy + r); y.lineTo(cx, cy + c - r); y.stroke(); } });
+    x.save(); x.translate(w / 2, h / 2); x.rotate(t * 0.012); x.drawImage(P, -D / 2, -D / 2); x.restore();
+    x.save(); x.globalCompositeOperation = T.lightBg ? 'source-over' : 'lighter';
+    glowAt(x, w * (0.5 + 0.45 * Math.sin(t * 0.13)), h * (0.5 + 0.35 * Math.cos(t * 0.09)), Math.max(w, h) * 0.45, T.glow, T.lightBg ? 0.3 : 0.18); x.restore();
+    const vg = x.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, hexA(T.bot, 0.85));
+    x.fillStyle = vg; x.fillRect(0, 0, w, h);
+  },
+  // soft fields of colour flowing into each other
+  flow(x, w, h, t, T) {
+    skyFill(x, w, h, T); const cols = [T.glow, T.hl, T.particles, T.glow], R = Math.max(w, h) * 0.55;
+    cols.forEach((c, k) => glowAt(x, w * (0.5 + 0.38 * Math.sin(t * 0.06 * (k + 1) + k * 1.7)), h * (0.5 + 0.36 * Math.cos(t * 0.045 * (k + 1.3) + k)), R, c, T.lightBg ? 0.3 : 0.22));
+  },
+};
+function drawBuiltin(t, T) { (ANIM_DRAW[S.anim] || ANIM_DRAW.voice)(g, W, H, t, T); }
+function renderAnims() {
+  const T = TEMPLATES[S.template] || TEMPLATES.standard;
+  $('#anims').innerHTML = ANIMS.map(([k, n]) => `<button data-v="${k}" class="${k === (S.anim || 'voice') ? 'on' : ''}"><canvas width="90" height="160"></canvas><span>${esc(n)}</span></button>`).join('');
+  $('#anims').querySelectorAll('button').forEach(b => { const c = b.querySelector('canvas'); ANIM_DRAW[b.dataset.v](c.getContext('2d'), c.width, c.height, 6, T); });
+}
+$('#anims').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.anim = b.dataset.v; save(); $('#anims').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw0(); };
+
 const BLUR = new Map();      // a picture blurred once, not every frame
 function blurred(img, px) {
   const key = img.src + '|' + px + '|' + W + 'x' + H; let c = BLUR.get(key); if (c) return c;
@@ -2645,7 +2832,7 @@ function deliver(blob) {
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
 const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'showSurah', 'mark', 'showReciter',
-  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg'];
+  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'bgMode', 'anim'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
 function renderStyles() {
@@ -2657,6 +2844,7 @@ function applyStyle(st) {                           // go through the normal con
   STYLE_KEYS.forEach(k => {
     const v = st.s[k]; if (v === undefined || S[k] === v) return;
     if (k === 'template') { const b = $(`#templates button[data-v="${v}"]`); if (b) b.click(); return; }
+    if (k === 'anim') { const b = $(`#anims button[data-v="${v}"]`); if (b) b.click(); return; }
     if (k === 'coverTpl') { const b = $(`#coverTpl button[data-v="${v}"]`); if (b) b.click(); return; }
     const box = $('#' + k);
     if (box && box.classList.contains('chips')) { const c = box.querySelector(`.chip[data-v="${v}"]`); if (c) c.click(); return; }
@@ -3002,6 +3190,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-09', [
+    'Nya animerade bakgrunder: Följer rösten (ljus och vågor som rör sig med qarins röst), Regn på fönster, Moln, Natthimmel, Moské i natten, Lyktor, Islamiskt mönster och Färgvåg. Färgmallen bestämmer färgerna. Bakgrund-fliken har fått nytt utseende.',
     'Nytt utseende: förhandsvisningen ligger överst med en tidslinje där du ser verserna och ljudet. Flikarna Ljud, Text, Bakgrund, Synk och Idéer ligger längst ner, och Exportera uppe till höger. Synk-fliken samlar allt för att kolla och rätta synken.',
     'Nytt: "Kolla synken" under din ljudfil visar hur många ord AI:n är säker på, och de få orange orden du bör lyssna på. Tryck "Lyssna och rätta" så öppnas synk-redigeraren precis vid ordet.',
     'Mycket bättre synk med egen ljudfil: en ny AI tränad på Koranrecitation (26 MB) lyssnar på hela filen, hittar rätt sura och verser och lägger varje ord exakt där qarin säger det, även med eko, musik eller brus. Texten byts när ordet börjar och "Markera ordet" följer qarin ord för ord.',
@@ -3067,7 +3256,7 @@ window.addEventListener('focus', checkUpdate); window.addEventListener('pageshow
 setInterval(checkUpdate, 5 * 60 * 1000); setTimeout(checkUpdate, 5000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 resize();
-loadFont().then(draw0); syncTabInfo();
+loadFont().then(draw0); syncTabInfo(); renderAnims();
 loadSurahs();
 buildReciters();
 loadMQ();
