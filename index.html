@@ -951,7 +951,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09g';
+const APP_VER = '2026-12-09h';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1597,7 +1597,7 @@ function seTapLabel() { const L = seFlat(), x = L[SE.ti]; const b = $('#seTap');
 function seTapStart() { const L = seFlat(); let i = L.findIndex(x => x.a > SE.t + 0.05); if (i < 1) i = i < 0 ? L.length : 1; SE.ti = i; seTapLabel(); }
 function seTapOff() { SE.tap = false; $('#seTap').style.display = 'none'; $('#seSetRow').style.display = ''; $('#seTapMode').textContent = '👆 Tryck i takt – sätt varje ord med ett tryck'; }
 $('#seTapMode').onclick = () => { if (SE.tap) return seTapOff(); SE.tap = true; $('#seTap').style.display = 'block'; $('#seSetRow').style.display = 'none';
-  $('#seTapMode').textContent = 'Avsluta tryck i takt'; seTapStart(); if (!SE.play) { SE.t = Math.max(trimA, SE.t - 2); seStart(); } };
+  $('#seTapMode').textContent = 'Avsluta tryck i takt'; if (!SE.play) SE.t = Math.max(trimA, SE.t - 2); seTapStart(); if (!SE.play) seStart(); };
 $('#seTap').addEventListener('pointerdown', e => { e.preventDefault(); if (!SE.tap) return; const L = seFlat(), i = SE.ti; if (!L[i]) return;
   const x = Math.min(trimB - 0.1, Math.max(L[i - 1].a + 0.08, SE.t - 0.12 * SE.rate)); L[i].a = x;
   for (let m = i + 1; m < L.length; m++) if (L[m].a < L[m - 1].a + 0.08) L[m].a = L[m - 1].a + 0.08;
@@ -2538,7 +2538,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 const NEWS = [
   ['2026-12-09', [
     'Synka text med ljud: nytt läge "Tryck i takt". Ljudet spelas och du trycker på den stora knappen varje gång qarin börjar nästa ord – knappen visar vilket ord som kommer. Inget att dra eller träffa.',
-    'Synka text med ljud: enklare med fingret. Tryck på ett ord (orden står nu i raden) eller en sida för att välja det, dra sedan var som helst i raden – det flyttas lika långt som du drar, och ett ord drar aldrig med sig sidan. ◀ ▶ finjusterar 0,1 s, och + / − zoomar.',
+    'Synka text med ljud: enklare med fingret. Tryck på ett ord (orden står nu i raden) eller en sida för att välja det, dra sedan i raden – det flyttas långsamt så att du träffar rätt, och ett ord drar aldrig med sig sidan. ◀ ▶ finjusterar 0,1 s, och + / − zoomar.',
     'Synka text med ljud: "Byt ord här" och ordraden kan nu också flytta fram nästa text när du är på sidans sista ord.',
     'Nytt: "Synka text med ljud" för egen ljudfil. Spela hela klippet med texten synlig, dra i sidbyten och ord på tidslinjen, eller tryck "Byt sida här" / "Byt ord här" i takt med qarin. Ångra, 0,5× fart och sparas för filen.',
   ]],
