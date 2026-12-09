@@ -369,6 +369,7 @@ a{color:var(--acc2)}
     <button class="btn" id="seTapMode" style="width:100%">👆 Tryck i takt – sätt varje ord med ett tryck</button>
     <button class="btn primary" id="seTap" style="display:none;width:100%;min-height:96px;font-size:18px;line-height:1.35"></button>
     <div class="row" id="seSetRow"><button class="btn" id="seSetPage">Byt sida här</button><button class="btn" id="seSetWord">Byt ord här</button></div>
+    <button class="btn" id="seSpread" style="width:100%">↔ Fördela orden jämnt på den här sidan</button>
     <div class="row"><button class="btn" id="seUndo">↶ Ångra</button><button class="btn" id="seHl">Färga orden: av</button><button class="btn" id="seReset">Återställ</button></div>
   </div>
 </div>
@@ -951,7 +952,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09i';
+const APP_VER = '2026-12-09j';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1576,7 +1577,25 @@ function seCur() { const L = []; TIMELINE.forEach((p, k) => { const ws = p.ar.sp
 function seCommit(L) { const r = upRec(); SE.undo.push(JSON.stringify(r)); if (SE.undo.length > 60) SE.undo.shift();
   r.f = L.map(x => Math.round(x.a * 1000) / 1000); r.p = {}; r.w = {}; upPut(r); buildTimeline(); seDraw(); }
 const seLim = (L, i) => [L[i - 1].a + 0.08, (L[i + 1] ? L[i + 1].a : trimB) - 0.08];
-function seMove(i, a) { const L = seCur(); if (!(i > 0 && i < L.length)) return; const [lo, hi] = seLim(L, i); L[i].a = Math.min(hi, Math.max(lo, a)); seCommit(L); }
+// Move one start. A word start pushes the words it runs into (never blocked by squeezed neighbours) but stays inside its
+// page. A page start stretches the words of the two pages around it, so they keep their places relative to each other.
+function seMoveL(L, i, a) {
+  const G = 0.08, x = L[i], idx = m => L.findIndex(q => q.k === m), first = idx(x.k), nextP = L.findIndex(q => q.k === x.k + 1), last = (nextP < 0 ? L.length : nextP) - 1;
+  const endOf = k => { const n = L.findIndex(q => q.k === k + 1); return n < 0 ? trimB : L[n].a; };
+  if (x.j) { const lo = L[first].a + G * x.j, hi = endOf(x.k) - G * (last - i + 1); L[i].a = Math.min(hi, Math.max(lo, a));
+    for (let m = i + 1; m <= last; m++) if (L[m].a < L[m - 1].a + G) L[m].a = L[m - 1].a + G;
+    for (let m = i - 1; m > first; m--) if (L[m].a > L[m + 1].a - G) L[m].a = L[m + 1].a - G;
+    return; }
+  const pf = idx(x.k - 1), ps = L[pf].a, oldA = x.a, pe = endOf(x.k), lo = ps + G * (i - pf), hi = pe - G * (last - i + 1), na = Math.min(hi, Math.max(lo, a));
+  for (let m = pf + 1; m < i; m++) L[m].a = ps + (L[m].a - ps) * (na - ps) / Math.max(0.01, oldA - ps);
+  for (let m = i + 1; m <= last; m++) L[m].a = na + (L[m].a - oldA) * (pe - na) / Math.max(0.01, pe - oldA);
+  L[i].a = na;
+}
+function seMove(i, a) { const L = seCur(); if (!(i > 0 && i < L.length)) return; seMoveL(L, i, a); seCommit(L); }
+// spread the words of one page by their length between its start and the next page's start
+function seSpread(k) { const L = seCur(), ids = L.map((q, i) => q.k === k ? i : -1).filter(i => i >= 0); if (ids.length < 2) return;
+  const a0 = L[ids[0]].a, n = L.findIndex(q => q.k === k + 1), a1 = n < 0 ? trimB : L[n].a, len = ids.map(i => Math.max(2, L[i].w.replace(/[ً-ٰٟۖ-ۭ\s]/g, '').length + 1)), tot = len.reduce((p, q) => p + q, 0);
+  let c = 0; ids.forEach((i, m) => { L[i].a = a0 + (a1 - a0) * c / tot; c += len[m]; }); seCommit(L); }
 function seNear(a, lim, ok) { const L = seCur(); let best = -1, bd = lim; L.forEach((x, i) => { if (i && ok(x) && Math.abs(x.a - a) < bd) { bd = Math.abs(x.a - a); best = i; } }); return best; }
 function seOpen() {
   if (!uploadBuf || !TIMELINE.length) return toast('Välj en ljudfil och ladda verserna först.');
@@ -1607,6 +1626,7 @@ $('#seTap').addEventListener('pointerdown', e => { e.preventDefault(); if (!SE.t
   const x = Math.min(trimB - 0.1, Math.max(L[i - 1].a + 0.08, SE.t - 0.12 * SE.rate)); L[i].a = x;
   for (let m = i + 1; m < L.length; m++) if (L[m].a < L[m - 1].a + 0.08) L[m].a = L[m - 1].a + 0.08;
   seCommit(L); SE.ti = i + 1; seTapLabel(); if (navigator.vibrate) try { navigator.vibrate(15); } catch (e2) {} });
+$('#seSpread').onclick = () => { seSpread(pageAtA(SE.t)); toast('Orden på sidan är utspridda efter sin längd.'); };
 $('#seUndo').onclick = () => { const u = SE.undo.pop(); if (!u) return toast('Inget att ångra.'); if (SE.tap && SE.ti > 1) { SE.ti--; setTimeout(seTapLabel); } const o = JSON.parse(u), r = upRec(); r.p = o.p || {}; r.w = o.w || {}; r.h = o.h || 0; if (o.f) r.f = o.f; else delete r.f; upPut(r); buildTimeline(); seDraw(); };
 $('#seReset').onclick = () => { const r = upRec(); SE.undo.push(JSON.stringify(r)); r.p = {}; r.w = {}; r.h = 0; delete r.f; upPut(r); buildTimeline(); SE.sel = null; seDraw(); toast('Allt är tillbaka som AI:n placerade det.'); };
 $('#seHl').onclick = () => { S.hlWord = !S.hlWord; const hb = $('#hlWord'); if (hb) hb.checked = S.hlWord; save(); seDraw(); };
@@ -1621,12 +1641,11 @@ $('#seHl').onclick = () => { S.hlWord = !S.hlWord; const hb = $('#hlWord'); if (
   c.addEventListener('pointermove', e => { const d = SE.drag; if (!d) return; const {w, pps} = seGeom(), r = c.getBoundingClientRect(), x = e.clientX - r.left;
     if (d.type === 'pan') SE.t = Math.min(trimB, Math.max(trimA, d.t0 - (x - d.x0) / pps));
     else { if (Math.abs(x - d.x0) > 4) d.moved = true; if (!d.moved) return;
-      const [lo, hi] = seLim(d.L, d.i); d.a = Math.min(hi, Math.max(lo, d.a0 + (x - d.x0) / pps / 4));
-      const f = d.L.map((q, m) => m === d.i ? d.a : q.a); upFlatApply(f); }
+      const L2 = d.L.map(q => Object.assign({}, q)); seMoveL(L2, d.i, d.a0 + (x - d.x0) / pps / 4); d.a = L2[d.i].a; d.f = L2.map(q => q.a); upFlatApply(d.f); }
     seDraw(); });
   const up = () => { const d = SE.drag; SE.drag = null; if (!d) return;
     if (d.type !== 'pan' && !d.moved) { seDraw(); return; }
-    if (d.type === 'edge') seMove(d.i, d.a); else if (d.was) seStart(); };
+    if (d.type === 'edge') { const L = seCur(); if (d.f) d.f.forEach((v, m) => { if (L[m]) L[m].a = v; }); seCommit(L); } else if (d.was) seStart(); };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
   addEventListener('resize', () => { if (SE.open) seDraw(); }); }
 // Own audio file: the AI listens just after each pause near an estimated page change and picks the pause after which
@@ -2540,6 +2559,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-09', [
+    'Synka text med ljud: ihopklämda ord blockerar inte längre. Ett ord knuffar grannarna framför sig, ett sidbyte töjer orden på båda sidorna jämnt, och ny knapp "Fördela orden jämnt på den här sidan" sprider ut ihopklämda ord.',
     'Synka text med ljud är omgjord: när du flyttar ett ord eller ett sidbyte flyttas bara just det – inga andra rutor växer, krymper eller räknas om efteråt. Ångra och Återställ fungerar som förut.',
     'Synka text med ljud: nytt läge "Tryck i takt". Ljudet spelas och du trycker på den stora knappen varje gång qarin börjar nästa ord – knappen visar vilket ord som kommer. Inget att dra eller träffa.',
     'Synka text med ljud: enklare med fingret. Tryck på ett ord (orden står nu i raden) eller en sida för att välja det, dra sedan i raden – det flyttas långsamt så att du träffar rätt, och ett ord drar aldrig med sig sidan. ◀ ▶ finjusterar 0,1 s, och + / − zoomar.',
