@@ -163,6 +163,7 @@ a{color:var(--acc2)}
         <label class="f">Justera textsidorna för hand</label>
         <p class="note" style="margin-top:0">Om texten byter sida för tidigt eller för sent: välj sidan, lyssna och flytta var den börjar. Du kan också dra strecket på vågformen. Det sparas för den här filen.</p>
         <div class="chips" id="upTlPick"></div>
+        <canvas id="upTlPv" width="180" height="320" style="display:block;margin:8px auto 0;height:220px;width:auto;border-radius:10px;border:1px solid var(--line);background:#000"></canvas>
         <canvas id="upTlCv" width="1000" height="160" style="width:100%;height:90px;margin-top:8px;border-radius:10px;background:var(--panel);border:1px solid var(--line);touch-action:none;display:block"></canvas>
         <p class="note" id="upTlInfo" style="margin:6px 0 0;text-align:center"></p>
         <div class="row" style="margin-top:6px" id="upTlNudge">
@@ -946,7 +947,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-08g';
+const APP_VER = '2026-12-09a';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1513,8 +1514,15 @@ function upTlDraw() {
     c.fillStyle = on ? '#f2c45a' : 'rgba(255,255,255,0.35)'; c.fillRect(x - (on ? 2 : 1), 22, on ? 4 : 2, CH - 22);
     c.fillText(String(k + 1), Math.min(CW - 20, Math.max(20, x)), 19); });
   if (upHead >= a && upHead <= b) { c.fillStyle = '#fff'; c.fillRect(X(upHead) - 1, 22, 2, CH - 22); }
+  upPreview(upHead >= 0 ? upHead : upA(upSel) + 0.05);
   const t = upA(upSel) - trimA, words = TIMELINE[upSel].ar.split(/\s+/).slice(0, 3).join(' ');
   $('#upTlInfo').textContent = `Sida ${upSel + 1} börjar vid ${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')} – ”${words} …”`;
+}
+// the video frame at an audio time, shown next to the waveform so the text can be seen while listening
+function upPreview(at) {
+  try { const pv = $('#upTlPv'), w = Math.round(cv.width / 4), h = Math.round(cv.height / 4);
+    if (pv.width !== w || pv.height !== h) { pv.width = w; pv.height = h; }
+    render(0.4 + at - trimA, false); pv.getContext('2d').drawImage(cv, 0, 0, w, h); } catch (e) {}
 }
 function upMove(d, abs, light) {
   const k = upSel, lo = (k > 1 ? upA(k - 1) : trimA) + 0.4, hi = (k + 1 < TIMELINE.length ? upA(k + 1) : trimB) - 0.4;
@@ -2456,6 +2464,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-09', [
+    'Justera textsidorna för hand: en liten förhandsvisning visar nu texten direkt vid vågformen, och spelar med när du trycker "Lyssna på gränsen". Du behöver inte scrolla upp.',
+  ]],
   ['2026-12-08', [
     'Nytt för egen ljudfil: "Justera textsidorna för hand". Välj en sida, lyssna på gränsen och flytta den ±0,2 s eller ±1 s, eller dra strecket på vågformen. Reglaget "Färgen tidigare/senare" flyttar den rullande färgen. Allt sparas för filen.',
     'Bättre synk med egen ljudfil: AI:n lyssnar nu också efter var varje textsida börjar, så texten inte halkar efter mitt i klippet.',
