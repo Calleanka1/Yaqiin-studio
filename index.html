@@ -237,6 +237,20 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
   </div>
     <label class="f">Mörka ner bakgrunden</label>
     <div class="range"><input type="range" id="dim" min="0" max="0.85" step="0.05" value="0.45"><output id="dimO">45%</output></div>
+    <div id="transBox" style="display:none">
+      <label class="f">Övergång mellan klippen</label>
+      <div class="chips" id="trans">
+        <button class="chip" data-v="auto">Blanda</button><button class="chip" data-v="fade">Mjuk toning</button><button class="chip" data-v="black">Genom mörker</button>
+        <button class="chip" data-v="light">Ljusskimmer</button><button class="chip" data-v="zoom">Zooma igenom</button><button class="chip" data-v="slide">Glid</button>
+        <button class="chip" data-v="blur">Suddig toning</button><button class="chip" data-v="star">Stjärnöppning</button>
+      </div>
+      <label class="f">Byt klipp</label>
+      <div class="chips" id="clipEvery"><button class="chip" data-v="page">Vid varje textsida</button><button class="chip" data-v="verse">Vid varje vers</button></div>
+      <div class="switch"><span>Lägg övergången i qarins paus</span><input type="checkbox" id="transPause" checked></div>
+      <label class="f">Övergångens längd</label>
+      <div class="range"><input type="range" id="transDur" min="0.3" max="1.5" step="0.1" value="0.8"><output id="transDurO">0,8 s</output></div>
+      <button class="btn" id="btnTransTry" style="width:100%;margin-top:8px">▶ Visa övergången</button>
+    </div>
     <details id="fxBox" style="display:none"><summary>Justera bilden <span>Oskärpa, zoom, rörelse ›</span></summary>
       <label class="f">Oskärpa på bakgrunden</label>
       <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
@@ -542,7 +556,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -711,8 +725,24 @@ bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'sho
 bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
 chips('audioMode', 'audioMode', () => { showAudioMode(); invalidate(); });
 const bgBoxes = () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'block' : 'none'; $('#ownBox').style.display = S.bgMode === 'own' ? 'block' : 'none'; $('#anims').style.display = S.bgMode === 'builtin' ? '' : 'none';
-  $('#fxBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; };
+  $('#fxBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; $('#transBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; };
 chips('bgMode', 'bgMode', () => { bgBoxes(); curClip = -1; draw0(); });
+chips('trans', 'trans', () => { draw0(); });
+chips('clipEvery', 'clipEvery', () => { curClip = -1; draw0(); });
+bindInput('transPause', 'transPause', null, draw0);
+bindInput('transDur', 'transDur', v => String(v).replace('.', ',') + ' s', draw0);
+// "Visa övergången": play the first clip change once, without sound
+$('#btnTransTry').onclick = () => {
+  if (!TIMELINE.length) return toast('Tryck "Ladda verserna" under Ljud först.');
+  if (media().length < 2) return toast('Välj minst två klipp eller bilder, så finns det något att gå över till.');
+  if (running) return;
+  const dur = Math.max(0.3, +S.transDur || 0.8), key = q => S.clipEvery === 'verse' ? q.vi : q.idx;
+  const nx = TIMELINE.find(q => key(q) !== key(TIMELINE[0])); if (!nx) return toast('Det finns bara en textsida. Välj fler verser eller "Vid varje textsida".');
+  const t0 = Math.max(0, nx.start - (S.transPause !== false ? dur * 0.85 : 0) - 0.6), t1 = t0 + dur + 1.4, w0 = performance.now();
+  curClip = -1; prevClip = -1; render(t0, false);
+  const step = () => { const t = t0 + (performance.now() - w0) / 1000; render(Math.min(t, t1), false); if (t < t1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+};
 bindInput('blur', 'blur', v => v + ' px', draw0); bindInput('zoom', 'zoom', v => Math.round(v * 100) + '%', draw0); bindInput('kenBurns', 'kenBurns', null, draw0);
 bindInput('hlWord', 'hlWord', null, draw0);
 $('#ownFiles').onchange = e => {
@@ -1128,7 +1158,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-09r';
+const APP_VER = '2026-12-10a';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2421,7 +2451,7 @@ function drawVideo(v, alpha, t, since) {
   if (!v) return false;
   const img = v.tagName === 'IMG', vw = img ? v.naturalWidth : v.videoWidth, vh = img ? v.naturalHeight : v.videoHeight;
   if (img ? !v.complete || !vw : v.readyState < 2 || !vw) return false;
-  const bl = S.bgMode === 'builtin' ? 0 : +S.blur || 0, z = S.bgMode === 'builtin' ? 1 : +S.zoom || 1;
+  const bl = (S.bgMode === 'builtin' ? 0 : +S.blur || 0) + XBLUR, z = S.bgMode === 'builtin' ? 1 : +S.zoom || 1;
   // pictures drift slowly (a gentle zoom) so they feel alive; videos move by themselves
   const kb = img && S.kenBurns !== false ? 1 + 0.1 * ease(Math.min(1, (t - (since || 0)) / 20)) : 1.03 + 0.03 * Math.sin(t * 0.05);
   const k = Math.max(W / vw, H / vh) * z * kb * (bl ? 1.04 : 1);
@@ -2520,6 +2550,39 @@ function textLayer(p, T, hw = -1) {
   if (TXL.size > 14) TXL.delete(TXL.keys().next().value);
   return L;
 }
+// ---------------- Transitions between background clips ----------------
+let XBLUR = 0;                                        // extra blur while a transition runs
+const TRANS_MIX = ['fade', 'black', 'light', 'zoom', 'blur', 'star'];   // "Blanda": calm ones, in turn
+function starPath(cx, cy, r, rot) {                  // eight-pointed star (two squares)
+  g.beginPath();
+  for (let i = 0; i < 16; i++) { const a = rot + i * Math.PI / 8, rr = i % 2 ? r * 0.77 : r; i ? g.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)) : g.moveTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+  g.closePath();
+}
+function withXf(f, s, dx, dy) { g.save(); g.translate(W / 2 + (dx || 0), H / 2 + (dy || 0)); g.scale(s, s); g.translate(-W / 2, -H / 2); const r = f(); g.restore(); return r; }
+// k: 0 at the start of the transition, 1 at its end. Returns whether the new clip was drawn.
+function drawTrans(kind, A, B, k, t, live, T) {
+  const dA = () => drawClip(A, 1, t, prevSince, live), e = ease(k), s = Math.min(W, H) / 720;
+  switch (kind) {
+    case 'black': if (k < 0.5) { dA(); g.fillStyle = `rgba(0,0,0,${Math.min(1, k * 2)})`; g.fillRect(0, 0, W, H); return true; }
+      { const ok = drawClip(B, 1, t, clipSwitch, live); g.fillStyle = `rgba(0,0,0,${Math.min(1, (1 - k) * 2)})`; g.fillRect(0, 0, W, H); return ok; }
+    case 'light': { dA(); const ok = drawClip(B, e, t, clipSwitch, live), a = Math.sin(Math.PI * k);
+      g.save(); g.globalCompositeOperation = T.lightBg ? 'source-over' : 'lighter';
+      const x0 = -0.6 * W + 2.2 * W * e, gr = g.createLinearGradient(x0 - W * 0.5, 0, x0 + W * 0.5, H * 0.35);
+      gr.addColorStop(0, hexA(T.glow, 0)); gr.addColorStop(0.5, hexA(T.glow, 0.75 * a)); gr.addColorStop(1, hexA(T.glow, 0));
+      g.fillStyle = gr; g.fillRect(0, 0, W, H); g.fillStyle = hexA(T.glow, 0.18 * a); g.fillRect(0, 0, W, H); g.restore(); return ok; }
+    case 'zoom': withXf(dA, 1 + 0.3 * e); return withXf(() => drawClip(B, e, t, clipSwitch, live), 1.3 - 0.3 * e);
+    case 'slide': { withXf(dA, 1, 0, -H * e); const ok = withXf(() => drawClip(B, 1, t, clipSwitch, live), 1, 0, H * (1 - e));
+      const y = H * (1 - e), sh = g.createLinearGradient(0, y - 40 * s, 0, y); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.45)');
+      g.fillStyle = sh; g.fillRect(0, y - 40 * s, W, 40 * s); return ok; }
+    case 'blur': { XBLUR = Math.round(16 * Math.min(1, k * 1.6)); dA(); XBLUR = Math.round(16 * Math.min(1, (1 - k) * 1.6));
+      const ok = drawClip(B, e, t, clipSwitch, live); XBLUR = 0; return ok; }
+    case 'star': { dA(); const r = Math.hypot(W, H) * 0.62 * e + 1, rot = 0.5 * e;
+      g.save(); starPath(W / 2, H / 2, r, rot); g.clip(); const ok = drawClip(B, 1, t, clipSwitch, live); g.restore();
+      if (k < 0.98) { starPath(W / 2, H / 2, r, rot); g.strokeStyle = hexA(T.hl, 0.85 * (1 - k)); g.lineWidth = 4 * s; g.stroke(); }
+      return ok; }
+    default: dA(); return drawClip(B, e, t, clipSwitch, live);
+  }
+}
 function render(t, live) {
   const T = TEMPLATES[S.template] || TEMPLATES.standard;
   const p = pageAt(t);
@@ -2527,13 +2590,16 @@ function render(t, live) {
   let drawn = false;
   const M = media();
   if (M.length) {
-    const want = p ? p.idx % M.length : 0;
+    // the clip changes with the page or the verse; "in the reciter's pause": it starts early, so it is done when the next words begin
+    const dur = Math.max(0.3, +S.transDur || 0.8), q = S.transPause !== false ? pageAt(t + dur * 0.85) || p : p;
+    const seg = q ? (S.clipEvery === 'verse' ? q.vi : q.idx) : 0, want = seg % M.length;
     if (want !== curClip) { prevSince = clipSwitch; prevClip = curClip; curClip = want; clipSwitch = t;
+      render.kind = S.trans === 'auto' || !S.trans ? TRANS_MIX[seg % TRANS_MIX.length] : S.trans;
       const v = M[curClip]; if (live && v) clipPlay(v); }
-    const k = ease((t - clipSwitch) / 0.8);
+    const k = Math.min(1, Math.max(0, (t - clipSwitch) / dur));
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    if (k < 1 && prevClip >= 0) drawClip(M[prevClip], 1, t, prevSince, live);
-    drawn = drawClip(M[curClip], k < 1 && prevClip >= 0 ? k : 1, t, clipSwitch, live);
+    if (k < 1 && prevClip >= 0) drawn = drawTrans(render.kind || 'fade', M[prevClip], M[curClip], k, t, live, T);
+    else drawn = drawClip(M[curClip], 1, t, clipSwitch, live);
     if (drawn) lastV = M[curClip];
     else if (lastV) drawn = drawClip(lastV, 1, t, prevSince, live);   // new clip not ready yet: keep showing the previous one
     if (k >= 1 && prevClip >= 0) { const pv = M[prevClip]; if (live && pv && pv !== M[curClip]) clipPause(pv); prevClip = -1; }
@@ -2832,7 +2898,7 @@ function deliver(blob) {
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
 const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'showSurah', 'mark', 'showReciter',
-  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'bgMode', 'anim'];
+  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
 function renderStyles() {
@@ -3189,6 +3255,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-10', [
+    'Nya övergångar mellan klippen: Mjuk toning, Genom mörker, Ljusskimmer, Zooma igenom, Glid, Suddig toning, Stjärnöppning, eller Blanda. Välj om klippen byts vid varje textsida eller vers, hur lång övergången är, och låt den läggas i qarins paus så den är klar när nästa ord börjar. Under Bakgrund → Videoklipp eller Egna.',
+  ]],
   ['2026-12-09', [
     'Nya animerade bakgrunder: Följer rösten (ljus och vågor som rör sig med qarins röst), Regn på fönster, Moln, Natthimmel, Moské i natten, Lyktor, Islamiskt mönster och Färgvåg. Färgmallen bestämmer färgerna. Bakgrund-fliken har fått nytt utseende.',
     'Nytt utseende: förhandsvisningen ligger överst med en tidslinje där du ser verserna och ljudet. Flikarna Ljud, Text, Bakgrund, Synk och Idéer ligger längst ner, och Exportera uppe till höger. Synk-fliken samlar allt för att kolla och rätta synken.',
