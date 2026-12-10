@@ -5,7 +5,9 @@
 //   /youtube?q=...&days=7  de mest visade YouTube Shorts (för fliken Idéer), plus vilka hashtaggar de använder
 //   /media?url=...  hämtar video/ljud från godkända sajter och lägger på CORS så att appen får spela in dem
 // Lägg in nycklarna som "Secrets" i Cloudflare: PEXELS_KEY, PIXABAY_KEY och YOUTUBE_KEY.
-// Valfritt: ALLOWED_ORIGIN = adressen till din app (t.ex. https://dittnamn.github.io) så att ingen annan kan använda din Worker.
+// Rekommenderat: ALLOWED_ORIGIN = adressen till din app, t.ex. https://yaqiin-studio.pages.dev
+//   Flera adresser skiljs med komma. En stjärna fungerar för förhandsversioner: https://*.yaqiin-studio.pages.dev
+//   När den är satt svarar Workern bara på anrop från de adresserna; alla andra får "Inte tillåtet" (403).
 
 const MEDIA_HOSTS = [
   'videos.pexels.com', 'player.vimeo.com', 'vod-progressive.akamaized.net', 'images.pexels.com',
@@ -14,11 +16,20 @@ const MEDIA_HOSTS = [
   'qurancdn.com', 'quranicaudio.com',   // Quran.com: ordtider (api.qurancdn.com) och ljud (download.quranicaudio.com)
 ];
 
+function allowedList(env) { return env.ALLOWED_ORIGIN ? env.ALLOWED_ORIGIN.split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean) : null; }
+// Where the call comes from: the Origin header, or failing that the origin part of Referer (audio and video tags often send only Referer)
+function callerOrigin(req) {
+  const o = req.headers.get('Origin'); if (o && o !== 'null') return o;
+  try { return new URL(req.headers.get('Referer')).origin; } catch (e) { return ''; }
+}
+function originOk(allowed, origin) {
+  return !!origin && allowed.some(a => a === origin || (a.includes('*') && new RegExp('^' + a.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+') + '$').test(origin)));
+}
 function cors(env, req) {
-  const origin = req.headers.get('Origin') || '*';
-  const allowed = env.ALLOWED_ORIGIN ? env.ALLOWED_ORIGIN.split(',').map(s => s.trim()) : null;
+  const origin = callerOrigin(req) || '*';
+  const allowed = allowedList(env);
   return {
-    'Access-Control-Allow-Origin': allowed ? (allowed.includes(origin) ? origin : allowed[0]) : '*',
+    'Access-Control-Allow-Origin': allowed ? (originOk(allowed, origin) ? origin : allowed[0]) : '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
     'Access-Control-Allow-Headers': 'Range, Content-Type',
     'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
@@ -115,6 +126,8 @@ export default {
     const url = new URL(req.url), h = cors(env, req);
     if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: h});
     if (req.method !== 'GET' && req.method !== 'HEAD') return json({error: 'Endast GET'}, 405, h);
+    const allowed = allowedList(env), path = url.pathname.replace(/\/$/, '');
+    if (allowed && path !== '/ping' && !originOk(allowed, callerOrigin(req))) return json({error: 'Inte tillåtet. Den här Workern används bara av sin egen app.'}, 403, h);
     try {
       switch (url.pathname.replace(/\/$/, '')) {
         case '/ping': return json({ok: true, pexels: !!env.PEXELS_KEY, pixabay: !!env.PIXABAY_KEY, youtube: !!env.YOUTUBE_KEY}, 200, h);
