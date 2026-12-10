@@ -16,6 +16,7 @@
 <style>
 @font-face{font-family:'Uthmanic Hafs';src:url('https://cdn.jsdelivr.net/gh/thetruetruth/quran-data-kfgqpc@main/hafs/font/hafs.18.woff2') format('woff2');font-display:swap}
 @font-face{font-family:'Uthman Taha Naskh';src:url('https://cdn.jsdelivr.net/gh/mustafa0x/qpc-fonts@f93bf5f3/various-woff2/UthmanTN1%20Ver10.woff2') format('woff2');font-display:swap}
+
 </style>
 <style>
 .chk{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
@@ -80,7 +81,7 @@ dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);c
 dialog::backdrop{background:#000a}
 a{color:var(--acc2)}
 #result video{width:100%;border-radius:12px;margin-top:10px;max-height:60vh;background:#000}
-@media (min-width:900px){main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);max-width:1200px;margin:0 auto;gap:10px}#left{position:sticky;top:0;height:100vh}}
+
 header .ttl{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
 header .t1{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 header .t1 img{height:26px;width:auto}header .t1 b{color:var(--acc)}
@@ -122,6 +123,39 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
   section.tab *{scroll-margin-top:calc(var(--lefth,0px) + 8px);scroll-margin-bottom:90px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
+@media (min-width:900px){
+  body{overflow:hidden}
+  main{display:grid;grid-template-columns:76px minmax(320px,400px) minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) auto auto;
+    grid-template-areas:"top top top" "side panel stage" "side panel transport" "side panel tl";height:100vh;max-width:none;margin:0;gap:0}
+  #left,#right{display:contents}
+  header{grid-area:top;display:flex;align-items:center;gap:14px;padding:0 16px 0 20px;border-bottom:1px solid var(--line);background:#0f0e0c}
+  header #btnSettings{display:none}
+  header .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;min-width:190px}header .brand img{height:28px}header .brand b{color:var(--acc)}
+  header .ttl{flex-direction:row;justify-content:center;align-items:baseline;gap:10px}header .t1 img{display:none}header .t1{font-size:15px}header .t2{font-size:13px}
+  header .btn.primary{border-radius:10px;min-height:40px}
+  .pill{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:#14241a;color:#8fd19e;font:600 13px Inter,sans-serif;border:1px solid #2a4a33;cursor:pointer}
+  .pill.warn{background:#2a1f10;color:#f0b36a;border-color:#5a4120}
+  nav{grid-area:side;position:static;flex-direction:column;justify-content:flex-start;align-items:center;gap:4px;padding:10px 6px;border-right:1px solid var(--line);background:#0f0e0c;z-index:auto}
+  nav button{flex:none;width:64px;height:62px;min-height:0;border:0;border-radius:12px;background:transparent;font-size:11px;font-weight:500}
+  nav button.on{background:#1f1a10;color:var(--acc);box-shadow:none}
+  nav button:hover{background:#17140f;color:var(--ink)}
+  nav .navset{display:flex;margin-top:auto}
+  section.tab{grid-area:panel;overflow-y:auto;padding:18px 18px 40px;border-right:1px solid var(--line);background:#121110;min-height:0}
+  section.tab .card{background:#171512}
+  #t4.on{display:block;position:fixed;right:0;top:56px;bottom:0;width:400px;z-index:30;border-left:1px solid var(--line);box-shadow:-24px 0 60px rgba(0,0,0,.55);background:#121110}
+  #stage{grid-area:stage;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;padding:0 18px;background:radial-gradient(circle at 50% 40%,#17140f,#0b0a09 70%)}
+  .stagebar{display:flex;width:100%;justify-content:space-between;align-items:center;padding:12px 0;gap:12px}
+  .seg.sm{display:inline-grid;grid-template-columns:repeat(3,auto);background:var(--bg);border:1px solid var(--line)}.seg.sm .chip{min-height:30px;padding:0 12px;font-size:12px}
+  .kbdh{display:block;font-size:12px;color:var(--mute)}kbd{font:600 11px Inter,sans-serif;border:1px solid #3a352c;border-bottom-width:2px;border-radius:5px;padding:1px 5px;margin:0 2px;color:#cfc6b4}
+  #wrap{box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px var(--line)}
+  .transport{grid-area:transport;display:grid;grid-template-columns:1fr auto 1fr;padding:10px 18px 12px;background:#0b0a09}
+  .transport>span{width:auto}#tpTime{font:600 14px Inter,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}#tpInfo{text-align:right}
+  .tpc{display:flex;align-items:center;gap:10px}.tpc .dsk{display:grid;place-items:center}
+  #btnExpClose{display:grid;place-items:center}
+  #strip{grid-area:tl;width:100%;min-width:0;box-sizing:border-box;height:150px;margin:0;border-radius:0;border:0;border-top:1px solid var(--line);background:#0f0e0c;cursor:pointer}
+  #toast{bottom:190px}
+}
 </style>
 </head>
 <body>
@@ -129,14 +163,16 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
 <div id="left">
   <header>
     <button class="iconbtn" id="btnSettings" aria-label="Inställningar">⚙</button>
+    <div class="brand"><img src="logo-mark.png" alt=""><span>Yaqiin <b>Studio</b></span></div>
     <div class="ttl"><span class="t1"><img src="logo-mark.png" alt=""><span id="hdTitle">Yaqiin <b>Studio</b></span></span><span class="t2" id="hdSub"></span></div>
+    <button class="pill" id="hdSync" style="display:none"></button>
     <button class="btn primary" id="btnToExport">Exportera</button>
   </header>
-  <div id="stage"><div id="wrap"><canvas id="cv" width="720" height="1280"></canvas>
+  <div id="stage"><div class="stagebar"><div class="seg sm" id="qAspect"><button class="chip" data-v="9:16">9:16</button><button class="chip" data-v="1:1">1:1</button><button class="chip" data-v="16:9">16:9</button></div><span class="kbdh"><kbd>Mellanslag</kbd> spela · <kbd>←</kbd><kbd>→</kbd> sida · klicka i tidslinjen för att hoppa</span></div><div id="wrap"><canvas id="cv" width="720" height="1280"></canvas>
     <div id="status"><span id="statusText"></span><div class="bar"><i id="statusBar"></i></div></div></div></div>
   <div class="transport">
     <span id="tpTime">0:00 / 0:00</span>
-    <button class="playbtn" id="btnPlay" aria-label="Förhandsvisa">▶</button>
+    <div class="tpc"><button class="iconbtn dsk" id="btnPrevPg" aria-label="Föregående textsida">⏮</button><button class="playbtn" id="btnPlay" aria-label="Förhandsvisa">▶</button><button class="iconbtn dsk" id="btnNextPg" aria-label="Nästa textsida">⏭</button></div>
     <span id="tpInfo"></span>
   </div>
   <canvas id="strip" width="1000" height="120" aria-hidden="true"></canvas>
@@ -148,6 +184,7 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
   <button data-tab="t2"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>Bakgrund</button>
   <button data-tab="tS"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg>Synk</button>
   <button data-tab="t5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg>Idéer</button>
+  <button class="dsk navset" id="navSettings" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Inställn.</button>
 </nav>
 
 <section class="tab on" id="t1">
@@ -303,7 +340,7 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
 </section>
 
 <section class="tab" id="t4">
-  <h2 class="sec">Exportera</h2>
+  <div class="cardhd"><h2 class="sec">Exportera</h2><button class="iconbtn dsk" id="btnExpClose" aria-label="Stäng exportera">✕</button></div>
   <button class="btn primary" id="btnExport" style="width:100%">⬇ Skapa video</button>
   <label class="f">Format</label>
   <div class="chips" id="aspect">
@@ -602,12 +639,40 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 
 // ---------------- UI wiring ----------------
 function showTab(id) {
+  if (id === 't4' && innerWidth >= 900) { $('#t4').classList.add('on'); return; }   // on a computer Export opens from the right, beside the tab you are in
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === id));
   document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === id));
   if (id === 'tS') syncTabInfo();
   const r = $('#right'); if (r && innerWidth < 900 && scrollY > r.offsetTop - 10) scrollTo({top: 0});
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('nav button[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('#navSettings').onclick = () => $('#btnSettings').click();
+$('#btnExpClose').onclick = () => $('#t4').classList.remove('on');
+$('#hdSync').onclick = () => showTab('tS');
+$('#qAspect').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const c = $(`#aspect .chip[data-v="${b.dataset.v}"]`); if (c) c.click(); updateHeader(); };
+// Jump the preview (not while it plays): a moment, or the previous / next text page.
+let SEEK_T = 0;
+function seekTo(t) { if (running || !TIMELINE.length) return; SEEK_T = Math.max(0, Math.min(TOTAL - 0.05, t)); curClip = -1; prevClip = -1; render(SEEK_T, false); drawStrip(SEEK_T); }
+function seekPage(d) { if (!TIMELINE.length) return; const i = Math.max(0, TIMELINE.indexOf(pageAt(SEEK_T))); const q = TIMELINE[Math.max(0, Math.min(TIMELINE.length - 1, i + d))]; seekTo(q.start + 0.5); }
+$('#btnPrevPg').onclick = () => seekPage(-1); $('#btnNextPg').onclick = () => seekPage(1);
+{ const sc = e => { const r = $('#strip').getBoundingClientRect(), px = r.height > 110 ? 18 : 0; seekTo((e.clientX - r.left - px) / (r.width - 2 * px) * TOTAL); };
+  $('#strip').addEventListener('pointerdown', e => { sc(e); $('#strip').setPointerCapture(e.pointerId); });
+  $('#strip').addEventListener('pointermove', e => { if (e.buttons) sc(e); }); }
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (e.code === 'Space') { e.preventDefault(); $('#btnPlay').click(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); seekPage(-1); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); seekPage(1); }
+  else if (e.key === 'Escape') $('#t4').classList.remove('on');
+});
+// The pill at the top: how good the sync is; a tap opens the Synk tab.
+function updatePill() {
+  const el = $('#hdSync'), U = UP_SYNC, r = String(S.reciter);
+  if (S.audioMode === 'upload' && U && U.key === versesKey && U.flag) { const all = U.flag.flat(), n = all.length, bad = all.filter(Boolean).length;
+    el.textContent = bad ? `● ${bad} ord att kolla` : `✓ Synk ${Math.round(100 * (n - bad) / Math.max(1, n))} %`; el.classList.toggle('warn', !!bad); el.style.display = ''; }
+  else if (S.audioMode === 'online' && r.startsWith('qc:') && TIMELINE.length) { el.textContent = '✓ Exakt synk'; el.classList.remove('warn'); el.style.display = ''; }
+  else el.style.display = 'none';
+}
 $('#btnToExport').onclick = () => showTab('t4');
 // The Synk tab: what there is to adjust for the chosen recitation.
 function syncTabInfo() {
@@ -621,6 +686,7 @@ function syncTabInfo() {
 }
 // Title at the top: what is being made.
 function updateHeader() {
+  document.querySelectorAll('#qAspect .chip').forEach(c => c.classList.toggle('on', c.dataset.v === S.aspect)); updatePill();
   if (!VERSES.length) { $('#hdTitle').innerHTML = 'Yaqiin <b>Studio</b>'; $('#hdSub').textContent = ''; return; }
   $('#hdTitle').textContent = `${curSurah().englishName} ${S.from}${S.to > S.from ? '–' + S.to : ''}`;
   $('#hdSub').textContent = `${S.aspect} · ${S.quality}p · ${Math.round(TOTAL)} s`;
@@ -1158,7 +1224,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-10a';
+const APP_VER = '2026-12-10b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1949,7 +2015,7 @@ function renderCheck() {
   $('#chkList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const x = bad[+b.dataset.k]; seOpen(); SE.t = Math.max(trimA, x.t - 1.5); };
   box.style.display = 'block';
 }
-function upTlSetup() { $('#upTlBox').style.display = S.audioMode === 'upload' && uploadBuf && TIMELINE.length ? 'block' : 'none'; renderCheck(); if (SE.open) seDraw(); }
+function upTlSetup() { $('#upTlBox').style.display = S.audioMode === 'upload' && uploadBuf && TIMELINE.length ? 'block' : 'none'; renderCheck(); updatePill(); if (SE.open) seDraw(); }
 // --- the editor
 const SE = {open: false, t: 0, play: false, src: null, rate: 1, pk: null, undo: [], drag: null, sel: null, span: 4, tap: false, ti: 0};
 const fmtT = x => { x = Math.max(0, x); return Math.floor(x / 60) + ':' + (x % 60).toFixed(1).padStart(4, '0').replace('.', ','); };
@@ -2189,18 +2255,34 @@ function drawStrip(t) {
   $('#tpTime').textContent = `${fmt(Math.max(0, t))} / ${fmt(TOTAL || 0)}`;
   $('#tpInfo').textContent = VERSES.length ? `${VERSES.length} vers` : '';
   if (!TIMELINE.length || !TOTAL) { x.fillStyle = '#a59d8c'; x.font = `${12 * dpr}px Inter, sans-serif`; x.textAlign = 'center'; x.fillText('Ladda verserna för att se tidslinjen', CW / 2, CH / 2 + 4 * dpr); return; }
-  const X = s => s / TOTAL * CW, top = 6 * dpr, bh = 18 * dpr, cur = pageAt(Math.max(0, t));
-  // verse blocks
-  const V = {}; TIMELINE.forEach(p => { const v = V[p.vi] || (V[p.vi] = {a: p.start, b: p.end, n: p.num}); v.a = Math.min(v.a, p.start); v.b = Math.max(v.b, p.end); });
-  x.font = `600 ${10 * dpr}px Inter, sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'left';
-  Object.entries(V).forEach(([vi, v]) => { const on = cur && +vi === cur.vi && t >= 0, x0 = X(v.a) + dpr, w = Math.max(2, X(v.b) - X(v.a) - 2 * dpr);
-    x.fillStyle = on ? '#5a4720' : '#3a3020'; x.fillRect(x0, top, w, bh);
-    if (on) { x.strokeStyle = '#d6a948'; x.lineWidth = 2 * dpr; x.strokeRect(x0 + dpr, top + dpr, w - 2 * dpr, bh - 2 * dpr); }
-    if (w > 46 * dpr) { x.fillStyle = on ? '#f3ede0' : '#cfc6b4'; x.save(); x.beginPath(); x.rect(x0, top, w, bh); x.clip(); x.fillText('Vers ' + v.n, x0 + 6 * dpr, top + bh / 2); x.restore(); } });
+  if (t < 0 && innerWidth >= 900 && SEEK_T > 0) t = SEEK_T;       // on a computer the playhead stays where you clicked
+  const tall = CH > 110 * dpr, L = tall ? 18 * dpr : 0, PX = tall ? 18 * dpr : 0, X = s => PX + s / TOTAL * (CW - 2 * PX), cur = pageAt(Math.max(0, t));
+  const blocks = (list, y, h, label, colOn, col, font, rtl) => {
+    x.font = font; x.textBaseline = 'middle';
+    list.forEach(v => { const on = v.on, x0 = X(v.a) + dpr, w = Math.max(2, X(v.b) - X(v.a) - 2 * dpr);
+      x.fillStyle = on ? colOn : col; x.beginPath(); x.roundRect ? x.roundRect(x0, y, w, h, 4 * dpr) : x.rect(x0, y, w, h); x.fill();
+      if (on) { x.strokeStyle = '#d6a948'; x.lineWidth = 2 * dpr; x.stroke(); }
+      if (w > 40 * dpr) { x.fillStyle = on ? '#f3ede0' : '#cfc6b4'; x.save(); x.beginPath(); x.rect(x0, y, w, h); x.clip();
+        x.textAlign = rtl ? 'right' : 'left'; x.direction = rtl ? 'rtl' : 'ltr'; x.fillText(label(v), rtl ? x0 + w - 6 * dpr : x0 + 6 * dpr, y + h / 2); x.restore(); } });
+    x.direction = 'ltr';
+  };
+  const V = {}; TIMELINE.forEach(p => { const v = V[p.vi] || (V[p.vi] = {a: p.start, b: p.end, n: p.num, vi: p.vi}); v.a = Math.min(v.a, p.start); v.b = Math.max(v.b, p.end); });
+  const VL = Object.values(V).map(v => Object.assign(v, {on: cur && v.vi === cur.vi && t >= 0}));
+  let top = 6 * dpr;
+  if (tall) {                                           // a time ruler, the text pages and the verses
+    x.font = `${10 * dpr}px Inter, sans-serif`; x.fillStyle = '#6f685c'; x.textAlign = 'center'; x.textBaseline = 'top';
+    const step = TOTAL > 240 ? 30 : TOTAL > 90 ? 10 : 5;
+    for (let s0 = 0; s0 <= TOTAL; s0 += step) { x.fillText(`${Math.floor(s0 / 60)}:${String(s0 % 60).padStart(2, '0')}`, X(s0), 4 * dpr); x.fillRect(X(s0), 16 * dpr, dpr, 4 * dpr); }
+    top = 24 * dpr;
+    blocks(TIMELINE.map(p => ({a: p.start, b: p.end, ar: p.ar, on: p === cur && t >= 0})), top, 26 * dpr, v => v.ar, '#5a4720', '#2e2618', `700 ${13 * dpr}px Amiri, serif`, true);
+    top += 30 * dpr;
+    blocks(VL, top, 20 * dpr, v => 'Vers ' + v.n, '#2f4a36', '#203026', `600 ${11 * dpr}px Inter, sans-serif`, false);
+    top += 24 * dpr;
+  } else { blocks(VL, top, 18 * dpr, v => 'Vers ' + v.n, '#5a4720', '#3a3020', `600 ${10 * dpr}px Inter, sans-serif`, false); top += 18 * dpr; }
   // sound
-  const n = Math.max(40, Math.floor(CW / (3 * dpr))), pk = stripPeaks(n), mid = top + bh + (CH - top - bh) / 2, hh = (CH - top - bh) / 2 - 4 * dpr;
+  const n = Math.max(40, Math.floor((CW - 2 * PX) / (3 * dpr))), pk = stripPeaks(n), mid = top + (CH - top) / 2, hh = (CH - top) / 2 - 4 * dpr;
   x.fillStyle = '#8a6f35';
-  for (let i = 0; i < n; i++) { const h = Math.max(1, pk[i] * hh); x.fillRect(i * CW / n, mid - h, Math.max(1, CW / n - dpr), 2 * h); }
+  for (let i = 0; i < n; i++) { const h = Math.max(1, pk[i] * hh); x.fillRect(PX + i * (CW - 2 * PX) / n, mid - h, Math.max(1, (CW - 2 * PX) / n - dpr), 2 * h); }
   if (t >= 0) { x.fillStyle = '#f3ede0'; x.fillRect(X(t) - dpr, 0, 2 * dpr, CH); }
 }
 addEventListener('resize', () => drawStrip(-1));
@@ -2217,7 +2299,7 @@ function resize(qPreview) {
 }
 function fitStage() {
   const wide = innerWidth >= 900;
-  const maxH = wide ? innerHeight - 260 : Math.max(170, Math.min(innerHeight * 0.34, 330)), maxW = wide ? 640 : innerWidth - 28;
+  const maxH = wide ? innerHeight - 56 - 52 - 66 - 150 - 28 : Math.max(170, Math.min(innerHeight * 0.34, 330)), maxW = wide ? Math.max(200, ($('#stage').clientWidth || 640) - 40) : innerWidth - 28;
   const k = Math.min(maxW / W, maxH / H);
   $('#wrap').style.width = Math.round(W * k) + 'px'; $('#wrap').style.height = Math.round(H * k) + 'px';
   document.documentElement.style.setProperty('--lefth', (wide ? 0 : $('#left').offsetHeight) + 'px');   // content scrolled into view stays below the preview
@@ -3256,6 +3338,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-10', [
+    'På dator: nytt proffsutseende med menyn till vänster, inställningarna bredvid, stor förhandsvisning i mitten och en tidslinje längst ner där du klickar för att hoppa. Exportera öppnas från höger. Mellanslag spelar, piltangenterna byter textsida.',
     'Nya övergångar mellan klippen: Mjuk toning, Genom mörker, Ljusskimmer, Zooma igenom, Glid, Suddig toning, Stjärnöppning, eller Blanda. Välj om klippen byts vid varje textsida eller vers, hur lång övergången är, och låt den läggas i qarins paus så den är klar när nästa ord börjar. Under Bakgrund → Videoklipp eller Egna.',
   ]],
   ['2026-12-09', [
