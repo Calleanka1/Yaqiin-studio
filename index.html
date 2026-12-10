@@ -109,6 +109,12 @@ h2.sec{font-size:17px;margin:6px 0 4px}
 .swatches i{display:block;width:100%;aspect-ratio:1;border-radius:50%;border:2px solid var(--line)}
 .swatches button.on i{border-color:var(--acc);outline:2px solid var(--acc);outline-offset:2px}
 .swatches button.on{color:var(--ink)}
+.hlcols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:6px 0 8px}
+.hlcols button,.hlcols label{background:none;border:0;padding:0;color:var(--mute);font:600 11px Inter,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative;min-height:44px}
+.hlcols i{display:block;width:34px;height:34px;border-radius:50%;border:2px solid var(--line)}
+.hlcols .own i{background:conic-gradient(#ff6b6b,#ffd93d,#6bff95,#6bd5ff,#b06bff,#ff6b6b)}
+.hlcols .own input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.hlcols .on i{outline:2px solid var(--acc);outline-offset:2px}.hlcols .on{color:var(--ink)}
 details#fxBox summary{display:flex;justify-content:space-between;align-items:center;min-height:46px;cursor:pointer;font-size:14px;list-style:none;border-top:1px solid var(--line);margin-top:10px}
 details#fxBox summary span{color:var(--mute);font-size:13px}
 nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -323,7 +329,22 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <label class="f">Max ord per sida (långa verser delas upp)</label>
   <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
   <div class="switch"><span>Färga ordet som läses</span><input type="checkbox" id="hlWord"></div>
-  <p class="note" style="margin-top:-4px">Ordet som qarin läser lyser upp i guld. Fungerar bäst med AI-synk.</p>
+  <p class="note" style="margin-top:-4px">Ordet som qarin läser lyser upp. Följer qarin ord för ord med Exakt synk (Quran.com) och med egen ljudfil.</p>
+  <div id="hlBox" style="display:none">
+    <label class="f">Färg på ordet</label>
+    <div class="hlcols" id="hlColor">
+      <button data-v="" aria-label="Färgmallens färg"><i class="hlt"></i><span>Mallen</span></button>
+      <button data-v="#f2c45a" aria-label="Guld"><i style="background:#f2c45a"></i><span>Guld</span></button>
+      <button data-v="#ffffff" aria-label="Vit"><i style="background:#ffffff"></i><span>Vit</span></button>
+      <button data-v="#7fe0a0" aria-label="Grön"><i style="background:#7fe0a0"></i><span>Grön</span></button>
+      <button data-v="#6fd3e6" aria-label="Turkos"><i style="background:#6fd3e6"></i><span>Turkos</span></button>
+      <button data-v="#8fb4ff" aria-label="Blå"><i style="background:#8fb4ff"></i><span>Blå</span></button>
+      <button data-v="#ff9db5" aria-label="Rosa"><i style="background:#ff9db5"></i><span>Rosa</span></button>
+      <button data-v="#ff9a5c" aria-label="Orange"><i style="background:#ff9a5c"></i><span>Orange</span></button>
+      <label class="own" aria-label="Egen färg"><input type="color" id="hlPick" value="#f2c45a"><i></i><span>Egen</span></label>
+    </div>
+    <div class="switch"><span>Låt ordet lysa (glöd)</span><input type="checkbox" id="hlGlow"></div>
+  </div>
   <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
   <label class="f">Versmarkering</label>
   <div class="chips" id="mark">
@@ -593,7 +614,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -810,7 +831,19 @@ $('#btnTransTry').onclick = () => {
   requestAnimationFrame(step);
 };
 bindInput('blur', 'blur', v => v + ' px', draw0); bindInput('zoom', 'zoom', v => Math.round(v * 100) + '%', draw0); bindInput('kenBurns', 'kenBurns', null, draw0);
-bindInput('hlWord', 'hlWord', null, draw0);
+bindInput('hlWord', 'hlWord', null, () => { hlBoxUpd(); draw0(); });
+// colour of the recited word: the template's, a ready colour or one's own
+function hlBoxUpd() {
+  $('#hlBox').style.display = S.hlWord ? '' : 'none';
+  const T = TEMPLATES[S.template] || TEMPLATES.standard, v = S.hlColor || '';
+  $("#hlColor .hlt").style.background = T.hl;
+  let found = false; $('#hlColor').querySelectorAll('button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); found = found || on; });
+  const own = $('#hlColor .own'); own.classList.toggle('on', !found); if (!found) { own.querySelector('i').style.background = v; $('#hlPick').value = v; }
+}
+$('#hlColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.hlColor = b.dataset.v; save(); hlBoxUpd(); draw0(); };
+$('#hlPick').addEventListener('input', () => { S.hlColor = $('#hlPick').value; save(); hlBoxUpd(); draw0(); });
+bindInput('hlGlow', 'hlGlow', null, draw0);
+hlBoxUpd();
 $('#ownFiles').onchange = e => {
   for (const f of e.target.files) {
     const url = URL.createObjectURL(f), video = f.type.startsWith('video');
@@ -837,7 +870,7 @@ $('#templates').innerHTML = Object.entries(TEMPLATES).map(([k, t]) =>
   `<button data-v="${k}"><i style="background:linear-gradient(${t.top},${t.bot});box-shadow:inset 0 0 0 3px ${t.hl}55"></i><span>${esc(t.name)}</span></button>`).join('');
 const setTpl = () => $('#templates').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.template));
 setTpl();
-$('#templates').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.template = b.dataset.v; setTpl(); save(); draw0(); renderAnims(); };
+$('#templates').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.template = b.dataset.v; setTpl(); save(); draw0(); renderAnims(); hlBoxUpd(); };
 
 $('#btnSettings').onclick = () => $('#dlgSettings').showModal();
 $('#btnCloseSettings').onclick = () => $('#dlgSettings').close();
@@ -1224,7 +1257,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-10b';
+const APP_VER = '2026-12-10c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2585,7 +2618,7 @@ function overlayLayer(T) {
   OVL = {key, cv: cv2}; return cv2;
 }
 function textLayer(p, T, hw = -1) {
-  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw].join('|');
+  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw, S.hlColor, S.hlGlow].join('|');
   const hit = TXL.get(key); if (hit) return hit;
   const u = Math.min(W, H) / 720, mg = document.createElement('canvas').getContext('2d');
   let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
@@ -2620,7 +2653,9 @@ function textLayer(p, T, hw = -1) {
     let m = 0; g.textAlign = 'right';
     lines.forEach((l, i) => { const toks = l.split(' '), x0 = W / 2 + g.measureText(l).width / 2, y = pad + lh * (i + 0.8);
       toks.forEach((w, j) => { const x = x0 - (j ? g.measureText(toks.slice(0, j).join(' ') + ' ').width : 0);
-        g.fillStyle = m === hw ? T.hl : T.text; g.fillText(w, x, y); m++; }); });
+        if (m === hw) { g.fillStyle = S.hlColor || T.hl; if (S.hlGlow) { g.save(); g.shadowColor = g.fillStyle; g.shadowBlur = 26 * u; g.fillText(w, x, y); g.restore(); } }
+        else g.fillStyle = T.text;
+        g.fillText(w, x, y); m++; }); });
     g.textAlign = 'center';
   } else lines.forEach((l, i) => { g.fillStyle = i === lines.length - 1 && lines.length > 1 ? T.hl : T.text; g.fillText(l, W / 2, pad + lh * (i + 0.8)); });
   if (trLines.length) {
@@ -2979,7 +3014,7 @@ function deliver(blob) {
 }
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
-const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'showSurah', 'mark', 'showReciter',
+const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'hlColor', 'hlGlow', 'showSurah', 'mark', 'showReciter',
   'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
@@ -2992,6 +3027,7 @@ function applyStyle(st) {                           // go through the normal con
   STYLE_KEYS.forEach(k => {
     const v = st.s[k]; if (v === undefined || S[k] === v) return;
     if (k === 'template') { const b = $(`#templates button[data-v="${v}"]`); if (b) b.click(); return; }
+    if (k === 'hlColor') { S.hlColor = v; hlBoxUpd(); return; }
     if (k === 'anim') { const b = $(`#anims button[data-v="${v}"]`); if (b) b.click(); return; }
     if (k === 'coverTpl') { const b = $(`#coverTpl button[data-v="${v}"]`); if (b) b.click(); return; }
     const box = $('#' + k);
@@ -3338,6 +3374,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-10', [
+    'Välj färg på ordet som läses: färgmallens, Guld, Vit, Grön, Turkos, Blå, Rosa, Orange eller en egen färg, och låt det lysa om du vill. Under Text → "Färga ordet som läses".',
     'På dator: nytt proffsutseende med menyn till vänster, inställningarna bredvid, stor förhandsvisning i mitten och en tidslinje längst ner där du klickar för att hoppa. Exportera öppnas från höger. Mellanslag spelar, piltangenterna byter textsida.',
     'Nya övergångar mellan klippen: Mjuk toning, Genom mörker, Ljusskimmer, Zooma igenom, Glid, Suddig toning, Stjärnöppning, eller Blanda. Välj om klippen byts vid varje textsida eller vers, hur lång övergången är, och låt den läggas i qarins paus så den är klar när nästa ord börjar. Under Bakgrund → Videoklipp eller Egna.',
   ]],
