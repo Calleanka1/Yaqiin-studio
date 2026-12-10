@@ -30,7 +30,7 @@ Videon görs direkt i din mobil, så ingen server behöver rendera något.
 
 ### 3. Lägg upp appen på GitHub Pages
 1. Skapa ett gratiskonto på github.com.
-2. **New repository**, t.ex. `yaqiin-studio`, välj *Public* → **Create**.
+2. **New repository**, t.ex. `yaqiin-studio`, välj *Private* → **Create**.
 3. **Add file → Upload files**: dra in alla filer från mappen (utom `README.md` om du vill) → **Commit**.
 4. **Settings → Pages → Branch: main → Save**. Efter någon minut finns appen på
    `https://dittnamn.github.io/yaqiin-studio/`.
@@ -39,7 +39,10 @@ Videon görs direkt i din mobil, så ingen server behöver rendera något.
 1. Öppna appens adress i mobilen (Chrome på Android, Safari på iPhone).
 2. Tryck **⚙**, klistra in Worker-adressen, tryck **Testa** och sedan **Spara**.
 3. Lägg appen på hemskärmen: Android → menyn ⋮ → *Lägg till på startskärmen*. iPhone → Dela → *Lägg till på hemskärmen*.
-4. (Valfritt men rekommenderat) Lägg till variabeln `ALLOWED_ORIGIN` = `https://dittnamn.github.io` i Workern, så att bara din app kan använda den.
+4. Lägg till variabeln `ALLOWED_ORIGIN` i Workern med appens adress, t.ex. `https://yaqiin-studio.pages.dev`. Då svarar Workern bara din app och vägrar alla andra.
+
+### 5. Inloggning (rekommenderat)
+Lägg appen på Cloudflare Pages från ett privat GitHub-projekt och slå på Cloudflare Access, så kommer bara e-postadresser du godkänt in. Allt är gratis upp till 50 personer. Steg för steg finns i guiden "Skydda Yaqiin Studio med inloggning".
 
 ## Så använder du appen
 1. **Vers & ljud:** välj sura, från/till vers (max 30 åt gången) och qari, eller **Egen ljudfil** om du vill använda en annan recitation. Tryck **Ladda verserna**.
@@ -53,3 +56,6 @@ Videon görs direkt i din mobil, så ingen server behöver rendera något.
 - **Källor:** Koranens text och översättningar kommer från alquran.cloud, recitationerna från everyayah.com, mp3quran.net, Way2Quran och Quran.com, och klippen från Pexels/Pixabay. Synken för egen ljudfil använder modellen quran-recitation-align-onnx av ridloabelian (Apache-2.0), som laddas ner till mobilen första gången (26 MB) och körs där. Klippen får användas fritt enligt sajternas licenser, men det är snyggt att nämna fotografen. Appen visar namnen under fliken Export.
 - **Kostnad:** Cloudflare Workers gratisnivå räcker gott för privat bruk. GitHub Pages är gratis.
 - **Kontrollera alltid texten** innan du publicerar. Appen visar texten exakt som den kommer från källan, men det är du som ansvarar för det du lägger upp.
+
+## Upphovsrätt
+© 2026 Yaqiin Studio. Alla rättigheter förbehållna. Koden, utseendet och logotypen får inte kopieras, publiceras eller användas i andra appar utan skriftligt tillstånd. Material från andra (Koranens text, recitationer, videoklipp och synkmodellen) följer sina egna licenser, se *Källor* ovan.
