@@ -61,6 +61,19 @@ select,input[type=text],input[type=number],input[type=url],input[type=password]{
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .thumb.on{border-color:var(--acc)}
 .thumb b{position:absolute;top:6px;right:6px;background:var(--acc);color:#1a0f02;border-radius:10px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px}
+.minehead{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.linkbtn{background:none;border:0;color:var(--mute);font:600 12px Inter,sans-serif;text-decoration:underline;cursor:pointer;padding:8px 0}
+.mine{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px;-webkit-user-select:none;user-select:none}
+.mc{position:relative;display:flex;flex-direction:column;gap:4px;transition:transform .15s,opacity .15s}
+.mc .ph{position:relative;aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:#000;border:2px solid var(--acc);cursor:pointer;-webkit-touch-callout:none}
+.mc .ph img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.mc .ph b{position:absolute;top:5px;left:5px;background:var(--acc);color:#1a0f02;border-radius:10px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px}
+.mc .ph i{position:absolute;left:0;right:0;bottom:0;padding:3px 5px;font:600 10px Inter,sans-serif;font-style:normal;background:#000a;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc .x{position:absolute;top:3px;right:3px;width:28px;height:28px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:14px;cursor:pointer;display:grid;place-items:center}
+.mc .mv{display:flex;gap:4px}.mc .mv button{flex:1;min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:14px;cursor:pointer}
+.mc .mv button:disabled{opacity:.3}
+.mc.drag{opacity:.85;transform:scale(1.08);z-index:5;pointer-events:none}.mc.drag .ph{box-shadow:0 10px 30px #000c}
+.mc.over .ph{outline:3px dashed var(--acc);outline-offset:2px}
 .thumb small{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10px;background:#0009;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tpl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .tpl button{min-height:64px;border-radius:12px;border:2px solid var(--line);color:#fff;font:600 13px Inter,sans-serif;cursor:pointer;text-shadow:0 1px 3px #000}
@@ -264,6 +277,11 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <div class="grid" id="ownList"></div>
   </div>
   <div id="clipsBox" style="display:none">
+    <div id="mineBox" style="display:none">
+      <div class="minehead"><label class="f" style="margin:0">Dina klipp <span id="mineN"></span></label><button class="linkbtn" id="mineClear">Ta bort alla</button></div>
+      <p class="note" style="margin:2px 0 6px">Ordningen är den som spelas. Flytta med pilarna, eller håll inne ett klipp och dra det. Tryck på bilden för att se den platsen i förhandsvisningen.</p>
+      <div class="mine" id="mine"></div>
+    </div>
     <div class="warn" id="noWorker">Lägg in din Worker-adress under ⚙ för att söka klipp från Pixabay.</div>
     <div class="row" style="margin-top:8px">
       <input type="text" id="q" placeholder="Sök klipp, t.ex. clouds">
@@ -274,7 +292,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
       <button class="btn" id="btnSearch">Sök</button>
       <button class="btn" id="btnAuto">✨ Välj åt mig</button>
     </div>
-    <p class="note">Tryck på klipp för att välja dem. De visas i den ordning du väljer, ett per textsida. Klippens eget ljud tas alltid bort.</p>
+    <p class="note">Tryck på klipp för att välja dem. De hamnar under Dina klipp och ligger kvar där även när du söker på något annat. Klippens eget ljud tas alltid bort.</p>
     <div class="grid" id="results"></div>
     <button class="btn" id="btnMore" style="width:100%;margin-top:10px;display:none">Visa fler</button>
   </div>
@@ -815,7 +833,7 @@ const bgBoxes = () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'b
   $('#fxBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; $('#transBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; };
 chips('bgMode', 'bgMode', () => { bgBoxes(); curClip = -1; draw0(); });
 chips('trans', 'trans', () => { draw0(); });
-chips('clipEvery', 'clipEvery', () => { curClip = -1; draw0(); });
+chips('clipEvery', 'clipEvery', () => { curClip = -1; draw0(); renderMine(); });
 bindInput('transPause', 'transPause', null, draw0);
 bindInput('transDur', 'transDur', v => String(v).replace('.', ',') + ' s', draw0);
 // "Visa övergången": play the first clip change once, without sound
@@ -1257,7 +1275,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-10c';
+const APP_VER = '2026-12-11';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1990,7 +2008,7 @@ function buildTimeline() {
     t += durs[i];
   });
   if (S.audioMode === 'upload' && uploadBuf) upManApply();
-  TOTAL = t + 1.2;
+  TOTAL = t + 1.2; renderMine();
   if (DBG) dlog('timeline: ' + VERSES.map((v, i) => `v${v.n} ${durs[i].toFixed(1)}s`).join(', '));
 }
 // Own audio file: let each text page start when the reciter starts it. The page's share of the letters is placed on the
@@ -2800,18 +2818,85 @@ function renderResults() {
 $('#results').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; toggleClip(results[+el.dataset.i]); };
 function toggleClip(c) {
   const k = selected.findIndex(s => s.id === c.id);
-  if (k >= 0) selected.splice(k, 1); else selected.push(c);
-  syncVideos(); renderResults(); renderCredits();
+  if (k >= 0) { selected.splice(k, 1); const [v] = videos.splice(k, 1); dropVideo(v); }
+  else { selected.push(c); videos.push(makeVideo(c)); }
+  curClip = -1; lastV = null; renderResults(); renderCredits(); renderMine(); draw0();
 }
+// ---- the chosen clips: kept whatever is searched, in the order they play ----
+// which text pages (or verses) each clip plays on: segment n uses clip n % count
+function clipSegs() {
+  const seen = new Map();
+  TIMELINE.forEach(q => { const k = S.clipEvery === 'verse' ? q.vi : q.idx; if (!seen.has(k)) seen.set(k, q); });
+  return [...seen.entries()].sort((a, b) => a[0] - b[0]).map(([k, q]) => ({k, q}));
+}
+function renderMine() {
+  const box = $('#mineBox'); box.style.display = selected.length ? '' : 'none';
+  $('#mineN').textContent = selected.length ? '(' + selected.length + ')' : '';
+  const segs = clipSegs(), verse = S.clipEvery === 'verse';
+  $('#mine').innerHTML = selected.map((c, i) => {
+    const mine = segs.filter((x, j) => j % selected.length === i);
+    const lab = !segs.length ? '' : !mine.length ? 'Används inte' : (verse ? 'Vers ' : 'Sida ') +
+      mine.slice(0, 3).map(x => verse ? (VERSES[x.q.vi] ? VERSES[x.q.vi].n : x.k + 1) : x.k + 1).join(', ') + (mine.length > 3 ? '…' : '');
+    return `<div class="mc" data-i="${i}"><div class="ph"><img src="${esc(c.thumb)}" alt=""><b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
+      <button class="x" data-a="del" aria-label="Ta bort klipp ${i + 1}">✕</button>
+      <div class="mv"><button data-a="l" aria-label="Flytta klipp ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="r" aria-label="Flytta klipp ${i + 1} framåt"${i < selected.length - 1 ? '' : ' disabled'}>▶</button></div></div>`;
+  }).join('');
+}
+function moveClip(a, b) {
+  if (a === b || a < 0 || b < 0 || a >= selected.length || b >= selected.length) return;
+  selected.splice(b, 0, selected.splice(a, 1)[0]); videos.splice(b, 0, videos.splice(a, 1)[0]);
+  media().forEach(clipPause); curClip = -1; prevClip = -1; lastV = null;
+  renderMine(); renderResults(); renderCredits();
+  if (SEEK_T > 0 && TIMELINE.length) seekTo(SEEK_T); else draw0();
+}
+$('#mineClear').onclick = () => { if (!selected.length) return; videos.forEach(dropVideo); selected = []; videos = []; curClip = -1; lastV = null; renderMine(); renderResults(); renderCredits(); draw0(); };
+{ let drag = null;
+  const itemAt = (x, y) => { const el = document.elementFromPoint(x, y); const m = el && el.closest('#mine .mc'); return m ? +m.dataset.i : -1; };
+  $('#mine').addEventListener('click', e => {
+    if (drag && drag.moved) return;
+    const m = e.target.closest('.mc'); if (!m) return; const i = +m.dataset.i, a = e.target.closest('button') && e.target.closest('button').dataset.a;
+    if (a === 'del') return toggleClip(selected[i]);
+    if (a === 'l') return moveClip(i, i - 1);
+    if (a === 'r') return moveClip(i, i + 1);
+    if (e.target.closest('.ph')) {                       // show where this clip plays
+      const seg = clipSegs().find((x, j) => j % selected.length === i);
+      if (seg) { seekTo(seg.q.start + 0.5); toast('Klipp ' + (i + 1) + ' visas här.'); }
+    }
+  });
+  // hold a clip for a moment, then drag it to its new place
+  $('#mine').addEventListener('pointerdown', e => {
+    const m = e.target.closest('.mc'); if (!m || e.target.closest('button') || e.button > 0) return;
+    const d = {i: +m.dataset.i, el: m, x: e.clientX, y: e.clientY, on: false, moved: false, over: -1};
+    d.timer = setTimeout(() => { d.on = true; m.classList.add('drag'); if (navigator.vibrate) navigator.vibrate(20); }, e.pointerType === 'mouse' ? 0 : 280);
+    drag = d;
+  });
+  window.addEventListener('pointermove', e => {
+    const d = drag; if (!d) return;
+    if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { clearTimeout(d.timer); drag = null; } return; }
+    d.moved = true; d.el.style.transform = `translate(${e.clientX - d.x}px,${e.clientY - d.y}px) scale(1.08)`;
+    const o = itemAt(e.clientX, e.clientY);
+    $('#mine').querySelectorAll('.mc').forEach(x => x.classList.toggle('over', +x.dataset.i === o && o !== d.i));
+    d.over = o;
+  });
+  // while dragging, the page must not scroll
+  $('#mine').addEventListener('touchmove', e => { if (drag && drag.on) e.preventDefault(); }, {passive: false});
+  const end = () => { const d = drag; if (!d) return; clearTimeout(d.timer);
+    if (d.on) { d.el.classList.remove('drag'); d.el.style.transform = ''; if (d.moved && d.over >= 0 && d.over !== d.i) moveClip(d.i, d.over); else renderMine(); }
+    setTimeout(() => { drag = null; }, 0); };
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  $('#mine').addEventListener('contextmenu', e => e.preventDefault());
+}
+function dropVideo(v) { if (!v) return; clipPause(v); v.removeAttribute('src'); v.load(); }
 function syncVideos() {
-  videos.forEach(v => { clipPause(v); v.removeAttribute('src'); v.load(); });
-  videos = selected.map(c => { const v = document.createElement('video');
+  videos.forEach(dropVideo);
+  videos = selected.map(makeVideo);
+  curClip = -1; lastV = null; renderMine();
+}
+function makeVideo(c) { const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
     const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url;
     v.src = proxy(light); v.addEventListener('error', () => { if (light !== c.url && !v._fb) { v._fb = 1; v.src = proxy(c.url); } });
-    v.addEventListener('loadeddata', draw0, {once: true}); return v; });
-  curClip = -1; lastV = null;
-}
+    v.addEventListener('loadeddata', draw0, {once: true}); return v; }
 function renderCredits() {
   $('#credits').innerHTML = (selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '') +
     (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>
@@ -3373,6 +3458,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-11', [
+    'Dina klipp: klippen du väljer ligger kvar överst även när du söker på något annat. Flytta dem med pilarna eller håll inne och dra, så att rätt klipp hamnar på rätt sida. Varje klipp visar vilken sida det spelas på, och ett tryck visar den platsen i förhandsvisningen.',
+  ]],
   ['2026-12-10', [
     'Välj färg på ordet som läses: färgmallens, Guld, Vit, Grön, Turkos, Blå, Rosa, Orange eller en egen färg, och låt det lysa om du vill. Under Text → "Färga ordet som läses".',
     'På dator: nytt proffsutseende med menyn till vänster, inställningarna bredvid, stor förhandsvisning i mitten och en tidslinje längst ner där du klickar för att hoppa. Exportera öppnas från höger. Mellanslag spelar, piltangenterna byter textsida.',
