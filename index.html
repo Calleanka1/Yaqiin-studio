@@ -1280,7 +1280,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-12c';
+const APP_VER = '2026-12-12d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2759,7 +2759,7 @@ function render(t, live) {
     const seg = q ? (S.clipEvery === 'verse' ? q.vi : q.idx) : 0, want = seg % M.length;
     if (want !== curClip) { prevSince = clipSwitch; prevClip = curClip; curClip = want; clipSwitch = t;
       render.kind = S.trans === 'auto' || !S.trans ? TRANS_MIX[seg % TRANS_MIX.length] : S.trans;
-      const v = M[curClip]; if (live && v) clipPlay(v); if (M === videos) warmClips(curClip); }
+      const v = M[curClip]; if (live && v) clipPlay(v); if (M === videos) clipWindow(curClip); }
     const k = Math.min(1, Math.max(0, (t - clipSwitch) / dur));
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     if (k < 1 && prevClip >= 0) drawn = drawTrans(render.kind || 'fade', M[prevClip], M[curClip], k, t, live, T);
@@ -2864,7 +2864,7 @@ function renderMine() {
   const segs = clipSegs(), verse = S.clipEvery === 'verse', short = segs.length - selected.length;
   $('#mineShort').style.display = selected.length && short > 0 ? '' : 'none';
   $('#mineShort').textContent = short > 0 ? `${segs.length} ${verse ? 'verser' : 'sidor'} men ${selected.length} klipp, så ${short} ${verse ? 'verser' : 'sidor'} upprepar ett klipp. Välj ${short} till, eller tryck ✨ Välj åt mig för att fylla på.` : '';
-  warmClips(0);
+  clipWindow(curClip);
   $('#mine').innerHTML = selected.map((c, i) => {
     const mine = segs.filter((x, j) => j % selected.length === i);
     const lab = !segs.length ? '' : !mine.length ? 'Används inte' : (verse ? 'Vers ' : 'Sida ') +
@@ -2918,24 +2918,55 @@ $('#mineClear').onclick = () => { if (!selected.length) return; videos.forEach(d
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   $('#mine').addEventListener('contextmenu', e => e.preventDefault());
 }
-// With many clips, only the next few are downloaded; the rest wait until their turn comes closer (saves data and memory on phones)
+// A phone can only decode a few videos at once. With many clips, only the ones near the current one keep a source:
+// the one showing, the one before (for the transition) and the next two. The others are let go, so their decoders are freed.
 const WARM = 3;
-function warmClips(from) {
-  if (!videos.length) return;
-  for (let k = 0; k < Math.min(WARM, videos.length); k++) { const v = videos[((from || 0) + k) % videos.length]; if (v && v.preload !== 'auto') v.preload = 'auto'; }
+const CLIP_BLOB = new Map();            // clip id -> blob: URL, downloaded before an export so nothing waits on the network
+function clipNet(c, full) { const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) && !full ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url; return proxy(light); }
+function attachVid(v) {
+  const url = CLIP_BLOB.get(v._clip.id) || (v._fb ? clipNet(v._clip, true) : clipNet(v._clip));
+  if (v._att === url) return; v._att = url; v.preload = 'auto'; v.src = url;
+  if (v._twin) { v._twin.pause(); v._twin.removeAttribute('src'); v._twin.load(); v._twin = null; }
 }
+function detachVid(v) {
+  if (!v._att) return; v._att = null; clipPause(v); v.removeAttribute('src'); v.load();
+  if (v._twin) { v._twin.removeAttribute('src'); v._twin.load(); v._twin = null; }
+}
+function clipWindow(cur) {
+  const n = videos.length; if (!n) return; cur = cur >= 0 ? cur : 0;
+  videos.forEach((v, i) => { const ahead = (i - cur + n) % n;
+    if (n <= WARM + 1 || ahead <= 2 || i === prevClip) attachVid(v); else detachVid(v); });
+}
+const warmClips = clipWindow;
 const firstMedia = () => media().filter((v, i) => v.tagName === 'IMG' || S.bgMode !== 'clips' || i < WARM);
-function dropVideo(v) { if (!v) return; clipPause(v); v.removeAttribute('src'); v.load(); }
+// Before an export: download the clips that will be used, so none of them stops to buffer while recording
+async function cacheClips(prog) {
+  const used = selected.slice(0, Math.max(1, Math.min(selected.length, clipSegs().length || selected.length)));
+  const todo = used.filter(c => !CLIP_BLOB.has(c.id)); let done = used.length - todo.length, failed = 0;
+  const one = async c => {
+    for (const full of [false, true]) {
+      try { const r = await fetch(clipNet(c, full)); if (!r.ok) throw new Error(r.status);
+        const b = await r.blob(); if (b.size < 1000) throw new Error('tom'); CLIP_BLOB.set(c.id, URL.createObjectURL(b)); return; } catch (e) {}
+      if (!/_large\.mp4$/.test(c.url)) break;
+    }
+    failed++;
+  };
+  const q = todo.slice(); prog(done, used.length);
+  await Promise.all([0, 1, 2].map(async () => { while (q.length) { await one(q.shift()); done++; prog(done, used.length); } }));
+  videos.forEach(v => { if (v._att && CLIP_BLOB.has(v._clip.id) && v._att !== CLIP_BLOB.get(v._clip.id)) { v._att = null; attachVid(v); } });
+  return failed;
+}
+function dropVideo(v) { if (!v) return; detachVid(v); const u = v._clip && CLIP_BLOB.get(v._clip.id);
+  if (u && !selected.some(c => c.id === v._clip.id)) { URL.revokeObjectURL(u); CLIP_BLOB.delete(v._clip.id); } }
 function syncVideos() {
   videos.forEach(dropVideo);
   videos = selected.map(makeVideo);
-  curClip = -1; lastV = null; renderMine(); warmClips(0);
+  curClip = -1; lastV = null; renderMine(); clipWindow(0);
 }
 function makeVideo(c) { const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'metadata';
-    const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url;
-    v.src = proxy(light); v.addEventListener('error', () => { if (light !== c.url && !v._fb) { v._fb = 1; v.src = proxy(c.url); } });
-    v.addEventListener('loadeddata', draw0, {once: true}); return v; }
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto'; v._clip = c;
+    v.addEventListener('error', () => { if (v._att && !v._fb && !CLIP_BLOB.has(c.id) && /_large\.mp4$/.test(c.url)) { v._fb = 1; v._att = null; attachVid(v); } });
+    v.addEventListener('loadeddata', () => { if (!running) draw0(); }); return v; }
 function renderCredits() {
   $('#credits').innerHTML = (selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '') +
     (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>
@@ -3041,6 +3072,11 @@ $('#btnLoad').onclick = async () => {
 async function run(record) {
   if (running) { running.stop(); return; }
   try { await prepare(); } catch (e) { status(''); toast(e.message || String(e), 6000); return; }
+  if (record && S.bgMode === 'clips' && selected.length) {
+    const failed = await cacheClips((d, n) => status(`Laddar ner klipp ${d} av ${n}… (görs en gång)`, 0.05 + 0.9 * d / n));
+    status(''); if (failed) toast(`${failed} klipp gick inte att ladda ner. Där används den inbyggda bakgrunden.`, 6000);
+    curClip = -1; prevClip = -1; clipWindow(0);
+  }
   const c = await ensureCtx();
   const {inp, dest} = graph(c, true);
   media().forEach(clipReset);
@@ -3241,7 +3277,7 @@ function firstClipFrame() {
       v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.min(1, (v.duration || 2) * 0.25); } catch (e) { done(false); } }, {once: true});
       v.addEventListener('seeked', () => done(v.videoWidth > 0), {once: true});
       v.addEventListener('error', () => done(false), {once: true});
-      v.src = clipSrc(c);
+      v.src = CLIP_BLOB.get(c.id) || clipSrc(c);
     });
     return null;
   }
@@ -3570,6 +3606,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-12', [
+    'Exporten med många klipp är lagad: klippen laddas ner innan inspelningen börjar, och telefonen håller bara några få klipp igång åt gången. Det ska inte längre frysa eller bli svart.',
     'Omslaget hämtar nu sin bild ur första klippet under Dina klipp, och du kan göra bakgrunden suddig med "Oskärpa på omslagets bakgrund".',
     'Snyggare radbrytning: orden fördelas jämnt på raderna, och ingen rad får bara ett ord. Versnumret räknas aldrig som ett eget ord.',
     '✨ Välj åt mig täcker nu hela videon: ett klipp per sida, inga upprepningar, och alla i samma tema så att de passar ihop. Ditt sökord blir temat om du skrivit ett. Tryck igen för ett nytt tema.',
