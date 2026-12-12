@@ -1277,7 +1277,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-12';
+const APP_VER = '2026-12-12b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2603,6 +2603,32 @@ function drawVideo(v, alpha, t, since) {
   g.globalAlpha = 1;
   return true;
 }
+// Line breaks that look set by hand: the same number of lines as plain wrapping, but the words spread evenly,
+// and no line (above all the last) is left with a single word. A verse-end mark, a number or a pause sign is
+// never counted as a word: it stays with the word before it.
+const LONE = /^[\u06D6-\u06ED\u0660-\u0669\u06F0-\u06F90-9\uFD3E\uFD3F\u06DE\u06E9()\[\]«»"'.,:;!?\-–—]+$/;
+function balancedWrap(text, maxW, measure) {
+  const raw = String(text).split(/[ \t\n]+/).filter(Boolean), units = [];
+  raw.forEach(w => { if (units.length && LONE.test(w)) units[units.length - 1] += ' ' + w; else units.push(w); });
+  const N = units.length; if (!N) return [];
+  const greedy = []; let line = '';
+  for (const w of units) { const t = line ? line + ' ' + w : w; if (measure(t) > maxW && line) { greedy.push(line); line = w; } else line = t; }
+  if (line) greedy.push(line);
+  const L = greedy.length; if (L < 2) return greedy;
+  const minW = N >= 2 * L ? 2 : 1;                  // two words a line, when there are enough words for it
+  const wid = []; for (let i = 0; i < N; i++) { wid[i] = []; for (let j = i + 1; j <= N; j++) wid[i][j] = measure(units.slice(i, j).join(' ')); }
+  const best = (lines, min) => {                   // fewest uneven lines: smallest sum of squared widths, every line fits
+    const f = [Array(N + 1).fill(Infinity)], from = [[]]; f[0][0] = 0;
+    for (let k = 1; k <= lines; k++) { f[k] = Array(N + 1).fill(Infinity); from[k] = [];
+      for (let j = 1; j <= N; j++) for (let i = Math.max(0, j - 60); i <= j - min; i++) {
+        if (f[k - 1][i] === Infinity || wid[i][j] > maxW) continue;
+        const c = f[k - 1][i] + wid[i][j] * wid[i][j]; if (c < f[k][j]) { f[k][j] = c; from[k][j] = i; } } }
+    if (f[lines][N] === Infinity) return null;
+    const out = []; for (let k = lines, j = N; k > 0; k--) { const i = from[k][j]; out.unshift(units.slice(i, j).join(' ')); j = i; }
+    return out;
+  };
+  return best(L, minW) || best(L + 1, minW) || best(L, 1) || greedy;
+}
 function wrap(text, maxW) {
   const words = text.split(/\s+/).filter(Boolean), lines = []; let line = '';
   for (const w of words) { const test = line ? line + ' ' + w : w; if (g.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test; }
@@ -2652,9 +2678,7 @@ function textLayer(p, T, hw = -1) {
   // A no-break space keeps the number on the same line as the last word.
   const num = '\u00A0' + (fontReady && S.font === 'Uthmanic Hafs' ? arDigits(p.num) : fontReady && F[3] ? '\u06DD' + arDigits(p.num) : '\uFD3F' + arDigits(p.num) + '\uFD3E');
   const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
-  const wrapW = (text, maxW) => { const words = text.split(/[ \t\n]+/).filter(Boolean), out = []; let line = '';
-    for (const w of words) { const test = line ? line + ' ' + w : w; if (mg.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test; }
-    if (line) out.push(line); return out; };
+  const wrapW = (text, maxW) => balancedWrap(text, maxW, x => mg.measureText(x).width);
   let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size)), tlh, blockH;
   const maxH = H * (T.bars ? 0.56 : 0.62);
   for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
@@ -3502,6 +3526,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-12', [
+    'Snyggare radbrytning: orden fördelas jämnt på raderna, och ingen rad får bara ett ord. Versnumret räknas aldrig som ett eget ord.',
     '✨ Välj åt mig täcker nu hela videon: ett klipp per sida, inga upprepningar, och alla i samma tema så att de passar ihop. Ditt sökord blir temat om du skrivit ett. Tryck igen för ett nytt tema.',
     '✨ Välj åt mig fungerar igen och visar att den letar. Den blandar klipp från flera teman, lägger dem under Dina klipp och behåller klippen du redan valt.',
   ]],
