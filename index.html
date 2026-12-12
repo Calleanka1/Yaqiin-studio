@@ -417,9 +417,12 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   </div>
   <label class="f">Omslagets bakgrund</label>
   <div class="chips" id="coverBg">
-    <button class="chip" data-v="video">Samma som videon</button>
+    <button class="chip" data-v="video">Första klippet</button>
     <button class="chip" data-v="own">Egen bild</button>
   </div>
+  <p class="note" id="coverBgNote" style="margin-top:4px"></p>
+  <label class="f">Oskärpa på omslagets bakgrund</label>
+  <div class="range"><input type="range" id="coverBlur" min="0" max="30" step="1" value="0"><output id="coverBlurO">0</output></div>
   <label class="btn" id="coverImgBtn" style="display:none;align-items:center;justify-content:center;width:100%;margin-top:10px;cursor:pointer">📁 Välj bild till omslaget
     <input type="file" id="coverImg" accept="image/*" style="display:none"></label>
   <div class="switch"><span>Visa var TikTok täcker bilden (sparas inte)</span><input type="checkbox" id="coverZones"></div>
@@ -634,7 +637,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverBlur:0, coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -1277,7 +1280,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-12b';
+const APP_VER = '2026-12-12c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3167,7 +3170,7 @@ function deliver(blob) {
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
 const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'hlColor', 'hlGlow', 'showSurah', 'mark', 'showReciter',
-  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
+  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'coverBlur', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
 function renderStyles() {
@@ -3216,16 +3219,54 @@ function coverWrap(c, text, maxW, maxLines) {
 function star8(c, x, y, r, inner = 0.62) {            // the eight-pointed star (Rub el Hizb), used as ornament
   c.beginPath(); for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8 - Math.PI / 2, rr = k % 2 ? r * inner : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath();
 }
+// The cover's picture from the first clip: one frame, a second into the clip (the very first frame is often black),
+// taken with its own video element so it does not depend on where the preview happens to be.
+const COVER_SHOT = {key: '', cv: null, wait: null};
+function clipSrc(c) { const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url; return proxy(light); }
+function firstClipFrame() {
+  if (S.bgMode === 'clips' && selected[0]) {
+    const c = selected[0];
+    if (COVER_SHOT.key === c.id) return COVER_SHOT.cv;
+    if (COVER_SHOT.wait && COVER_SHOT.wait.key === c.id) return null;
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
+    const job = {key: c.id}; COVER_SHOT.wait = job;
+    job.p = new Promise(res => {
+      const done = ok => { clearTimeout(to); if (ok && COVER_SHOT.wait === job) {
+          const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
+          cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+          try { cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); COVER_SHOT.key = c.id; COVER_SHOT.cv = cv; } catch (e) {} }
+        if (COVER_SHOT.wait === job) COVER_SHOT.wait = null;
+        v.removeAttribute('src'); v.load(); res(); if (ok) drawCover(); };
+      const to = setTimeout(() => done(false), 20000);
+      v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.min(1, (v.duration || 2) * 0.25); } catch (e) { done(false); } }, {once: true});
+      v.addEventListener('seeked', () => done(v.videoWidth > 0), {once: true});
+      v.addEventListener('error', () => done(false), {once: true});
+      v.src = clipSrc(c);
+    });
+    return null;
+  }
+  if (S.bgMode === 'own' && OWN[0]) { const el = OWN[0].el; return el && (el.tagName === 'IMG' ? el.complete && el.naturalWidth : el.readyState >= 2) ? el : null; }
+  return null;
+}
+async function coverFrameReady() { firstClipFrame(); if (COVER_SHOT.wait) await COVER_SHOT.wait.p; }
+function coverBgNote() {
+  const n = $('#coverBgNote'); if (!n) return;
+  n.textContent = S.coverBg === 'own' ? '' : S.bgMode === 'clips' ? (selected.length ? (COVER_SHOT.wait ? 'Hämtar en bild ur första klippet…' : 'Bilden tas ur klipp 1 under Dina klipp. Byt ordning där för att få en annan bild.') : 'Välj klipp under Bakgrund, så tas omslagets bild ur det första.')
+    : S.bgMode === 'own' ? 'Bilden tas ur din första egna bild eller video.' : 'Med animerad bakgrund används mallens färger. Välj videoklipp eller Egen bild för en bild.';
+}
 function coverBg(c, CW, CH, T) {
   let src = null;
   if (S.coverBg === 'own' && coverImg) src = coverImg;
-  else if (S.coverBg !== 'own') { const M = media(), el = M[0];
-    if (el && (el.tagName === 'IMG' ? el.complete && el.naturalWidth : el.readyState >= 2)) src = el; }
+  else if (S.coverBg !== 'own') { src = firstClipFrame();
+    if (!src) { const el = media()[0]; if (el && (el.tagName === 'IMG' ? el.complete && el.naturalWidth : el.readyState >= 2)) src = el; } }
   if (src) {
-    const sw = src.naturalWidth || src.videoWidth, sh = src.naturalHeight || src.videoHeight;
+    const sw = src.naturalWidth || src.videoWidth || src.width, sh = src.naturalHeight || src.videoHeight || src.height;
     const k = Math.max(CW / sw, CH / sh) * (S.coverBg === 'own' ? 1 : S.zoom || 1), dw = sw * k, dh = sh * k;
-    c.save(); if (S.coverBg !== 'own' && S.blur) c.filter = `blur(${S.blur * CH / 1280}px)`;
-    c.drawImage(src, (CW - dw) / 2, (CH - dh) / 2, dw, dh); c.restore();
+    const bl = +S.coverBlur || 0;
+    c.save(); if (bl) { c.filter = `blur(${bl * CH / 1280}px)`; }
+    // blurred edges turn see-through; drawing a little bigger keeps them filled
+    const grow = bl ? 1 + bl * 0.012 : 1;
+    c.drawImage(src, (CW - dw * grow) / 2, (CH - dh * grow) / 2, dw * grow, dh * grow); c.restore();
     const sh2 = c.createLinearGradient(0, 0, 0, CH); sh2.addColorStop(0, 'rgba(0,0,0,0.55)'); sh2.addColorStop(0.5, 'rgba(0,0,0,0.42)'); sh2.addColorStop(1, 'rgba(0,0,0,0.7)');
     c.fillStyle = sh2; c.fillRect(0, 0, CW, CH);
   } else {
@@ -3340,6 +3381,7 @@ async function drawCover() {
   const pv = $('#coverCv'); if (!pv) return;
   $('#coverSeriesBox').style.display = S.coverTpl === 'series' ? 'block' : 'none';
   $('#coverImgBtn').style.display = S.coverBg === 'own' ? 'flex' : 'none';
+  firstClipFrame(); coverBgNote();
   try { await Promise.all([document.fonts.load('80px Amiri', 'سورة'), document.fonts.load('700 80px Amiri', 'سورة'), document.fonts.load('700 60px "Playfair Display"', 'Åäö'),
     document.fonts.load('600 40px Inter'), document.fonts.load(`60px "${S.font}"`, 'بسم')]); } catch (e) {}
   drawCoverTo(pv);
@@ -3351,17 +3393,19 @@ async function drawCover() {
   renderProf();
 }
 $('#coverTpl').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.coverTpl = b.dataset.v; save(); drawCover(); };
-chips('coverBg', 'coverBg', drawCover);
+chips('coverBg', 'coverBg', drawCover); bindInput('coverBlur', 'coverBlur', v => v, drawCover);
 bindInput('coverTitle', 'coverTitle', null, drawCover); bindInput('coverSeries', 'coverSeries', null, drawCover);
 bindInput('coverNo', 'coverNo', null, drawCover); bindInput('coverInVideo', 'coverInVideo', null); bindInput('coverAuto', 'coverAuto', null); bindInput('coverZones', 'coverZones', null, drawCover);
 $('#coverImg').onchange = e => { const f = e.target.files[0]; if (!f) return; const im = new Image();
   im.onload = () => { coverImg = im; drawCover(); }; im.src = URL.createObjectURL(f); };
 $('#btnToExport').addEventListener('click', () => setTimeout(drawCover, 0));
 async function coverForVideo() {
+  await coverFrameReady();
   try { await Promise.all([document.fonts.load('700 80px Amiri', 'سورة'), document.fonts.load('700 60px "Playfair Display"', 'Åäö'), document.fonts.load('600 40px Inter'), document.fonts.load('800 40px Inter')]); } catch (e) {}
   const c2 = document.createElement('canvas'); c2.width = 1080; c2.height = 1920; drawCoverTo(c2); return c2;
 }
 async function coverFile() {
+  await coverFrameReady();
   const cv2 = document.createElement('canvas'); cv2.width = 1080; cv2.height = 1920; drawCoverTo(cv2); lastCover = cv2;
   const blob = await new Promise(r => cv2.toBlob(r, 'image/png'));
   const name = `omslag-${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}${S.coverTpl === 'series' ? '-del' + S.coverNo : ''}.png`.replace(/[^\w.-]+/g, '-');
@@ -3526,6 +3570,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-12', [
+    'Omslaget hämtar nu sin bild ur första klippet under Dina klipp, och du kan göra bakgrunden suddig med "Oskärpa på omslagets bakgrund".',
     'Snyggare radbrytning: orden fördelas jämnt på raderna, och ingen rad får bara ett ord. Versnumret räknas aldrig som ett eget ord.',
     '✨ Välj åt mig täcker nu hela videon: ett klipp per sida, inga upprepningar, och alla i samma tema så att de passar ihop. Ditt sökord blir temat om du skrivit ett. Tryck igen för ett nytt tema.',
     '✨ Välj åt mig fungerar igen och visar att den letar. Den blandar klipp från flera teman, lägger dem under Dina klipp och behåller klippen du redan valt.',
