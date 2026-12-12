@@ -1275,7 +1275,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-11';
+const APP_VER = '2026-12-12';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2906,14 +2906,29 @@ function renderCredits() {
   if (cb) cb.onclick = () => navigator.clipboard.writeText($('#creditTxt').textContent).then(() => toast('Källtexten är kopierad.'), () => toast('Markera texten och kopiera den manuellt.'));
 }
 $('#btnAuto').onclick = async () => {
+  const btn = $('#btnAuto'); if (btn.disabled) return;
+  if (!S.worker) return toast('Lägg in din Worker-adress under ⚙ först.', 6000);
+  btn.disabled = true; btn.textContent = '✨ Letar klipp…';
   try {
-    if (!VERSES.length) await loadVerses();
-    const qs = suggestions().slice(0, 3); const need = Math.max(1, TIMELINE.length || VERSES.length);
-    const pool = [];
-    for (const q of qs) { const r = await searchApi($('#src').value, q, 1); pool.push(...r.slice(0, 3)); }
-    selected = pool.slice(0, Math.min(need, 6)); results = pool; syncVideos(); renderResults(); renderCredits();
-    toast(selected.length + ' klipp valda. Tryck på ett klipp för att ta bort det.');
-  } catch (e) { toast(e.message); }
+    if (!VERSES.length) { try { await loadVerses(); } catch (e) {} }
+    const need = Math.max(3, Math.min(6, clipSegs().length || VERSES.length || 3));
+    // one search per theme, a short pause between so Pixabay does not refuse; a theme that fails is skipped
+    const qs = suggestions().slice(0, 4), lists = [], errs = [];
+    for (const q of qs) {
+      try { lists.push((await searchApi($('#src').value, q, 1)).filter(c => c && c.url)); } catch (e) { errs.push(e.message); }
+      if (lists.reduce((a, l) => a + l.length, 0) >= need * 3) break;
+      await new Promise(r => setTimeout(r, 400));
+    }
+    // take turns between the themes, so the clips are varied; skip clips already chosen
+    const have = new Set(selected.map(c => c.id)), pool = [], add = [];
+    for (let i = 0; i < 20; i++) lists.forEach(l => { if (l[i]) pool.push(l[i]); });
+    for (const c of pool) { if (selected.length + add.length >= need) break; if (!have.has(c.id)) { have.add(c.id); add.push(c); } }
+    if (!pool.length) throw new Error(errs[0] || 'Hittade inga klipp. Prova att söka själv på ett ord.');
+    add.forEach(c => { selected.push(c); videos.push(makeVideo(c)); });
+    curClip = -1; lastV = null; results = pool; renderResults(); renderCredits(); renderMine(); draw0();
+    toast(add.length ? `${add.length} klipp lades till under Dina klipp. Flytta eller ta bort dem som du vill.` : 'Du har redan tillräckligt med klipp. Ta bort några först om du vill ha nya förslag.', 6000);
+  } catch (e) { toast(e.message, 7000); }
+  finally { btn.disabled = false; btn.textContent = '✨ Välj åt mig'; }
 };
 
 // ---------------- audio graph ----------------
@@ -3458,6 +3473,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-12', [
+    '✨ Välj åt mig fungerar igen och visar att den letar. Den blandar klipp från flera teman, lägger dem under Dina klipp och behåller klippen du redan valt.',
+  ]],
   ['2026-12-11', [
     'Dina klipp: klippen du väljer ligger kvar överst även när du söker på något annat. Flytta dem med pilarna eller håll inne och dra, så att rätt klipp hamnar på rätt sida. Varje klipp visar vilken sida det spelas på, och ett tryck visar den platsen i förhandsvisningen.',
   ]],
