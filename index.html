@@ -281,6 +281,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
       <div class="minehead"><label class="f" style="margin:0">Dina klipp <span id="mineN"></span></label><button class="linkbtn" id="mineClear">Ta bort alla</button></div>
       <p class="note" style="margin:2px 0 6px">Ordningen är den som spelas. Flytta med pilarna, eller håll inne ett klipp och dra det. Tryck på bilden för att se den platsen i förhandsvisningen.</p>
       <div class="mine" id="mine"></div>
+      <p class="note" id="mineShort" style="display:none;color:var(--acc);margin-top:-6px"></p>
     </div>
     <div class="warn" id="noWorker">Lägg in din Worker-adress under ⚙ för att söka klipp från Pixabay.</div>
     <div class="row" style="margin-top:8px">
@@ -292,7 +293,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
       <button class="btn" id="btnSearch">Sök</button>
       <button class="btn" id="btnAuto">✨ Välj åt mig</button>
     </div>
-    <p class="note">Tryck på klipp för att välja dem. De hamnar under Dina klipp och ligger kvar där även när du söker på något annat. Klippens eget ljud tas alltid bort.</p>
+    <p class="note">✨ Välj åt mig hämtar klipp i ett och samma tema, ett för varje sida så att inget upprepas. Har du skrivit ett sökord används det som tema. Tryck igen för ett annat tema.</p>
+    <p class="note">Tryck på klipp för att välja dem själv. De hamnar under Dina klipp och ligger kvar där även när du söker på något annat. Klippens eget ljud tas alltid bort.</p>
     <div class="grid" id="results"></div>
     <button class="btn" id="btnMore" style="width:100%;margin-top:10px;display:none">Visa fler</button>
   </div>
@@ -2730,7 +2732,7 @@ function render(t, live) {
     const seg = q ? (S.clipEvery === 'verse' ? q.vi : q.idx) : 0, want = seg % M.length;
     if (want !== curClip) { prevSince = clipSwitch; prevClip = curClip; curClip = want; clipSwitch = t;
       render.kind = S.trans === 'auto' || !S.trans ? TRANS_MIX[seg % TRANS_MIX.length] : S.trans;
-      const v = M[curClip]; if (live && v) clipPlay(v); }
+      const v = M[curClip]; if (live && v) clipPlay(v); if (M === videos) warmClips(curClip); }
     const k = Math.min(1, Math.max(0, (t - clipSwitch) / dur));
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     if (k < 1 && prevClip >= 0) drawn = drawTrans(render.kind || 'fade', M[prevClip], M[curClip], k, t, live, T);
@@ -2832,7 +2834,10 @@ function clipSegs() {
 function renderMine() {
   const box = $('#mineBox'); box.style.display = selected.length ? '' : 'none';
   $('#mineN').textContent = selected.length ? '(' + selected.length + ')' : '';
-  const segs = clipSegs(), verse = S.clipEvery === 'verse';
+  const segs = clipSegs(), verse = S.clipEvery === 'verse', short = segs.length - selected.length;
+  $('#mineShort').style.display = selected.length && short > 0 ? '' : 'none';
+  $('#mineShort').textContent = short > 0 ? `${segs.length} ${verse ? 'verser' : 'sidor'} men ${selected.length} klipp, så ${short} ${verse ? 'verser' : 'sidor'} upprepar ett klipp. Välj ${short} till, eller tryck ✨ Välj åt mig för att fylla på.` : '';
+  warmClips(0);
   $('#mine').innerHTML = selected.map((c, i) => {
     const mine = segs.filter((x, j) => j % selected.length === i);
     const lab = !segs.length ? '' : !mine.length ? 'Används inte' : (verse ? 'Vers ' : 'Sida ') +
@@ -2886,14 +2891,21 @@ $('#mineClear').onclick = () => { if (!selected.length) return; videos.forEach(d
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   $('#mine').addEventListener('contextmenu', e => e.preventDefault());
 }
+// With many clips, only the next few are downloaded; the rest wait until their turn comes closer (saves data and memory on phones)
+const WARM = 3;
+function warmClips(from) {
+  if (!videos.length) return;
+  for (let k = 0; k < Math.min(WARM, videos.length); k++) { const v = videos[((from || 0) + k) % videos.length]; if (v && v.preload !== 'auto') v.preload = 'auto'; }
+}
+const firstMedia = () => media().filter((v, i) => v.tagName === 'IMG' || S.bgMode !== 'clips' || i < WARM);
 function dropVideo(v) { if (!v) return; clipPause(v); v.removeAttribute('src'); v.load(); }
 function syncVideos() {
   videos.forEach(dropVideo);
   videos = selected.map(makeVideo);
-  curClip = -1; lastV = null; renderMine();
+  curClip = -1; lastV = null; renderMine(); warmClips(0);
 }
 function makeVideo(c) { const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.crossOrigin = 'anonymous'; v.preload = 'metadata';
     const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.test(c.url) ? c.url.replace(/_large\.mp4$/, '_medium.mp4') : c.url;
     v.src = proxy(light); v.addEventListener('error', () => { if (light !== c.url && !v._fb) { v._fb = 1; v.src = proxy(c.url); } });
     v.addEventListener('loadeddata', draw0, {once: true}); return v; }
@@ -2905,28 +2917,44 @@ function renderCredits() {
   const cb = $('#btnCopyCredit');
   if (cb) cb.onclick = () => navigator.clipboard.writeText($('#creditTxt').textContent).then(() => toast('Källtexten är kopierad.'), () => toast('Markera texten och kopiera den manuellt.'));
 }
+// how many clips the whole video needs so that none repeats: one per text page (or per verse)
+function clipsNeeded() {
+  if (TIMELINE.length) return clipSegs().length;
+  if (S.clipEvery === 'verse') return VERSES.length;
+  return VERSES.reduce((a, v) => a + splitPages(v).length, 0);
+}
+let AUTO_TURN = 0;
 $('#btnAuto').onclick = async () => {
   const btn = $('#btnAuto'); if (btn.disabled) return;
   if (!S.worker) return toast('Lägg in din Worker-adress under ⚙ först.', 6000);
   btn.disabled = true; btn.textContent = '✨ Letar klipp…';
   try {
-    if (!VERSES.length) { try { await loadVerses(); } catch (e) {} }
-    const need = Math.max(3, Math.min(6, clipSegs().length || VERSES.length || 3));
-    // one search per theme, a short pause between so Pixabay does not refuse; a theme that fails is skipped
-    const qs = suggestions().slice(0, 4), lists = [], errs = [];
-    for (const q of qs) {
-      try { lists.push((await searchApi($('#src').value, q, 1)).filter(c => c && c.url)); } catch (e) { errs.push(e.message); }
-      if (lists.reduce((a, l) => a + l.length, 0) >= need * 3) break;
+    if (!VERSES.length) await loadVerses();
+    const need = Math.max(1, clipsNeeded());
+    // one theme for the whole video, so the clips match in kind and style. The search word you typed wins;
+    // pressed again when the list is already full, the next theme is tried instead.
+    const typed = $('#q').value.trim(), themes = suggestions();
+    const full = selected.length >= need;
+    if (full) { AUTO_TURN++; }
+    const theme = typed && !full ? typed : themes[AUTO_TURN % themes.length];
+    const keep = full ? [] : selected.slice(), have = new Set(keep.map(c => c.id)), add = [];
+    let errs = '';
+    for (let pg = 1; pg <= 4 && keep.length + add.length < need; pg++) {
+      let res = [];
+      try { res = await searchApi($('#src').value, theme, pg); } catch (e) { errs = e.message; break; }
+      res.filter(c => c && c.url && !have.has(c.id)).forEach(c => { if (keep.length + add.length < need) { have.add(c.id); add.push(c); } });
+      if (res.length < 10) break;                          // no more pages
       await new Promise(r => setTimeout(r, 400));
     }
-    // take turns between the themes, so the clips are varied; skip clips already chosen
-    const have = new Set(selected.map(c => c.id)), pool = [], add = [];
-    for (let i = 0; i < 20; i++) lists.forEach(l => { if (l[i]) pool.push(l[i]); });
-    for (const c of pool) { if (selected.length + add.length >= need) break; if (!have.has(c.id)) { have.add(c.id); add.push(c); } }
-    if (!pool.length) throw new Error(errs[0] || 'Hittade inga klipp. Prova att söka själv på ett ord.');
+    if (!add.length && keep.length < need) throw new Error(errs || `Hittade inga klipp för "${theme}". Skriv ett annat sökord och tryck igen.`);
+    if (full) { videos.forEach(dropVideo); selected = []; videos = []; }
     add.forEach(c => { selected.push(c); videos.push(makeVideo(c)); });
-    curClip = -1; lastV = null; results = pool; renderResults(); renderCredits(); renderMine(); draw0();
-    toast(add.length ? `${add.length} klipp lades till under Dina klipp. Flytta eller ta bort dem som du vill.` : 'Du har redan tillräckligt med klipp. Ta bort några först om du vill ha nya förslag.', 6000);
+    curClip = -1; lastV = null; results = add.slice(); renderResults(); renderCredits(); renderMine(); draw0();
+    $('#q').value = theme;
+    const unit = S.clipEvery === 'verse' ? 'vers' : 'sida';
+    toast(selected.length >= need
+      ? `${add.length} klipp med temat "${theme}", ett per ${unit} utan upprepning.${full ? '' : ' Tryck igen för ett annat tema.'}`
+      : `Hittade bara ${selected.length} klipp för "${theme}", ${need - selected.length} ${unit === 'sida' ? 'sidor' : 'verser'} får upprepa ett klipp. Prova ett bredare sökord.`, 7000);
   } catch (e) { toast(e.message, 7000); }
   finally { btn.disabled = false; btn.textContent = '✨ Välj åt mig'; }
 };
@@ -2969,8 +2997,8 @@ async function prepare() {
   await loadFont();
   if (media().length) {
     status('Laddar bakgrunden…', 0.85);
-    await Promise.all(media().map(v => v.tagName === 'IMG' ? (v.complete ? 0 : new Promise(r => { v.addEventListener('load', r, {once: true}); v.addEventListener('error', r, {once: true}); })) : v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, {once: true}); v.addEventListener('error', r, {once: true}); setTimeout(r, 15000); })));
-    if (media().some(v => v.tagName !== 'IMG' && v.readyState < 2)) toast('Något klipp gick inte att ladda, den inbyggda bakgrunden används där.');
+    await Promise.all(firstMedia().map(v => v.tagName === 'IMG' ? (v.complete ? 0 : new Promise(r => { v.addEventListener('load', r, {once: true}); v.addEventListener('error', r, {once: true}); })) : v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, {once: true}); v.addEventListener('error', r, {once: true}); setTimeout(r, 15000); })));
+    if (firstMedia().some(v => v.tagName !== 'IMG' && v.readyState < 2)) toast('Något klipp gick inte att ladda, den inbyggda bakgrunden används där.');
   }
   status('');
   $('#verseInfo').textContent = `${curSurah().englishName} ${S.from}–${S.to} · ${VERSES.length} vers · ${TOTAL.toFixed(1)} s`;
@@ -2990,7 +3018,7 @@ async function run(record) {
   const {inp, dest} = graph(c, true);
   media().forEach(clipReset);
   // rewinding a video makes it briefly not drawable; wait for that, otherwise the first frames show the built-in background
-  await Promise.all(media().filter(v => v.tagName !== 'IMG' && !v.error).map(v => (v.readyState >= 2 && !v.seeking) ? 0 : new Promise(r => {
+  await Promise.all(firstMedia().filter(v => v.tagName !== 'IMG' && !v.error).map(v => (v.readyState >= 2 && !v.seeking) ? 0 : new Promise(r => {
     const done = () => { v.removeEventListener('seeked', chk); v.removeEventListener('loadeddata', chk); clearTimeout(to); r(); };
     const chk = () => { if (v.readyState >= 2 && !v.seeking) done(); }, to = setTimeout(done, 4000);
     v.addEventListener('seeked', chk); v.addEventListener('loadeddata', chk); })));
@@ -3474,6 +3502,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-12', [
+    '✨ Välj åt mig täcker nu hela videon: ett klipp per sida, inga upprepningar, och alla i samma tema så att de passar ihop. Ditt sökord blir temat om du skrivit ett. Tryck igen för ett nytt tema.',
     '✨ Välj åt mig fungerar igen och visar att den letar. Den blandar klipp från flera teman, lägger dem under Dina klipp och behåller klippen du redan valt.',
   ]],
   ['2026-12-11', [
