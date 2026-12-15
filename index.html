@@ -273,8 +273,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <div id="ownBox" style="display:none">
     <label class="btn" style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:10px;cursor:pointer">📁 Välj bilder eller videor från telefonen
       <input type="file" id="ownFiles" accept="image/*,video/*" multiple style="display:none"></label>
-    <p class="note">Du kan välja flera. De visas i den ordning du valt dem, en per textsida. Videornas eget ljud tas alltid bort. Tryck på en bild för att ta bort den.</p>
-    <div class="grid" id="ownList"></div>
+    <p class="note">Du kan välja flera. Siffran är ordningen de visas i, en per textsida. Flytta med pilarna, eller håll inne och dra. Tryck på bilden för att se den platsen i förhandsvisningen. Videornas eget ljud tas alltid bort.</p>
+    <div class="mine" id="ownList"></div>
   </div>
   <div id="clipsBox" style="display:none">
     <div id="mineBox" style="display:none">
@@ -839,7 +839,7 @@ const bgBoxes = () => { $('#clipsBox').style.display = S.bgMode === 'clips' ? 'b
   $('#fxBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; $('#transBox').style.display = S.bgMode === 'builtin' ? 'none' : 'block'; };
 chips('bgMode', 'bgMode', () => { bgBoxes(); curClip = -1; draw0(); });
 chips('trans', 'trans', () => { draw0(); });
-chips('clipEvery', 'clipEvery', () => { curClip = -1; draw0(); renderMine(); });
+chips('clipEvery', 'clipEvery', () => { curClip = -1; draw0(); renderMine(); renderOwn(); });
 bindInput('transPause', 'transPause', null, draw0);
 bindInput('transDur', 'transDur', v => String(v).replace('.', ',') + ' s', draw0);
 // "Visa övergången": play the first clip change once, without sound
@@ -888,10 +888,18 @@ $('#ownFiles').onchange = e => {
   toast(OWN.length + (OWN.length === 1 ? ' bild/video vald.' : ' bilder/videor valda.'));
 };
 function renderOwn() {
-  $('#ownList').innerHTML = OWN.map((o, i) => `<div class="thumb on" data-i="${i}">${o.type === 'img' ? `<img src="${o.url}" alt="">` : `<video src="${o.url}" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>`}<b>${i + 1}</b></div>`).join('');
+  $('#ownList').innerHTML = OWN.map((o, i) => { const lab = segLabel(i, OWN.length);
+    return `<div class="mc" data-i="${i}"><div class="ph">${o.type === 'img' ? `<img src="${o.url}" alt="">` : `<video src="${o.url}#t=0.5" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;pointer-events:none"></video>`}<b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
+      <button class="x" data-a="del" aria-label="Ta bort nummer ${i + 1}">✕</button>
+      <div class="mv"><button data-a="l" aria-label="Flytta nummer ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="r" aria-label="Flytta nummer ${i + 1} framåt"${i < OWN.length - 1 ? '' : ' disabled'}>▶</button></div></div>`; }).join('');
 }
-$('#ownList').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; const [o] = OWN.splice(+el.dataset.i, 1);
-  if (o.type === 'video') clipPause(o.el); URL.revokeObjectURL(o.url); renderOwn(); curClip = -1; draw0(); };
+function moveOwn(a, b) {
+  if (a === b || a < 0 || b < 0 || a >= OWN.length || b >= OWN.length) return;
+  OWN.splice(b, 0, OWN.splice(a, 1)[0]);
+  media().forEach(clipPause); curClip = -1; prevClip = -1; lastV = null; renderOwn();
+  if (SEEK_T > 0 && TIMELINE.length) seekTo(SEEK_T); else draw0();
+}
+function delOwn(i) { const [o] = OWN.splice(i, 1); if (!o) return; if (o.type === 'video') clipPause(o.el); URL.revokeObjectURL(o.url); curClip = -1; renderOwn(); draw0(); }
 chips('pos', 'pos', draw0); chips('aspect', 'aspect', resize); chips('quality', 'quality', resize);
 bgBoxes();
 $('#noWorker').style.display = S.worker ? 'none' : 'block';
@@ -1289,7 +1297,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-15';
+const APP_VER = '2026-12-15b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2022,7 +2030,7 @@ function buildTimeline() {
     t += durs[i];
   });
   if (S.audioMode === 'upload' && uploadBuf) upManApply();
-  TOTAL = t + 1.2; renderMine();
+  TOTAL = t + 1.2; renderMine(); renderOwn();
   if (DBG) dlog('timeline: ' + VERSES.map((v, i) => `v${v.n} ${durs[i].toFixed(1)}s`).join(', '));
 }
 // Own audio file: let each text page start when the reciter starts it. The page's share of the letters is placed on the
@@ -2883,9 +2891,7 @@ function renderMine() {
   $('#mineShort').textContent = short > 0 ? `${segs.length} ${verse ? 'verser' : 'sidor'} men ${selected.length} klipp, så ${short} ${verse ? 'verser' : 'sidor'} upprepar ett klipp. Välj ${short} till, eller tryck ✨ Välj åt mig för att fylla på.` : '';
   clipWindow(curClip);
   $('#mine').innerHTML = selected.map((c, i) => {
-    const mine = segs.filter((x, j) => j % selected.length === i);
-    const lab = !segs.length ? '' : !mine.length ? 'Används inte' : (verse ? 'Vers ' : 'Sida ') +
-      mine.slice(0, 3).map(x => verse ? (VERSES[x.q.vi] ? VERSES[x.q.vi].n : x.k + 1) : x.k + 1).join(', ') + (mine.length > 3 ? '…' : '');
+    const lab = segLabel(i, selected.length);
     return `<div class="mc" data-i="${i}"><div class="ph"><img src="${esc(c.thumb)}" alt=""><b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
       <button class="x" data-a="del" aria-label="Ta bort klipp ${i + 1}">✕</button>
       <div class="mv"><button data-a="l" aria-label="Flytta klipp ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="r" aria-label="Flytta klipp ${i + 1} framåt"${i < selected.length - 1 ? '' : ' disabled'}>▶</button></div></div>`;
@@ -2899,21 +2905,20 @@ function moveClip(a, b) {
   if (SEEK_T > 0 && TIMELINE.length) seekTo(SEEK_T); else draw0();
 }
 $('#mineClear').onclick = () => { if (!selected.length) return; videos.forEach(dropVideo); selected = []; videos = []; curClip = -1; lastV = null; renderMine(); renderResults(); renderCredits(); draw0(); };
-{ let drag = null;
-  const itemAt = (x, y) => { const el = document.elementFromPoint(x, y); const m = el && el.closest('#mine .mc'); return m ? +m.dataset.i : -1; };
-  $('#mine').addEventListener('click', e => {
+// A list of thumbnails that can be reordered: arrows, ✕, or hold and drag. Used by Dina klipp and by Egna.
+function sortable(box, {move, del, show, redraw}) {
+  let drag = null;
+  const itemAt = (x, y) => { const el = document.elementFromPoint(x, y); const m = el && el.closest('.mc'); return m && box.contains(m) ? +m.dataset.i : -1; };
+  box.addEventListener('click', e => {
     if (drag && drag.moved) return;
     const m = e.target.closest('.mc'); if (!m) return; const i = +m.dataset.i, a = e.target.closest('button') && e.target.closest('button').dataset.a;
-    if (a === 'del') return toggleClip(selected[i]);
-    if (a === 'l') return moveClip(i, i - 1);
-    if (a === 'r') return moveClip(i, i + 1);
-    if (e.target.closest('.ph')) {                       // show where this clip plays
-      const seg = clipSegs().find((x, j) => j % selected.length === i);
-      if (seg) { seekTo(seg.q.start + 0.5); toast('Klipp ' + (i + 1) + ' visas här.'); }
-    }
+    if (a === 'del') return del(i);
+    if (a === 'l') return move(i, i - 1);
+    if (a === 'r') return move(i, i + 1);
+    if (e.target.closest('.ph')) show(i);
   });
-  // hold a clip for a moment, then drag it to its new place
-  $('#mine').addEventListener('pointerdown', e => {
+  // hold an item for a moment, then drag it to its new place
+  box.addEventListener('pointerdown', e => {
     const m = e.target.closest('.mc'); if (!m || e.target.closest('button') || e.button > 0) return;
     const d = {i: +m.dataset.i, el: m, x: e.clientX, y: e.clientY, on: false, moved: false, over: -1};
     d.timer = setTimeout(() => { d.on = true; m.classList.add('drag'); if (navigator.vibrate) navigator.vibrate(20); }, e.pointerType === 'mouse' ? 0 : 280);
@@ -2924,17 +2929,26 @@ $('#mineClear').onclick = () => { if (!selected.length) return; videos.forEach(d
     if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { clearTimeout(d.timer); drag = null; } return; }
     d.moved = true; d.el.style.transform = `translate(${e.clientX - d.x}px,${e.clientY - d.y}px) scale(1.08)`;
     const o = itemAt(e.clientX, e.clientY);
-    $('#mine').querySelectorAll('.mc').forEach(x => x.classList.toggle('over', +x.dataset.i === o && o !== d.i));
+    box.querySelectorAll('.mc').forEach(x => x.classList.toggle('over', +x.dataset.i === o && o !== d.i));
     d.over = o;
   });
   // while dragging, the page must not scroll
-  $('#mine').addEventListener('touchmove', e => { if (drag && drag.on) e.preventDefault(); }, {passive: false});
+  box.addEventListener('touchmove', e => { if (drag && drag.on) e.preventDefault(); }, {passive: false});
   const end = () => { const d = drag; if (!d) return; clearTimeout(d.timer);
-    if (d.on) { d.el.classList.remove('drag'); d.el.style.transform = ''; if (d.moved && d.over >= 0 && d.over !== d.i) moveClip(d.i, d.over); else renderMine(); }
+    if (d.on) { d.el.classList.remove('drag'); d.el.style.transform = ''; if (d.moved && d.over >= 0 && d.over !== d.i) move(d.i, d.over); else redraw(); }
     setTimeout(() => { drag = null; }, 0); };
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
-  $('#mine').addEventListener('contextmenu', e => e.preventDefault());
+  box.addEventListener('contextmenu', e => e.preventDefault());
 }
+// the label under a thumbnail: which pages (or verses) item i of n plays on
+function segLabel(i, n) {
+  const segs = clipSegs(), verse = S.clipEvery === 'verse', mine = segs.filter((x, j) => j % n === i);
+  return !segs.length ? '' : !mine.length ? 'Används inte' : (verse ? 'Vers ' : 'Sida ') +
+    mine.slice(0, 3).map(x => verse ? (VERSES[x.q.vi] ? VERSES[x.q.vi].n : x.k + 1) : x.k + 1).join(', ') + (mine.length > 3 ? '…' : '');
+}
+function showSeg(i, n, what) { const seg = clipSegs().find((x, j) => j % n === i); if (seg) { seekTo(seg.q.start + 0.5); toast(what + ' ' + (i + 1) + ' visas här.'); } }
+sortable($('#mine'), {move: moveClip, del: i => toggleClip(selected[i]), show: i => showSeg(i, selected.length, 'Klipp'), redraw: renderMine});
+sortable($('#ownList'), {move: moveOwn, del: delOwn, show: i => showSeg(i, OWN.length, 'Nummer'), redraw: renderOwn});
 // A phone can only decode a few videos at once. With many clips, only the ones near the current one keep a source:
 // the one showing, the one before (for the transition) and the next two. The others are let go, so their decoders are freed.
 const WARM = 3;
@@ -3623,6 +3637,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-15', [
+    'Egna bilder och videor kan nu flyttas som Dina klipp: med pilarna eller genom att hålla inne och dra. Varje visar vilken sida den spelas på, och ✕ tar bort den.',
     'Färg på detaljerna: färgen du väljer under Text gäller nu ordet som läses, surans namn, versmarkeringen och omslagets text och ram, så att allt matchar. Valet "Mallen" ger mallens egen färg som förut.',
   ]],
   ['2026-12-12', [
