@@ -1345,7 +1345,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-15d';
+const APP_VER = '2026-12-15e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3485,12 +3485,12 @@ function drawCoverTo(cv2, tpl = S.coverTpl) {
   });
   } c.restore(); const X1 = X0;
   // Fixed header and footer: the same on every cover
-  c.shadowBlur = 0; c.direction = 'ltr'; c.textBaseline = 'middle';
+  c.shadowBlur = 0; c.direction = 'ltr'; c.textBaseline = 'middle'; c.textAlign = 'center';   // the restore above drops the centring
   const head = tpl === 'series' ? (S.wm ? '' : 'Koranen') : (qariEn || 'Koranen');
   const hy = isArch ? 630 * u : y0 + 72 * u, ly = isArch ? 1370 * u : y1 - 122 * u, wy = isArch ? 1435 * u : y1 - 50 * u;
   if (head && !(tpl === 'classic' && qariAr)) { c.font = caps(26); c.letterSpacing = `${26 * 0.3 * u}px`; c.fillStyle = hexA(soft, 0.85); c.fillText(head.toUpperCase(), X + 4 * u, hy); c.letterSpacing = '0px'; }
   coverMark(c, X, ly, 70 * u, T);
-  if (S.wm) { c.font = caps(28); c.letterSpacing = `${28 * 0.12 * u}px`; c.fillStyle = hexA(soft, 0.9); c.fillText(S.wm, X, wy); c.letterSpacing = '0px'; }
+  if (S.wm) { c.font = caps(28); c.letterSpacing = `${28 * 0.12 * u}px`; c.fillStyle = hexA(soft, 0.9); c.fillText(S.wm, X + 28 * 0.06 * u, wy); c.letterSpacing = '0px'; }
 }
 function coverMark(c, x, y, h, T) {                 // the logo, or a star if the logo is turned off
   if (S.showLogo && LOGO.complete && LOGO.naturalWidth) { const lw = LOGO.naturalWidth * h / LOGO.naturalHeight;
@@ -3706,6 +3706,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-15', [
+    'Omslaget: överskriften och ditt kontonamn står i mitten igen.',
     'Omslaget: välj själv vilket klipp, egen bild eller egen video bilden ska tas från, och var i klippet med reglaget "Var i klippet". Fungerar nu även med egna videor.',
     'Appen är lättare för telefonen: egna foton skalas ner till videons storlek, listan visar små bilder i stället för videor, och bara de egna videorna nära den aktuella sidan hålls igång. Det ska inte längre hacka eller krascha.',
     'Egna bilder och videor kan nu flyttas som Dina klipp: med pilarna eller genom att hålla inne och dra. Varje visar vilken sida den spelas på, och ✕ tar bort den.',
