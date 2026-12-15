@@ -876,20 +876,58 @@ $('#hlColor').onclick = e => { const b = e.target.closest('button'); if (!b) ret
 $('#hlPick').addEventListener('input', () => { S.hlColor = $('#hlPick').value; save(); hlBoxUpd(); draw0(); drawCover(); });
 bindInput('hlGlow', 'hlGlow', null, draw0);
 hlBoxUpd();
+// Phone photos are big (12 MP is about 48 MB once decoded) and a phone can only decode a few videos at once.
+// So photos are scaled down to what the video needs, the list shows small still pictures, and only the
+// videos near the current page keep a source (like Dina klipp).
+const OWN_MAX = 1920;
+function ownThumbOf(src, w, h) { const k = 200 / Math.max(w, h), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  try { c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.7); } catch (e) { return ''; } }
+let OWN_Q = Promise.resolve();          // video thumbnails are made one at a time
+function ownVideoThumb(o) {
+  OWN_Q = OWN_Q.then(() => new Promise(res => {
+    if (!OWN.includes(o)) return res();
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+    const done = () => { clearTimeout(to); v.removeAttribute('src'); v.load(); res(); };
+    const to = setTimeout(done, 8000);
+    v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch (e) { done(); } }, {once: true});
+    v.addEventListener('seeked', () => { o.thumb = ownThumbOf(v, v.videoWidth, v.videoHeight); renderOwn(); done(); }, {once: true});
+    v.addEventListener('error', done, {once: true});
+    v.src = o.url;
+  }));
+}
+function ownWindow(cur) {
+  const n = OWN.length; if (!n || S.bgMode !== 'own') return; cur = cur >= 0 ? cur : 0;
+  OWN.forEach((o, i) => { if (o.type !== 'video') return; const near = n <= WARM + 1 || (i - cur + n) % n <= 2 || i === prevClip, el = o.el;
+    if (near && !o.att) { o.att = true; el.preload = 'auto'; el.src = o.url; el._on = el; }
+    else if (!near && o.att) { o.att = false; clipPause(el); el.removeAttribute('src'); el.load(); if (el._twin) { el._twin.removeAttribute('src'); el._twin.load(); el._twin = null; } el._on = el; } });
+}
 $('#ownFiles').onchange = e => {
   for (const f of e.target.files) {
     const url = URL.createObjectURL(f), video = f.type.startsWith('video');
-    const el = document.createElement(video ? 'video' : 'img');
-    if (video) { el.muted = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.loop = true; el.preload = 'auto'; el.addEventListener('loadeddata', draw0, {once: true}); }
-    else el.onload = draw0;
-    el.src = url; OWN.push({el, url, type: video ? 'video' : 'img'});
+    const el = document.createElement(video ? 'video' : 'img'), o = {el, url, type: video ? 'video' : 'img', att: false, thumb: ''};
+    if (video) { el.muted = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.loop = true; el.preload = 'none'; el.addEventListener('loadeddata', () => { if (!running) draw0(); }); }
+    else el.onload = () => {
+      const w = el.naturalWidth, h = el.naturalHeight;
+      if (!o.small && Math.max(w, h) > OWN_MAX) {        // scale the photo down once, then use the small copy
+        const k = OWN_MAX / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+        c.toBlob(b => { if (!b) return; o.small = URL.createObjectURL(b); URL.revokeObjectURL(o.url); o.url = o.small; el.src = o.small; }, 'image/jpeg', 0.92);
+        return;
+      }
+      if (!o.thumb) { o.thumb = ownThumbOf(el, w, h); renderOwn(); }
+      if (!running) draw0();
+    };
+    if (!video) el.src = url;
+    OWN.push(o); if (video) ownVideoThumb(o);
   }
-  e.target.value = ''; renderOwn(); curClip = -1; draw0();
+  e.target.value = ''; curClip = -1; renderOwn(); draw0();
   toast(OWN.length + (OWN.length === 1 ? ' bild/video vald.' : ' bilder/videor valda.'));
 };
 function renderOwn() {
+  ownWindow(curClip);
   $('#ownList').innerHTML = OWN.map((o, i) => { const lab = segLabel(i, OWN.length);
-    return `<div class="mc" data-i="${i}"><div class="ph">${o.type === 'img' ? `<img src="${o.url}" alt="">` : `<video src="${o.url}#t=0.5" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;pointer-events:none"></video>`}<b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
+    return `<div class="mc" data-i="${i}"><div class="ph">${o.thumb ? `<img src="${o.thumb}" alt="">` : ''}${o.type === 'video' ? '<i style="top:5px;bottom:auto;left:auto;right:38px;background:none">▶</i>' : ''}<b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
       <button class="x" data-a="del" aria-label="Ta bort nummer ${i + 1}">✕</button>
       <div class="mv"><button data-a="l" aria-label="Flytta nummer ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="r" aria-label="Flytta nummer ${i + 1} framåt"${i < OWN.length - 1 ? '' : ' disabled'}>▶</button></div></div>`; }).join('');
 }
@@ -899,7 +937,7 @@ function moveOwn(a, b) {
   media().forEach(clipPause); curClip = -1; prevClip = -1; lastV = null; renderOwn();
   if (SEEK_T > 0 && TIMELINE.length) seekTo(SEEK_T); else draw0();
 }
-function delOwn(i) { const [o] = OWN.splice(i, 1); if (!o) return; if (o.type === 'video') clipPause(o.el); URL.revokeObjectURL(o.url); curClip = -1; renderOwn(); draw0(); }
+function delOwn(i) { const [o] = OWN.splice(i, 1); if (!o) return; if (o.type === 'video') { clipPause(o.el); o.el.removeAttribute('src'); o.el.load(); } URL.revokeObjectURL(o.url); curClip = -1; renderOwn(); draw0(); }
 chips('pos', 'pos', draw0); chips('aspect', 'aspect', resize); chips('quality', 'quality', resize);
 bgBoxes();
 $('#noWorker').style.display = S.worker ? 'none' : 'block';
@@ -1297,7 +1335,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-15b';
+const APP_VER = '2026-12-15c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2784,7 +2822,7 @@ function render(t, live) {
     const seg = q ? (S.clipEvery === 'verse' ? q.vi : q.idx) : 0, want = seg % M.length;
     if (want !== curClip) { prevSince = clipSwitch; prevClip = curClip; curClip = want; clipSwitch = t;
       render.kind = S.trans === 'auto' || !S.trans ? TRANS_MIX[seg % TRANS_MIX.length] : S.trans;
-      const v = M[curClip]; if (live && v) clipPlay(v); if (M === videos) clipWindow(curClip); }
+      const v = M[curClip]; if (live && v) clipPlay(v); if (M === videos) clipWindow(curClip); else ownWindow(curClip); }
     const k = Math.min(1, Math.max(0, (t - clipSwitch) / dur));
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     if (k < 1 && prevClip >= 0) drawn = drawTrans(render.kind || 'fade', M[prevClip], M[curClip], k, t, live, T);
@@ -2957,11 +2995,11 @@ function clipNet(c, full) { const light = /cdn\.pixabay\.com\/.*_large\.mp4$/.te
 function attachVid(v) {
   const url = CLIP_BLOB.get(v._clip.id) || (v._fb ? clipNet(v._clip, true) : clipNet(v._clip));
   if (v._att === url) return; v._att = url; v.preload = 'auto'; v.src = url;
-  if (v._twin) { v._twin.pause(); v._twin.removeAttribute('src'); v._twin.load(); v._twin = null; }
+  if (v._twin) { v._twin.pause(); v._twin.removeAttribute('src'); v._twin.load(); v._twin = null; } v._on = v;
 }
 function detachVid(v) {
   if (!v._att) return; v._att = null; clipPause(v); v.removeAttribute('src'); v.load();
-  if (v._twin) { v._twin.removeAttribute('src'); v._twin.load(); v._twin = null; }
+  if (v._twin) { v._twin.removeAttribute('src'); v._twin.load(); v._twin = null; } v._on = v;   // never keep pointing at a released twin
 }
 function clipWindow(cur) {
   const n = videos.length; if (!n) return; cur = cur >= 0 ? cur : 0;
@@ -2969,7 +3007,7 @@ function clipWindow(cur) {
     if (n <= WARM + 1 || ahead <= 2 || i === prevClip) attachVid(v); else detachVid(v); });
 }
 const warmClips = clipWindow;
-const firstMedia = () => media().filter((v, i) => v.tagName === 'IMG' || S.bgMode !== 'clips' || i < WARM);
+const firstMedia = () => media().filter((v, i) => v.tagName === 'IMG' || i < WARM);
 // Before an export: download the clips that will be used, so none of them stops to buffer while recording
 async function cacheClips(prog) {
   const used = selected.slice(0, Math.max(1, Math.min(selected.length, clipSegs().length || selected.length)));
@@ -3637,6 +3675,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-15', [
+    'Appen är lättare för telefonen: egna foton skalas ner till videons storlek, listan visar små bilder i stället för videor, och bara de egna videorna nära den aktuella sidan hålls igång. Det ska inte längre hacka eller krascha.',
     'Egna bilder och videor kan nu flyttas som Dina klipp: med pilarna eller genom att hålla inne och dra. Varje visar vilken sida den spelas på, och ✕ tar bort den.',
     'Färg på detaljerna: färgen du väljer under Text gäller nu ordet som läses, surans namn, versmarkeringen och omslagets text och ram, så att allt matchar. Valet "Mallen" ger mallens egen färg som förut.',
   ]],
