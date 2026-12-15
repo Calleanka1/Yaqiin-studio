@@ -348,21 +348,22 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   </div>
   <label class="f">Max ord per sida (långa verser delas upp)</label>
   <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
+    <label class="f">Färg på detaljerna</label>
+  <p class="note" style="margin-top:0">Gäller ordet som läses, surans namn, versmarkeringen och omslagets text och ram.</p>
+  <div class="hlcols" id="hlColor">
+    <button data-v="" aria-label="Färgmallens färg"><i class="hlt"></i><span>Mallen</span></button>
+    <button data-v="#f2c45a" aria-label="Guld"><i style="background:#f2c45a"></i><span>Guld</span></button>
+    <button data-v="#ffffff" aria-label="Vit"><i style="background:#ffffff"></i><span>Vit</span></button>
+    <button data-v="#7fe0a0" aria-label="Grön"><i style="background:#7fe0a0"></i><span>Grön</span></button>
+    <button data-v="#6fd3e6" aria-label="Turkos"><i style="background:#6fd3e6"></i><span>Turkos</span></button>
+    <button data-v="#8fb4ff" aria-label="Blå"><i style="background:#8fb4ff"></i><span>Blå</span></button>
+    <button data-v="#ff9db5" aria-label="Rosa"><i style="background:#ff9db5"></i><span>Rosa</span></button>
+    <button data-v="#ff9a5c" aria-label="Orange"><i style="background:#ff9a5c"></i><span>Orange</span></button>
+    <label class="own" aria-label="Egen färg"><input type="color" id="hlPick" value="#f2c45a"><i></i><span>Egen</span></label>
+  </div>
   <div class="switch"><span>Färga ordet som läses</span><input type="checkbox" id="hlWord"></div>
   <p class="note" style="margin-top:-4px">Ordet som qarin läser lyser upp. Följer qarin ord för ord med Exakt synk (Quran.com) och med egen ljudfil.</p>
   <div id="hlBox" style="display:none">
-    <label class="f">Färg på ordet</label>
-    <div class="hlcols" id="hlColor">
-      <button data-v="" aria-label="Färgmallens färg"><i class="hlt"></i><span>Mallen</span></button>
-      <button data-v="#f2c45a" aria-label="Guld"><i style="background:#f2c45a"></i><span>Guld</span></button>
-      <button data-v="#ffffff" aria-label="Vit"><i style="background:#ffffff"></i><span>Vit</span></button>
-      <button data-v="#7fe0a0" aria-label="Grön"><i style="background:#7fe0a0"></i><span>Grön</span></button>
-      <button data-v="#6fd3e6" aria-label="Turkos"><i style="background:#6fd3e6"></i><span>Turkos</span></button>
-      <button data-v="#8fb4ff" aria-label="Blå"><i style="background:#8fb4ff"></i><span>Blå</span></button>
-      <button data-v="#ff9db5" aria-label="Rosa"><i style="background:#ff9db5"></i><span>Rosa</span></button>
-      <button data-v="#ff9a5c" aria-label="Orange"><i style="background:#ff9a5c"></i><span>Orange</span></button>
-      <label class="own" aria-label="Egen färg"><input type="color" id="hlPick" value="#f2c45a"><i></i><span>Egen</span></label>
-    </div>
     <div class="switch"><span>Låt ordet lysa (glöd)</span><input type="checkbox" id="hlGlow"></div>
   </div>
   <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
@@ -856,6 +857,14 @@ $('#btnTransTry').onclick = () => {
 bindInput('blur', 'blur', v => v + ' px', draw0); bindInput('zoom', 'zoom', v => Math.round(v * 100) + '%', draw0); bindInput('kenBurns', 'kenBurns', null, draw0);
 bindInput('hlWord', 'hlWord', null, () => { hlBoxUpd(); draw0(); });
 // colour of the recited word: the template's, a ready colour or one's own
+// The template with the chosen detail colour: surah name, verse marks, the recited word and the cover all follow it
+const ACC_T = {base: null, col: '', t: null};
+function accentT() {
+  const b = TEMPLATES[S.template] || TEMPLATES.standard;
+  if (!S.hlColor) return b;
+  if (ACC_T.base !== b || ACC_T.col !== S.hlColor) { ACC_T.base = b; ACC_T.col = S.hlColor; ACC_T.t = {...b, hl: S.hlColor}; }
+  return ACC_T.t;
+}
 function hlBoxUpd() {
   $('#hlBox').style.display = S.hlWord ? '' : 'none';
   const T = TEMPLATES[S.template] || TEMPLATES.standard, v = S.hlColor || '';
@@ -863,8 +872,8 @@ function hlBoxUpd() {
   let found = false; $('#hlColor').querySelectorAll('button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); found = found || on; });
   const own = $('#hlColor .own'); own.classList.toggle('on', !found); if (!found) { own.querySelector('i').style.background = v; $('#hlPick').value = v; }
 }
-$('#hlColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.hlColor = b.dataset.v; save(); hlBoxUpd(); draw0(); };
-$('#hlPick').addEventListener('input', () => { S.hlColor = $('#hlPick').value; save(); hlBoxUpd(); draw0(); });
+$('#hlColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.hlColor = b.dataset.v; save(); hlBoxUpd(); draw0(); drawCover(); };
+$('#hlPick').addEventListener('input', () => { S.hlColor = $('#hlPick').value; save(); hlBoxUpd(); draw0(); drawCover(); });
 bindInput('hlGlow', 'hlGlow', null, draw0);
 hlBoxUpd();
 $('#ownFiles').onchange = e => {
@@ -1280,7 +1289,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-12d';
+const APP_VER = '2026-12-15';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2643,7 +2652,7 @@ let lastV = null;
 
 let OVL = {key: '', cv: null}; const TXL = new Map();
 function overlayLayer(T) {
-  const key = [W, H, S.template, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
+  const key = [W, H, S.template, S.hlColor, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
   if (OVL.key === key) return OVL.cv;
   const cv2 = OVL.cv && OVL.cv.width === W && OVL.cv.height === H ? OVL.cv : document.createElement('canvas'); cv2.width = W; cv2.height = H;
   const g = cv2.getContext('2d'), u = Math.min(W, H) / 720; g.clearRect(0, 0, W, H);
@@ -2696,15 +2705,23 @@ function textLayer(p, T, hw = -1) {
   const g = cv2.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`;
   g.shadowColor = T.lightBg ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.65)'; g.shadowBlur = 18 * u;
-  if (S.hlWord) {                       // word by word, so the one being recited can light up
-    let m = 0; g.textAlign = 'right';
+  // word by word (right to left), so the word being recited can light up and the verse marks
+  // (the brackets and the verse number) take the detail colour
+  const MARK_A = /^\uFD3F+/, MARK_B = /[\uFD3E\u00A0][\s\S]*$/;
+  const drawTok = (w, x, y, col) => {
+    const a = (w.match(MARK_A) || [''])[0], rest = w.slice(a.length), b = (rest.match(MARK_B) || [''])[0], core = rest.slice(0, rest.length - b.length);
+    let xx = x;
+    if (a) { g.fillStyle = T.hl; g.fillText(a, xx, y); xx -= g.measureText(a).width; }
+    if (core) { g.fillStyle = col; if (col !== T.text && S.hlWord && S.hlGlow && col === (S.hlColor || T.hl)) { g.save(); g.shadowColor = col; g.shadowBlur = 26 * u; g.fillText(core, xx, y); g.restore(); }
+      g.fillText(core, xx, y); xx -= g.measureText(core).width; }
+    if (b) { g.fillStyle = T.hl; g.fillText(b, xx, y); }
+  };
+  { let m = 0; g.textAlign = 'right';
     lines.forEach((l, i) => { const toks = l.split(' '), x0 = W / 2 + g.measureText(l).width / 2, y = pad + lh * (i + 0.8);
+      const lineCol = !S.hlWord && i === lines.length - 1 && lines.length > 1 ? T.hl : T.text;
       toks.forEach((w, j) => { const x = x0 - (j ? g.measureText(toks.slice(0, j).join(' ') + ' ').width : 0);
-        if (m === hw) { g.fillStyle = S.hlColor || T.hl; if (S.hlGlow) { g.save(); g.shadowColor = g.fillStyle; g.shadowBlur = 26 * u; g.fillText(w, x, y); g.restore(); } }
-        else g.fillStyle = T.text;
-        g.fillText(w, x, y); m++; }); });
-    g.textAlign = 'center';
-  } else lines.forEach((l, i) => { g.fillStyle = i === lines.length - 1 && lines.length > 1 ? T.hl : T.text; g.fillText(l, W / 2, pad + lh * (i + 0.8)); });
+        drawTok(w, x, y, S.hlWord && m === hw ? (S.hlColor || T.hl) : lineCol); m++; }); });
+    g.textAlign = 'center'; }
   if (trLines.length) {
     g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = T.tr; g.shadowBlur = 10 * u;
     const ty = pad + lines.length * lh + 30 * u;
@@ -2771,7 +2788,7 @@ function render(t, live) {
   if (!drawn) drawBuiltin(t, T);
   // dim, then the cached layers (drawing text with shadows every frame is what made phones stutter)
   g.fillStyle = T.lightBg ? hexA('#ffffff', S.dim * 0.6) : `rgba(0,0,0,${S.dim})`; g.fillRect(0, 0, W, H);
-  g.drawImage(overlayLayer(T), 0, 0);
+  const TA = accentT(); g.drawImage(overlayLayer(TA), 0, 0);
   const u = Math.min(W, H) / 720;
   if (p) {
     const fin = ease((t - p.start) / 0.45), fout = 1 - ease((t - (p.end - 0.3)) / 0.3);
@@ -2779,7 +2796,7 @@ function render(t, live) {
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
     let hw = -1;
     if (S.hlWord) { if (!p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0); const ho = S.audioMode === 'upload' ? upHl() : 0; for (let j = 0; j < p.wt.length && p.wt[j] <= t + 0.05 - ho; j++) hw = j; }
-    if (a > 0.003) { const L = textLayer(p, T, hw); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
+    if (a > 0.003) { const L = textLayer(p, TA, hw); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
   } else if (!TIMELINE.length) {
     g.textAlign = 'center'; g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
     g.fillText('Välj vers och tryck "Ladda verserna"', W / 2, H / 2);
@@ -3318,7 +3335,7 @@ function coverBg(c, CW, CH, T) {
   }
 }
 function drawCoverTo(cv2, tpl = S.coverTpl) {
-  const CW = cv2.width, CH = cv2.height, c = cv2.getContext('2d'), T = TEMPLATES[S.template] || TEMPLATES.standard, u = CW / 1080;
+  const CW = cv2.width, CH = cv2.height, c = cv2.getContext('2d'), T = accentT(), u = CW / 1080;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH); c.letterSpacing = '0px'; coverBg(c, CW, CH, T);
   const su = curSurah(), one = S.to <= S.from, X = CW / 2;
   const refSv = `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
@@ -3472,7 +3489,7 @@ if (navigator.canShare && navigator.canShare({files: [new File([''], 'x.png', {t
 
 // ---------------- three-part banner ----------------
 function drawBanner(big) {
-  const c = big.getContext('2d'), CW = big.width, CH = big.height, u = CH / 1920, T = TEMPLATES[S.template] || TEMPLATES.standard;
+  const c = big.getContext('2d'), CW = big.width, CH = big.height, u = CH / 1920, T = accentT();
   c.setTransform(1, 0, 0, 1, 0, 0); c.letterSpacing = '0px'; coverBg(c, CW, CH, T);
   const su = curSurah(), one = S.to <= S.from, gold = T.hl, ink = T.text, soft = T.tr;
   const sub = (S.bnSub || '').trim() || `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
@@ -3605,6 +3622,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-15', [
+    'Färg på detaljerna: färgen du väljer under Text gäller nu ordet som läses, surans namn, versmarkeringen och omslagets text och ram, så att allt matchar. Valet "Mallen" ger mallens egen färg som förut.',
+  ]],
   ['2026-12-12', [
     'Exporten med många klipp är lagad: klippen laddas ner innan inspelningen börjar, och telefonen håller bara några få klipp igång åt gången. Det ska inte längre frysa eller bli svart.',
     'Omslaget hämtar nu sin bild ur första klippet under Dina klipp, och du kan göra bakgrunden suddig med "Oskärpa på omslagets bakgrund".',
