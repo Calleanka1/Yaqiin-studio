@@ -66,6 +66,14 @@ select,input[type=text],input[type=number],input[type=url],input[type=password]{
 .cpick button.on{border-color:var(--acc);outline:2px solid var(--acc);outline-offset:1px}
 .cpick img{width:100%;height:100%;object-fit:cover;display:block}
 .cpick b{position:absolute;top:3px;left:3px;background:#000b;color:#fff;border-radius:8px;min-width:18px;height:18px;display:grid;place-items:center;font-size:11px}
+.sewords{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:6px 0 2px;min-height:64px}
+.sewords button{font:700 26px/1.5 Amiri,serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 12px;min-height:52px;cursor:pointer;touch-action:manipulation}
+.sewords button.now{background:var(--acc);color:#1a0f02;border-color:var(--acc)}
+.sewords button.next{border:1px dashed var(--acc)}
+.sewords button.np{opacity:.75;font-size:20px}
+.sewords button.np small{display:block;font:600 10px Inter,sans-serif;opacity:.8}
+.sewords button.ok{animation:seok .6s}
+@keyframes seok{0%{box-shadow:0 0 0 0 #7fe0a0cc}100%{box-shadow:0 0 0 14px #7fe0a000}}
 .minehead{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
 .linkbtn{background:none;border:0;color:var(--mute);font:600 12px Inter,sans-serif;text-decoration:underline;cursor:pointer;padding:8px 0}
 .mine{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px;-webkit-user-select:none;user-select:none}
@@ -538,10 +546,11 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <div style="display:flex;align-items:center;gap:8px"><button class="btn" id="seClose" style="flex:none;padding:0 14px">✕</button><div style="flex:1;text-align:center;font:600 16px Inter,sans-serif">Synka text med ljud</div><button class="btn primary" id="seDone" style="flex:none;padding:0 16px">Klar</button></div>
     <canvas id="sePv" width="180" height="320" style="display:block;margin:0 auto;height:30vh;max-height:320px;width:auto;border-radius:12px;border:1px solid var(--line);background:#000"></canvas>
     <div style="display:flex;justify-content:space-between;font:13px Inter,sans-serif;color:var(--mut,#a39b8c)"><span id="seNow">0:00,0</span><span id="seWhere"></span><span id="seEnd"></span></div>
-    <canvas id="seTl" style="display:block;width:100%;height:170px;border-radius:12px;border:1px solid var(--line);background:var(--panel);touch-action:none"></canvas>
-    <p class="note" style="margin:0;text-align:center;font-size:13px">Pausa och <b>dra i textraden</b> tills ordet hamnar under det vita strecket när qarin säger det. Orden efter följer med. Dra i vågformen för att spola.</p>
+    <canvas id="seTl" style="display:block;width:100%;height:150px;border-radius:12px;border:1px solid var(--line);background:var(--panel);touch-action:none"></canvas>
+    <div id="seWords" class="sewords" dir="rtl"></div>
+    <p class="note" id="seHint" style="margin:0;text-align:center;font-size:14px">Spela, och <b>tryck på ordet när qarin säger det</b>. Orden efter följer med.</p>
     <div class="row"><button class="btn" id="seBack" style="flex:0 0 76px">⏪ 3 s</button><button class="btn primary" id="sePlay" style="min-height:56px;font-size:18px">▶ Spela</button><button class="btn" id="seUndo" style="flex:0 0 76px">↶ Ångra</button></div>
-    <details id="seAdv" style="margin-top:4px"><summary style="cursor:pointer;font:600 14px Inter,sans-serif;color:var(--mut,#a39b8c);padding:8px 0">Avancerat</summary>
+    <details id="seAdv" style="margin-top:4px"><summary style="cursor:pointer;font:600 14px Inter,sans-serif;color:var(--mut,#a39b8c);padding:8px 0">Fler verktyg</summary>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:6px">
     <div class="row" style="align-items:center;gap:6px"><button class="btn" id="seZoomOut" style="flex:0 0 44px;padding:0" aria-label="Zooma ut">−</button><button class="btn" id="seNudgeL" style="flex:0 0 60px;padding:0">◀ 0,1</button><div id="seSel" style="flex:1;text-align:center;font:12px Inter,sans-serif;color:var(--mut,#a39b8c)">Tryck på ett ord eller en sida i tidslinjen</div><button class="btn" id="seNudgeR" style="flex:0 0 60px;padding:0">0,1 ▶</button><button class="btn" id="seZoomIn" style="flex:0 0 44px;padding:0" aria-label="Zooma in">+</button></div>
     <button class="btn" id="seTapMode" style="width:100%">👆 Tryck i takt – sätt varje ord med ett tryck</button>
@@ -1345,7 +1354,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-15e';
+const APP_VER = '2026-12-16';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2182,10 +2191,38 @@ function seDraw() {
   $('#seNow').textContent = fmtT(SE.t - trimA); $('#seEnd').textContent = fmtT(trimB - trimA);
   const pc = TIMELINE[cur], wt = wtOf(pc); let wj = 0; for (let j = 0; j < wt.length && wt[j] <= toTl(SE.t); j++) wj = j;
   $('#seWhere').textContent = `Sida ${cur + 1} av ${TIMELINE.length} · ord ${wj + 1} av ${wt.length}`;
+  seWordsDraw();
   $('#seHl').textContent = 'Färga orden: ' + (S.hlWord ? 'på' : 'av');
   const at = seSelAt();
   $('#seSel').textContent = at == null ? 'Tryck på ett ord eller en sida i tidslinjen' : (selL.j ? `Ord ${selL.j + 1} på sida ${selL.k + 1}` : `Sida ${selL.k + 1}`) + ' börjar ' + fmtT(at - trimA);
 }
+// The simple way: the words of the current page as big buttons (and the first word of the next page). A tap means
+// "this word starts now": it and every word after it move by the same amount.
+let SE_WK = '';
+function seWordsDraw() {
+  const L = seCur(); if (!L.length) return;
+  const k = pageAtA(SE.t), ids = []; L.forEach((x, i) => { if (x.k === k && x.w.trim() && !LONE.test(x.w)) ids.push(i); });   // a pause or verse mark gets no button
+  const nx = L.findIndex(x => x.k === k + 1); if (nx > 0) ids.push(nx);
+  const key = k + '|' + L.length + '|' + ids.map(i => L[i].w).join(' ');
+  if (key !== SE_WK) { SE_WK = key;
+    $('#seWords').innerHTML = ids.map(i => `<button data-i="${i}"${L[i].k !== k ? ' class="np"' : ''}>${L[i].k !== k ? '<small>Nästa sida</small>' : ''}${esc(L[i].w)}</button>`).join(''); }
+  let now = -1; ids.forEach(i => { if (L[i].a <= SE.t + 0.02 && L[i].k === k) now = i; });
+  const nextId = ids.find(i => i > now);
+  $('#seWords').querySelectorAll('button').forEach(b => { const i = +b.dataset.i; b.classList.toggle('now', i === now); b.classList.toggle('next', i === nextId); });
+}
+function seShiftFrom(i, a) {                 // word i starts at a; the words after it move along
+  const L = seCur(); if (!(i > 0 && i < L.length)) return false;
+  const n = L.length - 1; let dt = a - L[i].a;
+  dt = Math.max(dt, L[i - 1].a + 0.08 - L[i].a); dt = Math.min(dt, trimB - 0.1 - L[n].a);
+  if (Math.abs(dt) < 0.01) return false;
+  for (let m = i; m <= n; m++) L[m].a += dt; seCommit(L); return true;
+}
+$('#seWords').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault();
+  const i = +b.dataset.i, a = SE.t - (SE.play ? 0.15 * SE.rate : 0);       // a tap while listening comes a little late
+  if (i === 0) return toast('Det första ordet börjar alltid när ljudet börjar. Ändra början under Ljud.');
+  seShiftFrom(i, a); SE_WK = ''; seDraw();
+  const nb = $('#seWords').querySelector(`button[data-i="${i}"]`); if (nb) { nb.classList.remove('ok'); void nb.offsetWidth; nb.classList.add('ok'); }
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e2) {} });
 function seSelAt() { const L = seCur(), x = SE.sel > 0 && L[SE.sel]; return x ? x.a : null; }
 function seStop() { if (SE.src) { const s2 = SE.src; SE.src = null; try { s2.stop(); } catch (e) {} } SE.play = false; $('#sePlay').textContent = '▶ Spela'; }
 async function seStart() {
@@ -2223,7 +2260,7 @@ function seSpread(k) { const L = seCur(), ids = L.map((q, i) => q.k === k ? i : 
 function seNear(a, lim, ok) { const L = seCur(); let best = -1, bd = lim; L.forEach((x, i) => { if (i && ok(x) && Math.abs(x.a - a) < bd) { bd = Math.abs(x.a - a); best = i; } }); return best; }
 function seOpen() {
   if (!uploadBuf || !TIMELINE.length) return toast('Välj en ljudfil och ladda verserna först.');
-  SE.open = true; SE.undo = []; SE.sel = null; seTapOff(); SE.t = Math.min(trimB, upA(0) + 0.6); $('#syncEd').style.display = 'block'; document.body.style.overflow = 'hidden';
+  SE.open = true; SE.undo = []; SE.sel = null; SE_WK = ''; seTapOff(); SE.t = Math.min(trimB, upA(0) + 0.6); $('#syncEd').style.display = 'block'; document.body.style.overflow = 'hidden';
   requestAnimationFrame(seDraw);
 }
 function seClose() { seStop(); SE.open = false; $('#syncEd').style.display = 'none'; document.body.style.overflow = ''; draw0(); }
@@ -3705,6 +3742,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-16', [
+    'Enklare synk: orden på sidan visas som stora knappar. Spela, och tryck på ordet när qarin säger det, så flyttas det och orden efter dit. Det gamla finns under "Fler verktyg".',
+  ]],
   ['2026-12-15', [
     'Omslaget: överskriften och ditt kontonamn står i mitten igen.',
     'Omslaget: välj själv vilket klipp, egen bild eller egen video bilden ska tas från, och var i klippet med reglaget "Var i klippet". Fungerar nu även med egna videor.',
