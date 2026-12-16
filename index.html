@@ -1354,7 +1354,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-16';
+const APP_VER = '2026-12-16b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1763,22 +1763,43 @@ function ctcWorkerMain() {
   };
   // Lay the text along the audio. Skip states (S) take any sound that is not the text: talk or music before or after,
   // a verse or a few words the reciter says twice. Entering one costs a fixed penalty, so real words are never skipped lightly.
-  function align(L, T, verses) {
+  function align(L, T, verses, PEN, intro) {
+    PEN = PEN || {}; intro = intro || 0;
+    const PW = PEN.w || 6, PV = PEN.v || 1.0, JP = PEN.j || 3;
     const BL = 0, SP = 1, ST = -1, ext = [BL], pen = [0], ws = [];
     const star = p => { ext.push(ST, BL); pen.push(p, 0); };
     star(0.5);
     verses.forEach((toks, vi) => {
-      if (vi) star(1.0);
+      if (vi) star(PV);
       let first = true; const row = [];
       toks.forEach(w => { const nw = /[ء-يٱ-ۓ]/.test(w) ? normWord(w) : '';
         if (!nw) { row.push(-1); return; }
-        if (!first) { star(6); ext.push(SP, BL); pen.push(0, 0); }
+        if (!first) { star(PW); ext.push(SP, BL); pen.push(0, 0); }
         first = false; row.push(ext.length); for (const c of nw) { ext.push(CID[c], BL); pen.push(0, 0); } });
       ws.push(row);
     });
     star(0.5);
     const S = ext.length;
     if (T * S > 1.5e8) throw new Error('too long');
+    // A clip cut in the middle of a verse: the reading may begin at any word of the first verse and end after any word of
+    // the last one. Jumping over words costs a fixed penalty; words that are really heard always score better than a jump.
+    const startTo = new Uint8Array(S), endFrom = [];
+    // rows before `intro` are what may be said before the verses (isti'adha, basmala): they may be left out, so the
+    // reading can begin at any of their words or at any word of the first verse
+    for (let r = 0; r <= intro && r < ws.length; r++) (ws[r] || []).forEach(s0 => { if (s0 > 1) startTo[s0] = 1; });
+    const endOf = s0 => { let e = s0; while (e < S && ext[e] !== SP && ext[e] !== ST) e++; return e; };
+    // A reciter often says a few words again. Instead of hiding the second time as extra sound, the text may jump back
+    // from the end of a word to the start of the same word or one of the 9 before it, and the words keep their first time.
+    const RP = PEN.r || 4, K = 10, allW = []; ws.forEach((row, r) => { if (r >= intro) row.forEach(s0 => { if (s0 > 0) allW.push(s0); }); });
+    const backOff = new Int32Array(S + 1), backList = [];
+    { const by = new Map(); allW.forEach((s0, q) => { const e = endOf(s0), L2 = []; for (let r = q; r < Math.min(allW.length, q + K); r++) { const er = endOf(allW[r]); L2.push(er - 2, er - 1); } by.set(s0, L2); });
+      for (let x = 0; x < S; x++) { backOff[x] = backList.length; const L2 = by.get(x); if (L2) backList.push(...L2); } backOff[S] = backList.length; }
+    // (the back jump is stored in bp itself: 5 + which of the word's sources it came from)
+    const lastRow = ws[ws.length - 1] || [], realLast = lastRow.filter(x => x > 0);
+    realLast.slice(0, -1).forEach(s0 => { const e = endOf(s0); endFrom.push(e - 2, e - 1); });
+    // the last verse may be left out altogether (the clip stops just as it begins): a jump from the end of the verse before
+    if (ws.length - intro > 1) { const prev = (ws[ws.length - 2] || []).filter(x => x > 0).pop(); if (prev) { const e = endOf(prev); endFrom.push(e - 2, e - 1); } }
+    const Sf = S - 2, endSrc = new Int32Array(T).fill(-1);
     const skip2 = new Uint8Array(S), enter = new Float64Array(S);
     for (let s = 2; s < S; s++) { const m = ext[s - 1]; skip2[s] = (m === BL || m === SP || m === ST) && !(m === BL && ext[s] === ext[s - 2]) ? 1 : 0; }
     for (let s = 0; s < S; s++) enter[s] = ext[s] === ST ? pen[s] : 0;
@@ -1792,14 +1813,24 @@ function ctcWorkerMain() {
         let v = dp[s], a = 0;
         if (s > 0) { const x = dp[s - 1] - enter[s]; if (x > v) { v = x; a = 1; } }
         if (s > 1 && skip2[s]) { const x = dp[s - 2] - enter[s]; if (x > v) { v = x; a = 2; } }
+        if (startTo[s]) { const x = dp[1] - JP; if (x > v) { v = x; a = 3; } }
+        if (s === Sf) for (const q of endFrom) { const x = dp[q] - JP; if (x > v) { v = x; a = 4; endSrc[t] = q; } }
+        for (let m = backOff[s]; m < backOff[s + 1]; m++) { const x = dp[backList[m]] - RP; if (x > v) { v = x; a = 5 + m - backOff[s]; } }
         nd[s] = v + (ext[s] === ST ? best[t] : L[o + ext[s]]); bp[ob + s] = a;
       }
       const tmp = dp; dp = nd; nd = tmp;
     }
     let s = dp[S - 1] >= dp[S - 2] ? S - 1 : S - 2; const firstT = new Int32Array(S).fill(-1), lastT = new Int32Array(S).fill(-1), conf = new Float64Array(S).fill(-30);
     const skipPre = new Float64Array(T + 1);   // seconds of skipped sound up to each frame
-    const isSkip = new Uint8Array(T);
-    for (let t = T - 1; t >= 0; t--) { if (lastT[s] < 0) lastT[s] = t; firstT[s] = t; isSkip[t] = ext[s] === ST ? 1 : 0; if (ext[s] > 1) conf[s] = Math.max(conf[s], L[t * 32 + ext[s]]); if (t > 0) s -= bp[t * S + s]; }
+    const rep = new Uint8Array(S);              // word starts the reciter came back to (said again)
+    const isSkip = new Uint8Array(T), path = new Int32Array(T);
+    for (let t = T - 1; t >= 0; t--) { path[t] = s;
+      if (t > 0) { const a = bp[t * S + s]; s = a === 3 ? 1 : a === 4 ? endSrc[t] : a >= 5 ? (rep[s] = 1, backList[backOff[s] + a - 5]) : s - a; } }
+    // forward over the path: the first time each state is reached and where that first stay ends (a word said again keeps its first time)
+    const left = new Uint8Array(S);
+    for (let t = 0; t < T; t++) { const x = path[t]; if (firstT[x] < 0) firstT[x] = t; if (!left[x]) lastT[x] = t;
+      if (t + 1 < T && path[t + 1] !== x && firstT[x] >= 0) left[x] = 1;
+      isSkip[t] = ext[x] === ST ? 1 : 0; if (ext[x] > 1) conf[x] = Math.max(conf[x], L[t * 32 + ext[x]]); }
     for (let t = 0; t < T; t++) skipPre[t + 1] = skipPre[t] + isSkip[t] * 0.02;
     // per word: start (s), end (s), how sure the model is (0..1) and how much sound was skipped since the word before (s)
     let prevEnd = -1;
@@ -1807,7 +1838,7 @@ function ctcWorkerMain() {
       let e = s0, sc = 0, n = 0; while (e < S && ext[e] !== SP && ext[e] !== ST) { if (ext[e] > 1) { sc += conf[e]; n++; } e++; }
       let end = -1; for (let q = s0; q < e; q++) if (lastT[q] > end) end = lastT[q];
       const skip = prevEnd < 0 ? 0 : Math.max(0, skipPre[firstT[s0]] - skipPre[prevEnd + 1]); prevEnd = end;
-      return [firstT[s0] * 0.02, (end + 1) * 0.02, Math.exp(Math.max(-15, Math.min(0, sc / Math.max(1, n)))), skip]; }));
+      return [firstT[s0] * 0.02, (end + 1) * 0.02, Math.exp(Math.max(-15, Math.min(0, sc / Math.max(1, n)))), skip, rep[s0] ? 1 : 0]; }));
     return words;
   }
   function greedy(L, T) {
@@ -1825,11 +1856,13 @@ function ctcWorkerMain() {
       // the same audio heard twice (first to find the verses, then to place the words): reuse what the model heard
       const {L, T} = m.key && last && last.key === m.key ? last : (last = Object.assign(await logprobs(m.audio), {key: m.key}));
       if (m.type === 'hear') self.postMessage({id: m.id, text: greedy(L, T)});
-      else self.postMessage({id: m.id, words: align(L, T, m.verses), text: greedy(L, T)});
+      else self.postMessage({id: m.id, words: align(L, T, m.verses, m.pen, m.intro), text: greedy(L, T)});
     } catch (e) { self.postMessage({id: m.id, error: String(e && e.message || e)}); }
   };
 }
 let ctcW = null, ctcModel = null;
+// penalties of the aligner: w = extra sound between two words, v = between two verses, j = a clip cut mid-verse (test: ?pen=w,v,j)
+const CTC_PEN = (() => { const m = /[?&]pen=([\d.]+),([\d.]+),([\d.]+)/.exec(location.search); return m ? {w: +m[1], v: +m[2], j: +m[3]} : {w: 6, v: 1.0, j: 3}; })();
 async function ctcModelBytes(say) {
   if (ctcModel) return ctcModel;
   let store = null, ab = null; try { store = await caches.open('yaqiin-models'); const hit = await store.match(CTC_MODEL); if (hit) ab = await hit.arrayBuffer(); } catch (e) {}
@@ -1841,7 +1874,7 @@ async function ctcModelBytes(say) {
   return ctcModel = ab;
 }
 // Run the model on [a, b] seconds of buf. type 'hear' -> the letters it heard; 'align' -> per verse, per token [start, end, sure] in buf seconds.
-async function ctcRun(type, buf, a, b, verses, say) {
+async function ctcRun(type, buf, a, b, verses, say, intro) {
   const model = await ctcModelBytes(say);
   if (!ctcW) { ctcW = new Worker(URL.createObjectURL(new Blob([`(${ctcWorkerMain.toString()})()`], {type: 'text/javascript'}))); ctcW.seq = 0; ctcW.wait = {};
     ctcW.onmessage = ({data: d}) => { if (d.type === 'progress') { ctcW.onProgress && ctcW.onProgress(d.k); return; }
@@ -1849,17 +1882,40 @@ async function ctcRun(type, buf, a, b, verses, say) {
     ctcW.onerror = e => { e.preventDefault && e.preventDefault(); Object.values(ctcW.wait).forEach(q => q.rej(new Error(e.message || 'worker'))); ctcW = null; }; }
   const audio = await to16k(buf, a, b), id = ++ctcW.seq, key = [UP_FILE, buf.length, a.toFixed(2), b.toFixed(2)].join('|');
   ctcW.onProgress = k => say && say(type === 'hear' ? `AI:n lyssnar på filen… ${Math.round(k * 100)}%` : `Synkar varje ord… ${Math.round(k * 100)}%`);
-  const d = await new Promise((res, rej) => { ctcW.wait[id] = {res, rej}; ctcW.postMessage({id, type, key, audio, verses, model: model.slice(0), ortLib: ORT_LIB}, [audio.buffer]); });
-  if (d.words) d.words = d.words.map(row => row.map(w => w && [a + Math.max(0, w[0] - CTC_SHIFT), a + w[1], w[2], w[3]]));
+  const d = await new Promise((res, rej) => { ctcW.wait[id] = {res, rej}; ctcW.postMessage({id, type, key, audio, verses, intro: intro || 0, pen: CTC_PEN, model: model.slice(0), ortLib: ORT_LIB}, [audio.buffer]); });
+  if (d.words) d.words = d.words.map(row => row.map(w => w && [a + Math.max(0, w[0] - CTC_SHIFT), a + w[1], w[2], w[3], w[4]]));
   return d;
 }
 // After the verses are known: the start of every word of the selected verses in the uploaded file.
 async function upAlign(a, b, say) {
   const verses = VERSES.map(v => v.ar.split(/\s+/).filter(Boolean));
-  const d = await ctcRun('align', uploadBuf, a, b, verses, say);
-  const W = d.words, n = VERSES.length;
+  // what a reciter may say before the verses: the isti'adha, and the basmala before the first verse of a surah. Given to
+  // the aligner as text it may leave out, so that "الرحمن" in the basmala is not taken for the first word of Ar-Rahman.
+  const intro = ['أَعُوذُ', 'بِاللَّهِ', 'مِنَ', 'الشَّيْطَانِ', 'الرَّجِيمِ'].concat(VERSES[0] && VERSES[0].n === 1 && !VERSES[0].cutA && S.surah !== 1 && S.surah !== 9 ? ['بِسْمِ', 'اللَّهِ', 'الرَّحْمَٰنِ', 'الرَّحِيمِ'] : []);
+  const d = await ctcRun('align', uploadBuf, a, b, [intro].concat(verses), say, 1);
+  const W = d.words.slice(1), n = VERSES.length;
   const firstOf = i => (W[i] || []).find(Boolean), lastOf = i => (W[i] || []).filter(Boolean).pop();
+  if (n > 1 && !lastOf(n - 1) && lastOf(n - 2)) {   // the clip ends just as the last verse begins: leave it out and lay the rest again
+    VERSES.pop(); S.to = VERSES[VERSES.length - 1].n; $('#to').value = S.to; versesKey = [S.surah, S.from, S.to, S.tr].join('|'); save();
+    dlog('last verse not in the clip, now', S.from, S.to); return upAlign(a, b, say);
+  }
   if (!firstOf(0) || !lastOf(n - 1)) throw new Error('no words');
+  // the clip starts or ends in the middle of a verse: the words not said are not shown
+  const cutA = W[0].findIndex(Boolean), lastI = W[n - 1].length - 1 - [...W[n - 1]].reverse().findIndex(Boolean);
+  const isW = w => /[ء-يٱ-ۓ]/.test(w || '');
+  const toks0 = verses[0], toksN = verses[n - 1];
+  const realBefore = toks0.slice(0, cutA).filter(isW).length, realAfter = toksN.slice(lastI + 1).filter(isW).length;
+  const cut = {a: realBefore >= 1 ? cutA : 0, b: realAfter >= 1 ? lastI + 1 : toksN.length};
+  if (cut.b < toksN.length) while (cut.b < toksN.length && !isW(toksN[cut.b])) cut.b++;   // a pause mark right after the last word stays
+  // a single word of a verse at the very start or end (cut off by the clip) is not worth a page: leave that verse out
+  if (n > 1 && cut.b < toksN.length && toksN.slice(0, cut.b).filter(isW).length <= 1) {
+    VERSES.pop(); S.to = VERSES[VERSES.length - 1].n; $('#to').value = S.to; versesKey = [S.surah, S.from, S.to, S.tr].join('|'); save();
+    dlog('only one word of the last verse, now', S.from, S.to); return upAlign(a, b, say);
+  }
+  if (n > 1 && cut.a > 0 && toks0.slice(cut.a).filter(isW).length <= 1) {
+    VERSES.shift(); S.from = VERSES[0].n; $('#from').value = S.from; versesKey = [S.surah, S.from, S.to, S.tr].join('|'); save();
+    dlog('only one word of the first verse, now', S.from, S.to); return upAlign(a, b, say);
+  }
   // a word the model could not place gets the time of the word before it
   const wt = W.map((row, i) => { let prev = null; return row.map(w => { const t = w ? w[0] : prev; prev = t; return t; }); });
   wt.forEach((row, i) => { const f = firstOf(i); if (f) for (let j = 0; j < row.length && row[j] == null; j++) row[j] = f[0]; });
@@ -1871,11 +1927,11 @@ async function upAlign(a, b, say) {
   const flat = []; W.forEach((row, i) => { const toks = VERSES[i].ar.split(/\s+/).filter(Boolean); row.forEach((w, j) => { if (w) flat.push({i, j, w, n: Math.max(1, arNorm(toks[j] || '').length)}); }); });
   const flag = W.map(row => row.map(() => 0));
   flat.forEach((x, k) => { const prev = flat[k - 1], next = flat[k + 1];
-    const repeat = k > 0 && x.w[3] > 0.8, gap = prev && x.w[0] - prev.w[0] > 4, slow = next && (next.w[0] - x.w[0]) / x.n > 0.6;
+    const repeat = k > 0 && (x.w[3] > 0.8 || x.w[4]), gap = prev && x.w[0] - prev.w[0] > 4, slow = next && (next.w[0] - x.w[0]) / x.n > 0.6;
     flag[x.i][x.j] = repeat ? 2 : gap || slow ? 1 : 0; });
   const unsure = flat.filter(x => flag[x.i][x.j]).length;
-  dlog('ctc align', n, 'verses', flat.length, 'words', unsure, 'to check', 'heard:', d.text.slice(0, 200));
-  return {bounds, wt, conf: W.map(row => row.map(w => w ? w[2] : 0)), flag, unsure, words: flat.length};
+  dlog('ctc align', n, 'verses', flat.length, 'words', unsure, 'to check', 'cut', cut.a, cut.b, '/', toksN.length, 'heard:', d.text.slice(0, 200));
+  return {bounds, wt, conf: W.map(row => row.map(w => w ? w[2] : 0)), flag, unsure, words: flat.length, cut};
 }
 // Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
 async function upSync() {
@@ -1915,7 +1971,16 @@ async function upSync() {
     let ai = 0, exact = null;
     if (S.aiSync !== false) {                       // first choice: every word placed by the Quran alignment model
       try { const a = clip ? 0 : Math.max(0, bounds[0] - 45), b = clip ? dur : Math.min(dur, bounds[bounds.length - 1] + 45);
-        exact = await upAlign(a, b, t => { btn.textContent = t; }); exact.bounds.forEach((t, i) => { bounds[i] = t; }); ai = VERSES.length;
+        exact = await upAlign(a, b, t => { btn.textContent = t; }); exact.bounds.forEach((t, i) => { bounds[i] = t; }); bounds.length = exact.bounds.length; ai = VERSES.length;
+        const c = exact.cut, n = VERSES.length;
+        if (c && (c.a > 0 || c.b < VERSES[n - 1].ar.split(/\s+/).filter(Boolean).length)) {
+          const cutRow = (i, row) => i === 0 && i === n - 1 ? row.slice(c.a, c.b) : i === 0 ? row.slice(c.a) : i === n - 1 ? row.slice(0, c.b) : row;
+          VERSES = VERSES.map((v, i) => { const toks = v.ar.split(/\s+/).filter(Boolean), keep = cutRow(i, toks);
+            const realW = a => a.filter(w => /[ء-يٱ-ۓ]/.test(w)).length;
+            return keep.length === toks.length ? v : Object.assign({}, v, {ar: keep.join(' '), cutA: (v.cutA || 0) + (i === 0 ? realW(toks.slice(0, c.a)) : 0), cutB: v.cutB || (i === n - 1 && c.b < toks.length)}); });
+          ['wt', 'conf', 'flag'].forEach(k => { if (exact[k]) exact[k] = exact[k].map((row, i) => cutRow(i, row)); });
+          dlog('verse text cut', c.a, c.b);
+        }
       } catch (e) { exact = null; dlog('ctc failed', String(e)); }
     }
     if (!exact && S.aiSync !== false) {
@@ -1998,18 +2063,19 @@ async function detectVerses() {
     const vlen = i => (Q.st[i + 1] || Q.txt.length) - Q.st[i];
     if (heardAll) {                    // the whole file was heard: find exactly where it starts and ends in the Quran
       let h2 = heardAll; for (const o of ['اعوذ بالله من الشيطان الرجيم', 'بسم الله الرحمن الرحيم']) { const on = arNorm(o); if (editSim(on, h2, false) > 0.7) h2 = h2.slice(editSim.end); }
-      const pat = h2.slice(0, 60), r = pat.length >= 15 ? qFind(pat, Q.txt) : {score: 0};
+      // a long piece of what was heard: many verses begin alike (3:190 and 2:164), so a short piece can match the wrong one
+      const pat = h2.slice(0, 150), r = pat.length >= 15 ? qFind(pat, Q.txt) : {score: 0};
       dlog('detect ctc start', r.score && r.score.toFixed(2));
       if (r.score >= 0.55) {
         const lo = Math.max(0, r.end - pat.length - 80), Lc = locate(pat, Q.txt.slice(lo, r.end + 10)), start = lo + Lc.start;
         vi0 = qVerseAt(Q, start);
-        if ((start - Q.st[vi0]) / vlen(vi0) > 0.6 && vi0 + 1 < Q.st.length) vi0++;
+        if ((start - Q.st[vi0]) / vlen(vi0) > 0.88 && vi0 + 1 < Q.st.length) vi0++;     // only the last word or so: start at the next verse
         // a short opening verse (يس, كهيعص, والضحى …) can be heard differently from how it is written: if sound comes before the match, include it
         const lead = locate(Q.txt.slice(Q.st[vi0], Q.st[vi0] + 40), h2.slice(0, 200)).start;
         if (vi0 > 0 && Q.ref[vi0 - 1][0] === Q.ref[vi0][0] && vlen(vi0 - 1) <= 30 && lead >= Math.min(vlen(vi0 - 1), 4) * 0.6) vi0--;
         const end = Q.st[vi0] + spanEnd(h2, Q.txt.slice(Q.st[vi0], Q.st[vi0] + Math.round(h2.length * 1.3) + 200));
         vi1 = Math.max(vi0, qVerseAt(Q, Math.max(Q.st[vi0], end - 1)));
-        if (vi1 > vi0 && (end - Q.st[vi1]) / vlen(vi1) < 0.5) vi1--;     // only the start of the next verse is in the file
+        if (vi1 > vi0 && (end - Q.st[vi1]) / vlen(vi1) < 0.12) vi1--;     // hardly anything of the next verse is in the file
         S0 = {score: r.score, start};
       }
     }
@@ -2060,6 +2126,7 @@ function splitPages(v) {
   const out = [];
   for (let i = 0; i < pages; i++) out.push(w.slice(i * per, (i + 1) * per).join(' '));
   const tw = (v.tr || '').split(/\s+/).filter(Boolean), tper = Math.ceil(tw.length / pages);
+  if (tw.length && v.cutA) tw[0] = '…' + tw[0]; if (tw.length && v.cutB) tw[tw.length - 1] += ' …';
   return out.map((ar, i) => ({ar, tr: tw.slice(i * tper, (i + 1) * tper).join(' '), num: v.n, last: i === pages - 1}));
 }
 const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && /^(w2q|qc):/.test(String(S.reciter)) ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
@@ -3743,6 +3810,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-16', [
+    'Stabilare automatisk synk med egen fil: klipp som börjar eller slutar mitt i en vers visar bara orden som läses, verser som börjar likadant förväxlas inte längre, och när qarin upprepar några ord följer texten första gången.',
     'Enklare synk: orden på sidan visas som stora knappar. Spela, och tryck på ordet när qarin säger det, så flyttas det och orden efter dit. Det gamla finns under "Fler verktyg".',
   ]],
   ['2026-12-15', [
