@@ -906,17 +906,27 @@ function ownThumbOf(src, w, h) { const k = 200 / Math.max(w, h), c = document.cr
 // left them black). The list shows a small still picture taken from the video once it has a frame, so there is never a
 // second video element per file.
 function ownWindow() {}
+// On phones a video often has no picture yet when it reports "loaded" (it gives a black frame), so the still is only kept
+// when it is not black, and is tried again on each new frame (after the small seek below, or while the preview plays).
 function ownGrabThumb(o) {
-  const el = o.el; if (o.thumb || !el.videoWidth) return;
-  o.thumb = ownThumbOf(el, el.videoWidth, el.videoHeight); renderOwn();
+  const el = o.el; if (o.thumb || !el.videoWidth || el.readyState < 2) return;
+  const k = 200 / Math.max(el.videoWidth, el.videoHeight), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(el.videoWidth * k)); c.height = Math.max(1, Math.round(el.videoHeight * k));
+  const g2 = c.getContext('2d', {willReadFrequently: true});
+  try { g2.drawImage(el, 0, 0, c.width, c.height); const d = g2.getImageData(0, 0, c.width, c.height).data; let sum = 0;
+    for (let i = 0; i < d.length; i += 16) sum += d[i] + d[i + 1] + d[i + 2];
+    if (sum / (d.length / 16) / 3 < 6) return;               // still black: wait for a real frame
+    o.thumb = c.toDataURL('image/jpeg', 0.7); renderOwn(); } catch (e) {}
 }
 $('#ownFiles').onchange = e => {
   for (const f of e.target.files) {
     const url = URL.createObjectURL(f), video = f.type.startsWith('video');
     const el = document.createElement(video ? 'video' : 'img'), o = {el, url, type: video ? 'video' : 'img', att: false, thumb: ''};
     if (video) { el.muted = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.loop = true; el.preload = 'auto';
+      el.addEventListener('loadedmetadata', () => { try { if (!el.currentTime) el.currentTime = Math.min(0.5, (el.duration || 1) / 3); } catch (e) {} }, {once: true});
       el.addEventListener('loadeddata', () => { ownGrabThumb(o); if (!running) draw0(); });
-      el.addEventListener('seeked', () => ownGrabThumb(o));
+      el.addEventListener('seeked', () => setTimeout(() => ownGrabThumb(o), 120));
+      el.addEventListener('timeupdate', () => { if (!o.thumb) ownGrabThumb(o); });
       // a video the browser cannot play (often HEVC/H.265 or 10-bit HDR from a phone camera): say so instead of showing black
       el.addEventListener('error', () => { o.bad = true; renderOwn();
         toast('En av dina videor går inte att spela i webbläsaren. Spara den som vanlig MP4 (H.264, 1080p) och lägg till den igen.', 8000); });
@@ -1348,7 +1358,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-16c';
+const APP_VER = '2026-12-16d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3804,6 +3814,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-16', [
+    'De små bilderna under Egna visas nu även på telefonen.',
     'Egna videor som bakgrund fungerar igen och visar små bilder i listan.',
     'Stabilare automatisk synk med egen fil: klipp som börjar eller slutar mitt i en vers visar bara orden som läses, verser som börjar likadant förväxlas inte längre, och när qarin upprepar några ord följer texten första gången.',
     'Enklare synk: orden på sidan visas som stora knappar. Spela, och tryck på ordet när qarin säger det, så flyttas det och orden efter dit. Det gamla finns under "Fler verktyg".',
