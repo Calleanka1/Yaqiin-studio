@@ -1358,7 +1358,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-16d';
+const APP_VER = '2026-12-16e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2940,7 +2940,8 @@ function render(t, live) {
     const seg = q ? (S.clipEvery === 'verse' ? q.vi : q.idx) : 0, want = seg % M.length;
     if (want !== curClip) { prevSince = clipSwitch; prevClip = curClip; curClip = want; clipSwitch = t;
       render.kind = S.trans === 'auto' || !S.trans ? TRANS_MIX[seg % TRANS_MIX.length] : S.trans;
-      const v = M[curClip]; if (live && v) clipPlay(v); if (M === videos) clipWindow(curClip); }
+      const v = M[curClip]; if (live && v) clipPlay(v); if (M === videos) clipWindow(curClip);
+      if (live && M.length > 1) prime(M[(curClip + 1) % M.length]); }   // wake the next one now, so it is ready when its page comes
     const k = Math.min(1, Math.max(0, (t - clipSwitch) / dur));
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     if (k < 1 && prevClip >= 0) drawn = drawTrans(render.kind || 'fade', M[prevClip], M[curClip], k, t, live, T);
@@ -3232,6 +3233,19 @@ function schedule(c, inp, t0) {
 let loadBusy = false;
 function status(txt, k) { $('#status').style.display = txt ? 'block' : 'none'; $('#statusText').textContent = txt || ''; $('#statusBar').style.width = Math.round((k || 0) * 100) + '%';
   if (loadBusy && txt) $('#btnLoad').textContent = txt + (k ? ' ' + Math.round(k * 100) + '%' : ''); }
+// A phone lets go of a paused video after a while (its picture is dropped, "readyState" falls back), and it does not
+// report "loaded" again until asked for a frame. So a video that was ready before is woken with a small seek and gets a
+// short wait, instead of 15 seconds on every play. A video that cannot be played is not waited for at all.
+function mediaReady(v) {
+  if (v.readyState >= 2) { v._ready = true; return 0; }
+  if (v.error) return 0;
+  const was = v._ready; prime(v);
+  return new Promise(r => { const ok = () => { v._ready = true; r(); };
+    ['loadeddata', 'canplay', 'seeked'].forEach(e => v.addEventListener(e, ok, {once: true})); v.addEventListener('error', r, {once: true});
+    setTimeout(r, was ? 2500 : 15000); });
+}
+function prime(v) { if (!v || v.tagName === 'IMG' || v.error || v.readyState >= 2 || v.seeking || !v.getAttribute('src')) return;
+  try { v.currentTime = v.currentTime || 0; } catch (e) {} }
 async function prepare() {
   await ensureCtx();
   status('Hämtar verserna…', 0.05);
@@ -3242,7 +3256,7 @@ async function prepare() {
   await loadFont();
   if (media().length) {
     status('Laddar bakgrunden…', 0.85);
-    await Promise.all(firstMedia().map(v => v.tagName === 'IMG' ? (v.complete ? 0 : new Promise(r => { v.addEventListener('load', r, {once: true}); v.addEventListener('error', r, {once: true}); })) : v.readyState >= 2 ? 0 : new Promise(r => { v.addEventListener('loadeddata', r, {once: true}); v.addEventListener('error', r, {once: true}); setTimeout(r, 15000); })));
+    await Promise.all(firstMedia().map(v => v.tagName === 'IMG' ? (v.complete ? 0 : new Promise(r => { v.addEventListener('load', r, {once: true}); v.addEventListener('error', r, {once: true}); })) : mediaReady(v)));
     if (firstMedia().some(v => v.tagName !== 'IMG' && v.readyState < 2)) toast('Något klipp gick inte att ladda, den inbyggda bakgrunden används där.');
   }
   status('');
@@ -3814,6 +3828,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-16', [
+    'Uppspelningen startar snabbare: bakgrunden laddas inte om varje gång, och nästa video väcks i förväg så att den inte hackar vid bytet.',
     'De små bilderna under Egna visas nu även på telefonen.',
     'Egna videor som bakgrund fungerar igen och visar små bilder i listan.',
     'Stabilare automatisk synk med egen fil: klipp som börjar eller slutar mitt i en vers visar bara orden som läses, verser som börjar likadant förväxlas inte längre, och när qarin upprepar några ord följer texten första gången.',
