@@ -928,8 +928,8 @@ $('#ownFiles').onchange = e => {
       el.addEventListener('seeked', () => setTimeout(() => ownGrabThumb(o), 120));
       el.addEventListener('timeupdate', () => { if (!o.thumb) ownGrabThumb(o); });
       // a video the browser cannot play (often HEVC/H.265 or 10-bit HDR from a phone camera): say so instead of showing black
-      el.addEventListener('error', () => { o.bad = true; renderOwn();
-        toast('En av dina videor går inte att spela i webbläsaren. Spara den som vanlig MP4 (H.264, 1080p) och lägg till den igen.', 8000); });
+      el.addEventListener('error', () => { const k = OWN.indexOf(o); if (k < 0 || !el.getAttribute('src') || o.bad) return; o.bad = true; renderOwn();
+        toast(`Video nr ${k + 1} går inte att spela i webbläsaren. Tryck ✕ på den, spara den som vanlig MP4 (H.264, 1080p) och lägg till den igen.`, 9000); });
       el.src = url; o.att = true; }
     else el.onload = () => {
       const w = el.naturalWidth, h = el.naturalHeight;
@@ -1358,7 +1358,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-16e';
+const APP_VER = '2026-12-16f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2741,16 +2741,20 @@ function twinOf(v) {
     if (v.crossOrigin) b.crossOrigin = v.crossOrigin; b.preload = 'auto'; b.src = v.currentSrc || v.src; b._main = v; v._twin = b; }
   return v._twin;
 }
-function clipPause(v) { if (!v || !v.pause) return; v.pause(); if (v._twin) v._twin.pause(); }
+// The twin (a second copy used for a smooth loop) is let go as soon as its clip stops, so a phone never holds two decoders
+// per clip; it is made again only near the end of the next loop.
+function clipPause(v) { if (!v || !v.pause) return; v.pause();
+  if (v._twin) { const b = v._twin; b.pause(); if (v._on === b) { try { v.currentTime = b.currentTime; } catch (e) {} v._on = v; }
+    b.removeAttribute('src'); b.load(); v._twin = null; } }
 function clipReset(v) { if (!v || !v.pause) return; clipPause(v); v._on = v; [v, v._twin].forEach(x => { if (x) try { x.currentTime = 0; } catch (e) {} }); }
-function clipPlay(v) { if (!v || !v.play) return; (v._on || v).play().catch(() => {}); twinOf(v); }
+function clipPlay(v) { if (!v || !v.play) return; (v._on || v).play().catch(() => {}); }
 function drawClip(v, alpha, t, since, live) {
   if (!v || v.tagName === 'IMG' || !live) return drawVideo(v && v.tagName !== 'IMG' ? (v._on || v) : v, alpha, t, since);
   const a = v._on || v, d = a.duration;
   if (!d || !isFinite(d) || d < XF * 3) { a.loop = true; return drawVideo(a, alpha, t, since); }
   a.loop = false;
   const left = d - a.currentTime;
-  if (left > XF && !a.ended) return drawVideo(a, alpha, t, since);
+  if (left > XF && !a.ended) { if (left < XF + 2.5 && a === v && !v._twin) { const b = twinOf(v); try { b.currentTime = 0; } catch (e) {} } return drawVideo(a, alpha, t, since); }
   const b = a === v ? twinOf(v) : v; b.loop = false;
   if (b.paused) { try { b.currentTime = 0; } catch (e) {} b.play().catch(() => {}); }
   if (left <= 0.05 || a.ended) { if (b.readyState >= 2) { a.pause(); v._on = b; return drawVideo(b, alpha, t, since); } return drawVideo(a, alpha, t, since); }
@@ -3828,6 +3832,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-16', [
+    'Mindre hack med egna videor: telefonen håller nu bara en kopia av varje video igång. Meddelandet om en video som inte går att spela säger vilket nummer den har.',
     'Uppspelningen startar snabbare: bakgrunden laddas inte om varje gång, och nästa video väcks i förväg så att den inte hackar vid bytet.',
     'De små bilderna under Egna visas nu även på telefonen.',
     'Egna videor som bakgrund fungerar igen och visar små bilder i listan.',
