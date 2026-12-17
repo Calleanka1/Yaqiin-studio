@@ -306,6 +306,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
       <button class="btn" id="btnSearch">Sök</button>
       <button class="btn" id="btnAuto">✨ Välj åt mig</button>
     </div>
+    <button class="btn primary" id="btnMatch" style="width:100%;margin-top:8px">✨ Matcha med texten</button>
+    <p class="note">✨ Matcha med texten läser vad som sägs på varje sida och hämtar ett klipp som visar det: regn när det talar om regn, berg när det talar om berg. Människor visas bara utan tydliga ansikten: bakifrån, i siluett, ovanifrån, händer eller skuggor.</p>
     <p class="note">✨ Välj åt mig hämtar klipp i ett och samma tema, ett för varje sida så att inget upprepas. Har du skrivit ett sökord används det som tema. Tryck igen för ett annat tema.</p>
     <p class="note">Tryck på klipp för att välja dem själv. De hamnar under Dina klipp och ligger kvar där även när du söker på något annat. Klippens eget ljud tas alltid bort.</p>
     <div class="grid" id="results"></div>
@@ -1404,7 +1406,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-17b';
+const APP_VER = '2026-12-17c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3043,6 +3045,101 @@ const THEMES = [
   [/earth|land|ground/i, 'landscape aerial'], [/desert|sand/i, 'desert dunes'], [/fire|hell|punish/i, 'storm'],
   [/wind|storm|thunder|lightning/i, 'thunderstorm'], [/death|grave|life|creat/i, 'sunset clouds'], [/mercy|forgiv|repent/i, 'calm lake'],
 ];
+// ---- "Matcha med texten": one clip per page that shows what is said on it ----
+// Each picture word of the Quran (in Swedish, English and Arabic without vowel marks) leads to a few searches; the first
+// that gives clips is used. People are only searched in ways that hide faces. Pages with nothing to show get a calm theme.
+const MATCH = [
+  // [Swedish/English words, Arabic stems, searches (in order of preference)]
+  [/regn|rain|skyfall/i, /مطر|غيث|منالسماءماء|ماءمنالسماء/, ['rain drops', 'rain nature']],
+  [/moln|cloud/i, /سحاب|غمام/, ['clouds timelapse', 'clouds sky']],
+  [/vind|vindar|wind/i, /رياح|الريح/, ['wind grass field', 'wind trees']],
+  [/åsk|blixt|thunder|lightning/i, /رعد|برق|صواعق/, ['lightning storm', 'thunderstorm']],
+  [/havet|hav\b|ocean|\bsea\b|vågor|waves/i, /البحر|بحر/, ['ocean waves', 'sea aerial']],
+  [/skepp|fartyg|båt|ship|ark/i, /الفلك|سفينه|الجوار/, ['sailing ship sea', 'boat ocean']],
+  [/floder|flod|bäck|källa|river|stream|spring/i, /انهار|نهر|عين/, ['river flowing', 'waterfall']],
+  [/berg|mountain/i, /جبال|الجبل|رواسي/, ['mountains aerial', 'mountain peaks clouds']],
+  [/öken|sand|desert/i, /رمل|صحراء/, ['desert dunes', 'sand dunes aerial']],
+  [/stjärn|star/i, /نجوم|النجم|كواكب|بروج/, ['starry night sky', 'milky way']],
+  [/månen|måne|moon/i, /القمر|قمر|اهله/, ['moon night', 'full moon clouds']],
+  [/solen|sol\b|sun\b|sunrise/i, /الشمس|شمس/, ['sunrise', 'sun rays clouds']],
+  [/natten|natt|night|mörker|darkness/i, /الليل|ليل|ظلمات/, ['night sky', 'night city lights aerial']],
+  [/gryning|morgon|dagen|dawn|morning|daylight/i, /الفجر|الصبح|النهار/, ['sunrise morning', 'morning light']],
+  [/ljus|light|lampa|lamp/i, /نور|مصباح|سراج/, ['light rays', 'sun rays forest']],
+  [/trädgård|paradis|lustgård|garden|paradise/i, /جنات|جنه|الفردوس/, ['beautiful garden', 'green garden flowers']],
+  [/palm|dadl|date palm/i, /نخل|رطب/, ['date palm trees', 'palm trees oasis']],
+  [/druv|vin\b|grape|oliv|olive|granatäpple|pomegranate|frukt|fruit/i, /اعناب|زيتون|رمان|فاكهه|ثمرات/, ['fruit orchard', 'grapes vineyard']],
+  [/träd|skog|tree|forest/i, /شجر|اشجار/, ['forest trees', 'tree sunlight']],
+  [/växt|grönska|säd|sädes|frö|plant|seed|grain|grön/i, /نبات|زرع|حب|الحرث/, ['plants growing timelapse', 'wheat field']],
+  [/jorden|jord|earth|land/i, /الارض/, ['earth aerial landscape', 'landscape drone'], 1],
+  [/himl|himmel|sky|heaven/i, /السماء|سماوات|السماوات/, ['sky clouds', 'sky timelapse'], 1],
+  [/vatten|water/i, /ماء/, ['water flowing', 'water drops'], 1],
+  [/boskap|kamel|fåren|getter|cattle|camel|livestock/i, /انعام|ابل|بقر|غنم/, ['camels desert', 'sheep grazing']],
+  [/häst|horse/i, /خيل/, ['horses running', 'horse field']],
+  [/fåglar|fågel|bird/i, /طير/, ['birds flying', 'birds sky']],
+  [/bin\b|biet|bee|honung|honey/i, /نحل|عسل/, ['bees honey', 'bee flower']],
+  [/myr|ant\b|ants/i, /نمل/, ['ants']],
+  [/spindel|spider/i, /عنكبوت/, ['spider web']],
+  [/järn|iron|metall/i, /حديد/, ['iron metal sparks', 'blacksmith fire sparks']],
+  [/eld|elden|fire|flame/i, /النار|نار/, ['fire flames dark', 'fire burning']],
+  [/bön|be\b|ber\b|nedfall|prostrat|pray|worship|tillbed/i, /صلاه|يصلون|سجد|ركع/, ['man praying silhouette', 'prayer hands', 'muslim prayer from behind']],
+  [/kaba|kaaba|helga huset|vallfärd|pilgrim|hajj|mecka|mecca/i, /البيت|الحج|مكه|بكه/, ['mecca kaaba aerial', 'kaaba']],
+  [/moské|mosque|bönehus/i, /مسجد|مساجد/, ['mosque', 'mosque interior']],
+  [/skrift|boken|koran|book|scripture|qur/i, /الكتاب|القران|قران/, ['quran book hands', 'open book light']],
+  [/penna|skriv|pen\b|write/i, /القلم|يسطرون|كتب/, ['pen writing', 'calligraphy hand']],
+  [/mor\b|moder|barn|child|mother|father|fader|family|familj/i, /امه|ولد|والديه|الوالدين/, ['mother child hands', 'family silhouette sunset']],
+  [/människor|folk|people|mankind/i, /الناس/, ['crowd aerial', 'people walking from behind'], 1],
+  [/väg|stig|path|way|road/i, /صراط|سبيل|الطريق/, ['pov walking path', 'road aerial']],
+  [/förgå|förgjorde|förstör|ödelagd|ruin|destroy/i, /اهلكنا|دمرنا|خاويه/, ['ancient ruins', 'abandoned ruins desert']],
+  [/död|grav|death|grave/i, /الموت|قبور|القبور/, ['autumn leaves falling', 'sunset silhouette'], 1],
+  [/hjärta|hjärtan|heart/i, /قلوب|قلب/, ['hand on chest silhouette', 'light rays clouds'], 1],
+];
+// calm themes for pages with nothing to show; one per video so they match each other
+const CALM = ['clouds timelapse', 'sky clouds', 'ocean waves', 'mountains aerial', 'forest light', 'sunrise', 'desert dunes', 'night sky'];
+function matchQueries(segs) {
+  const surahSeed = (S.surah * 7 + S.from) % CALM.length, calm = CALM[surahSeed];
+  return segs.map(x => {
+    const v = VERSES[x.q.vi] || {}, txt = (x.q.tr || '') + ' ' + (v.tr || ''), ar = arNorm(x.q.ar || '');
+    let best = null, bs = 0;
+    MATCH.forEach(([sv, a, qs, generic], i) => {
+      let sc = 0;
+      if (sv.test(x.q.tr || '')) sc += 3; else if (sv.test(v.tr || '')) sc += 1;   // what is said on this page counts most
+      if (a.test(ar)) sc += 1;
+      if (generic && sc) sc -= 1.5;                                             // earth, sky, water, people: only if nothing more precise
+      if (sc > bs || (sc === bs && sc > 0 && i < (best ? best.i : 99))) { bs = sc; best = {i, qs}; }
+    });
+    return best && bs >= 1.5 ? {qs: best.qs, theme: best.qs[0]} : {qs: [calm, CALM[(surahSeed + 1) % CALM.length]], theme: calm, calm: true};
+  });
+}
+async function matchClips(prog) {
+  if (!VERSES.length) await loadVerses();
+  let segs = clipSegs();
+  if (!segs.length) {           // no sound loaded yet: the pages as they will be
+    segs = []; VERSES.forEach((v, vi) => splitPages(v).forEach((pg, k) => { if (S.clipEvery !== 'verse' || k === 0) segs.push({k: segs.length, q: Object.assign({vi}, pg, {ar: S.clipEvery === 'verse' ? v.ar : pg.ar, tr: S.clipEvery === 'verse' ? v.tr : pg.tr})}); }));
+  }
+  const plan = matchQueries(segs), pools = {}, used = new Set(), out = [];
+  const pool = async q => { if (pools[q]) return pools[q]; pools[q] = {list: [], pg: 0, done: false}; return pools[q]; };
+  const take = async q => {           // the next clip from this search not used yet, fetching more pages when needed
+    const P = await pool(q);
+    for (let tries = 0; tries < 3; tries++) {
+      const c = P.list.find(c => !used.has(c.id)); if (c) { used.add(c.id); return c; }
+      if (P.done) return null;
+      P.pg++; let r = [];
+      try { r = await searchApi($('#src').value, q, P.pg); } catch (e) { P.done = true; P.err = e.message; return null; }
+      r = r.filter(c => c && c.url); if (r.length < 5) P.done = true; P.list.push(...r);
+      await new Promise(res => setTimeout(res, 350));
+    }
+    return null;
+  };
+  for (let i = 0; i < plan.length; i++) {
+    prog(i, plan.length);
+    let c = null;
+    for (const q of plan[i].qs) { c = await take(q); if (c) break; }
+    if (!c) for (const q of CALM) { c = await take(q); if (c) break; }      // nothing found: any calm clip
+    if (c) out.push(c);
+  }
+  const errs = Object.values(pools).map(p => p.err).filter(Boolean);
+  return {clips: out, plan, err: !out.length && errs[0]};
+}
 function suggestions() {
   const words = new Set();
   VERSES.forEach(v => THEMES.forEach(([re, q]) => { if (re.test(v.tr) || re.test(v.en || '')) words.add(q); }));
@@ -3052,6 +3149,21 @@ function suggestions() {
 function renderSuggest() {
   $('#suggest').innerHTML = suggestions().map(w => `<button class="chip" data-q="${esc(w)}">${esc(w)}</button>`).join('');
 }
+$('#btnMatch').onclick = async () => {
+  const btn = $('#btnMatch'); if (btn.disabled) return;
+  if (!S.worker) return toast('Lägg in din Worker-adress under ⚙ först.', 6000);
+  btn.disabled = true;
+  try {
+    const r = await matchClips((i, n) => { btn.textContent = `✨ Letar klipp ${i + 1} av ${n}…`; });
+    if (!r.clips.length) throw new Error(r.err || 'Hittade inga klipp. Försök igen om en stund.');
+    videos.forEach(dropVideo); selected = []; videos = [];
+    r.clips.forEach(c => { selected.push(c); videos.push(makeVideo(c)); });
+    curClip = -1; lastV = null; results = r.clips.slice(); renderResults(); renderCredits(); renderMine(); draw0();
+    const shown = r.plan.filter(x => !x.calm).length;
+    toast(`${r.clips.length} klipp, ett per ${S.clipEvery === 'verse' ? 'vers' : 'sida'}. ${shown} visar det som sägs, ${r.plan.length - shown} har ett lugnt tema. Byt det du vill under Dina klipp.`, 8000);
+  } catch (e) { toast(e.message, 7000); }
+  finally { btn.disabled = false; btn.textContent = '✨ Matcha med texten'; }
+};
 $('#suggest').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; $('#q').value = c.dataset.q; page = 1; search(); };
 $('#btnSearch').onclick = () => { page = 1; search(); };
 $('#btnMore').onclick = () => { page++; search(true); };
@@ -3885,6 +3997,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-17', [
+    '✨ Matcha med texten: appen läser vad som sägs på varje sida och hämtar ett klipp som visar det, till exempel regn, berg, hav eller stjärnor. Människor visas utan tydliga ansikten.',
     'Översättningen har nu egen storlek och färg under Text. Välj Detaljer för att den ska följa samma färg som ordet som läses.',
     'Under ⚙ finns nu appens adress med en Kopiera-knapp, och knapparna "Öppna i Chrome" och "Öppna med felsökning".',
   ]],
