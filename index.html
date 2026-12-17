@@ -353,6 +353,22 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <option value="en.sahih">English (Sahih International)</option>
     <option value="none">Ingen</option>
   </select>
+  <div id="trBox">
+  <label class="f" for="trSize">Översättningens storlek</label>
+  <div class="range"><input type="range" id="trSize" min="0.6" max="1.8" step="0.05" value="1"><output id="trSizeO">100%</output></div>
+  <label class="f">Översättningens färg</label>
+  <div class="hlcols" id="trColor">
+    <button data-v="" aria-label="Mallens färg"><i class="trt"></i><span>Mallen</span></button>
+    <button data-v="#ffffff" aria-label="Vit"><i style="background:#ffffff"></i><span>Vit</span></button>
+    <button data-v="#d9d2c3" aria-label="Ljusgrå"><i style="background:#d9d2c3"></i><span>Ljusgrå</span></button>
+    <button data-v="#f2c45a" aria-label="Guld"><i style="background:#f2c45a"></i><span>Guld</span></button>
+    <button data-v="acc" aria-label="Samma som detaljerna"><i class="tra"></i><span>Detaljer</span></button>
+    <button data-v="#7fe0a0" aria-label="Grön"><i style="background:#7fe0a0"></i><span>Grön</span></button>
+    <button data-v="#8fb4ff" aria-label="Blå"><i style="background:#8fb4ff"></i><span>Blå</span></button>
+    <button data-v="#ff9db5" aria-label="Rosa"><i style="background:#ff9db5"></i><span>Rosa</span></button>
+    <label class="own" aria-label="Egen färg"><input type="color" id="trPick" value="#ffffff"><i></i><span>Egen</span></label>
+  </div>
+  </div>
   <label class="f">Textens placering</label>
   <div class="chips" id="pos">
     <button class="chip" data-v="top">Upptill</button>
@@ -672,7 +688,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, coverBg:'video', coverBlur:0, coverClip:0, coverAt:0.15, coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, trSize:1, trColor:'', coverBg:'video', coverBlur:0, coverClip:0, coverAt:0.15, coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -863,7 +879,19 @@ bindInput('boost', 'boost'); bindInput('boostAmt', 'boostAmt', v => v.toFixed(1)
 $('#font').innerHTML = FONTS.map(f => `<option value="${f[0]}">${f[1]}</option>`).join('');
 const fontPrev = () => { $('#fontPreview').style.fontFamily = `"${S.font}", serif`; };
 bindInput('dim', 'dim', pct, draw0); bindInput('font', 'font', null, () => { fontPrev(); loadFont().then(draw0); }); fontPrev();
-bindInput('size', 'size', pct, rebuildAndDraw); bindInput('tr', 'tr', null, invalidate);
+bindInput('size', 'size', pct, rebuildAndDraw); bindInput('tr', 'tr', null, () => { invalidate(); trBoxUpd(); });
+// the translation's own size and colour ("acc" = the detail colour, "" = the template's)
+bindInput('trSize', 'trSize', pct, draw0);
+function trBoxUpd() {
+  $('#trBox').style.display = S.tr === 'none' ? 'none' : '';
+  const T = TEMPLATES[S.template] || TEMPLATES.standard, v = S.trColor || '';
+  $('#trColor .trt').style.background = T.tr; $('#trColor .tra').style.background = S.hlColor || T.hl;
+  let found = false; $('#trColor').querySelectorAll('button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); found = found || on; });
+  const own = $('#trColor .own'); own.classList.toggle('on', !found); if (!found) { own.querySelector('i').style.background = v; $('#trPick').value = v; }
+}
+$('#trColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.trColor = b.dataset.v; save(); trBoxUpd(); draw0(); };
+$('#trPick').addEventListener('input', () => { S.trColor = $('#trPick').value; save(); trBoxUpd(); draw0(); });
+trBoxUpd();
 bindInput('wpp', 'wpp', v => v, rebuildAndDraw);
 bindInput('showSurah', 'showSurah', null, draw0); bindInput('aiSync', 'aiSync', null, () => { W2Q_SYNC = null; AUDIO = []; }); chips('mark', 'mark', draw0);
 bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
@@ -906,7 +934,7 @@ function hlBoxUpd() {
   let found = false; $('#hlColor').querySelectorAll('button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); found = found || on; });
   const own = $('#hlColor .own'); own.classList.toggle('on', !found); if (!found) { own.querySelector('i').style.background = v; $('#hlPick').value = v; }
 }
-$('#hlColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.hlColor = b.dataset.v; save(); hlBoxUpd(); draw0(); drawCover(); };
+$('#hlColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.hlColor = b.dataset.v; save(); hlBoxUpd(); trBoxUpd(); draw0(); drawCover(); };
 $('#hlPick').addEventListener('input', () => { S.hlColor = $('#hlPick').value; save(); hlBoxUpd(); draw0(); drawCover(); });
 bindInput('hlGlow', 'hlGlow', null, draw0);
 hlBoxUpd();
@@ -989,7 +1017,7 @@ $('#templates').innerHTML = Object.entries(TEMPLATES).map(([k, t]) =>
   `<button data-v="${k}"><i style="background:linear-gradient(${t.top},${t.bot});box-shadow:inset 0 0 0 3px ${t.hl}55"></i><span>${esc(t.name)}</span></button>`).join('');
 const setTpl = () => $('#templates').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.template));
 setTpl();
-$('#templates').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.template = b.dataset.v; setTpl(); save(); draw0(); renderAnims(); hlBoxUpd(); };
+$('#templates').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.template = b.dataset.v; setTpl(); save(); draw0(); renderAnims(); hlBoxUpd(); trBoxUpd(); };
 
 $('#btnSettings').onclick = () => $('#dlgSettings').showModal();
 $('#btnCloseSettings').onclick = () => $('#dlgSettings').close();
@@ -1376,7 +1404,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-17';
+const APP_VER = '2026-12-17b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2865,7 +2893,7 @@ function overlayLayer(T) {
   OVL = {key, cv: cv2}; return cv2;
 }
 function textLayer(p, T, hw = -1) {
-  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw, S.hlColor, S.hlGlow].join('|');
+  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw, S.hlColor, S.hlGlow, S.trSize, S.trColor].join('|');
   const hit = TXL.get(key); if (hit) return hit;
   const u = Math.min(W, H) / 720, mg = document.createElement('canvas').getContext('2d');
   let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
@@ -2880,7 +2908,7 @@ function textLayer(p, T, hw = -1) {
   const num = '\u00A0' + (fontReady && S.font === 'Uthmanic Hafs' ? arDigits(p.num) : fontReady && F[3] ? '\u06DD' + arDigits(p.num) : '\uFD3F' + arDigits(p.num) + '\uFD3E');
   const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
   const wrapW = (text, maxW) => balancedWrap(text, maxW, x => mg.measureText(x).width);
-  let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size)), tlh, blockH;
+  let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size) * (+S.trSize || 1)), tlh, blockH;
   const maxH = H * (T.bars ? 0.56 : 0.62);
   for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
     mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; lines = wrapW(ar, W * 0.84); lh = fs * F[2];
@@ -2912,7 +2940,7 @@ function textLayer(p, T, hw = -1) {
         drawTok(w, x, y, S.hlWord && m === hw ? (S.hlColor || T.hl) : lineCol); m++; }); });
     g.textAlign = 'center'; }
   if (trLines.length) {
-    g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = T.tr; g.shadowBlur = 10 * u;
+    g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = S.trColor === 'acc' ? (S.hlColor || T.hl) : (S.trColor || T.tr); g.shadowBlur = 10 * u;
     const ty = pad + lines.length * lh + 30 * u;
     trLines.forEach((l, i) => g.fillText(l, W / 2, ty + tlh * (i + 0.8)));
   }
@@ -3434,7 +3462,7 @@ function deliver(blob) {
 }
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
-const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'hlColor', 'hlGlow', 'showSurah', 'mark', 'showReciter',
+const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'hlColor', 'hlGlow', 'trSize', 'trColor', 'showSurah', 'mark', 'showReciter',
   'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'coverBlur', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
@@ -3448,6 +3476,7 @@ function applyStyle(st) {                           // go through the normal con
     const v = st.s[k]; if (v === undefined || S[k] === v) return;
     if (k === 'template') { const b = $(`#templates button[data-v="${v}"]`); if (b) b.click(); return; }
     if (k === 'hlColor') { S.hlColor = v; hlBoxUpd(); return; }
+    if (k === 'trColor') { S.trColor = v; trBoxUpd(); return; }
     if (k === 'anim') { const b = $(`#anims button[data-v="${v}"]`); if (b) b.click(); return; }
     if (k === 'coverTpl') { const b = $(`#coverTpl button[data-v="${v}"]`); if (b) b.click(); return; }
     const box = $('#' + k);
@@ -3856,6 +3885,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-17', [
+    'Översättningen har nu egen storlek och färg under Text. Välj Detaljer för att den ska följa samma färg som ordet som läses.',
     'Under ⚙ finns nu appens adress med en Kopiera-knapp, och knapparna "Öppna i Chrome" och "Öppna med felsökning".',
   ]],
   ['2026-12-16', [
