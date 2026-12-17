@@ -596,6 +596,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <div class="row" style="align-items:center;gap:8px"><code id="appAddr" style="flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;opacity:.85"></code><button class="btn" id="btnCopyAddr">Kopiera</button></div>
   <div class="row" style="margin-top:8px"><button class="btn" id="btnOpenChrome">Öppna i Chrome</button><button class="btn" id="btnOpenDebug">Öppna med felsökning</button></div>
   <p class="note">Felsökning visar en logg längst ner på sidan, med en knapp som kopierar den så att du kan skicka den.</p>
+  <button class="btn" id="btnForget" style="width:100%;margin-top:6px">Glöm det appen lärt sig om klipp</button>
 </dialog>
 <dialog id="dlgNews">
   <h3 style="margin-top:0">Nytt i Yaqiin Studio</h3>
@@ -619,6 +620,10 @@ const $ = s => document.querySelector(s);
     $('#btnCopyAddr').onclick = async () => { try { await navigator.clipboard.writeText(base); toast('Adressen är kopierad.'); } catch (e) { toast(base, 8000); } };
     $('#btnOpenChrome').onclick = () => open('');
     $('#btnOpenDebug').onclick = () => open('?debug');
+    $('#btnForget').onclick = () => { const n = learnedCount() + ((S.matchLearn || {}).ban || []).length;
+      if (!n) return toast('Appen har inte lärt sig något om klipp än.');
+      if (!confirm(`Glömma ${n} saker appen lärt sig om klipp (dina val och bortvalda klipp)?`)) return;
+      S.matchLearn = {ban: [], pick: {}, links: []}; save(); toast('Glömt. Matcha med texten börjar om från början.'); };
   }); }
 const RECITERS = [
   ['Alafasy_128kbps','Mishary Rashid Alafasy','مشاري راشد العفاسي'],
@@ -1408,7 +1413,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-17e';
+const APP_VER = '2026-12-17f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3132,9 +3137,45 @@ function matchQueries(segs) {
       if (generic && sc) sc -= 1.5;                                             // earth, sky, water, people: only if nothing more precise
       if (sc > bs || (sc === bs && sc > 0 && i < (best ? best.i : 99))) { bs = sc; best = {i, qs}; }
     });
-    return best && bs >= 1.5 ? {qs: best.qs, theme: best.qs[0]} : {qs: [calm, CALM[(surahSeed + 1) % CALM.length]], theme: calm, calm: true};
+    const base = best && bs >= 1.5 ? {qs: best.qs, theme: best.qs[0]} : {qs: [calm, CALM[(surahSeed + 1) % CALM.length]], theme: calm, calm: true};
+    const ln = bestLink(x.q, base.theme);
+    if (ln) {                     // you taught it something for pages like this one
+      const tq = ln.tags.filter(w => !PERSON_W.test(w) && !FACE_HARD.test(w)).slice(0, 3).join(' ');
+      return Object.assign({}, base, {calm: false, learned: ln, qs: [ln.q, tq].filter(Boolean).concat(base.qs)});
+    }
+    return base;
   });
 }
+// Learning: when you put a clip of your own on a page, the app keeps a link between the words said on that page and
+// that clip (its tags, and the words you searched with). Next time a page says similar things, it searches with your
+// words, ranks clips by how much their tags look like the one you chose, and uses your exact clip for the same verse.
+const STOP = new Set(('och att det som en är på för med han har inte till av den de om så ni er vi dem sig hans skall ska kan var vad '
+  + 'när ett alla från eller men oss honom då icke detta denna dessa här där hur vilka vilken vem upp ned ut in över under efter '
+  + 'mot genom utan också bara mycket många andra sin sina sitt ert era vår våra deras dig mig jag du hon den det nu ju väl gud guds '
+  + 'herre herren the and of to in that is for with they who are have not was his him them which be this from your you we our').split(' '));
+function pageWords(q) {
+  const out = new Set();
+  ((q && q.tr) || '').toLowerCase().replace(/[^a-zåäöéü\s-]/g, ' ').split(/\s+/).forEach(w => { if (w.length >= 4 && !STOP.has(w)) out.add(w.slice(0, 7)); });
+  return [...out];
+}
+function tagWords(c) { return [...new Set(clipWords(c).split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w) && !STOP.has(w)))]; }
+function learnLink(q, theme, search, c) {
+  const L = learn(); L.links = L.links || [];
+  const words = pageWords(q); if (!words.length && !theme) return;
+  L.links = L.links.filter(x => !(x.clip.id === c.id && x.words.join() === words.join()));
+  L.links.unshift({words, theme: theme || '', q: (search || '').trim(), tags: tagWords(c).slice(0, 12), verse: (S.surah + ':' + ((VERSES[q.vi] || {}).n || '')),
+    clip: {id: c.id, src: c.src, thumb: c.thumb, url: c.url, author: c.author, page: c.page}});
+  if (L.links.length > 300) L.links.length = 300; save();
+}
+function bestLink(q, theme) {
+  const L = learn(); if (!L.links || !L.links.length) return null;
+  const words = new Set(pageWords(q)), verse = S.surah + ':' + ((VERSES[q.vi] || {}).n || ''); let best = null, bs = 0;
+  const W2 = [...words], same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));   // regn ~ regnet
+  L.links.forEach(x => { let sc = x.words.filter(w => W2.some(y => same(w, y))).length; if (theme && x.theme === theme) sc += 1.5; if (x.verse === verse) sc += 3;
+    if (sc > bs) { bs = sc; best = x; } });
+  return bs >= 2.5 ? Object.assign({score: bs, sameVerse: best.verse === verse}, best) : null;
+}
+function learnedCount() { const L = learn(); return (L.links || []).length + Object.values(L.pick || {}).reduce((a, l) => a + l.length, 0); }
 let matchTake = null, matchUsed = null;
 async function matchClips(prog) {
   if (!VERSES.length) await loadVerses();
@@ -3144,10 +3185,13 @@ async function matchClips(prog) {
   }
   const plan = matchQueries(segs), pools = {}, used = new Set(learn().ban), out = [];
   const pool = async q => { if (pools[q]) return pools[q]; pools[q] = {list: [], pg: 0, done: false}; return pools[q]; };
-  const take = async q => {           // the next clip from this search not used yet, fetching more pages when needed
-    const P = await pool(q);
+  const take = async (q, like) => {   // the next clip from this search not used yet, fetching more pages when needed
+    const P = await pool(q);          // (with `like`: the one whose tags look most like the clip you chose before)
     for (let tries = 0; tries < 3; tries++) {
-      const c = P.list.find(c => !used.has(c.id) && faceFree(c)); if (c) { used.add(c.id); return c; }
+      const ok = P.list.filter(c => !used.has(c.id) && faceFree(c));
+      let c = ok[0];
+      if (c && like && like.length) { const L2 = new Set(like); c = ok.map(x => [x, tagWords(x).filter(w => L2.has(w)).length]).sort((a, b) => b[1] - a[1])[0][0]; }
+      if (c) { used.add(c.id); return c; }
       if (P.done) return null;
       P.pg++; let r = [];
       try { r = await searchApi($('#src').value, q, P.pg); } catch (e) { P.done = true; P.err = e.message; return null; }
@@ -3158,11 +3202,14 @@ async function matchClips(prog) {
   };
   for (let i = 0; i < plan.length; i++) {
     prog(i, plan.length);
-    let c = (learn().pick[plan[i].theme] || []).find(x => !used.has(x.id));   // your own choice for this theme first
+    const ln = plan[i].learned;
+    let c = ln && ln.sameVerse && !used.has(ln.clip.id) ? ln.clip : null;      // the same verse again: your exact clip
+    if (ln && !c) used.add(ln.clip.id);                                          // elsewhere: one like it, not the same one
+    if (!c) c = (learn().pick[plan[i].theme] || []).find(x => !used.has(x.id));  // your own choice for this theme
     if (c) used.add(c.id);
-    if (!c) for (const q of plan[i].qs) { c = await take(q); if (c) break; }
+    if (!c) for (const q of plan[i].qs) { c = await take(q, ln && ln.tags); if (c) break; }
     if (!c) for (const q of CALM) { c = await take(q); if (c) break; }      // nothing found: any calm clip
-    if (c) out.push(Object.assign({}, c, {theme: plan[i].theme, qs: plan[i].qs}));
+    if (c) out.push(Object.assign({}, c, {theme: plan[i].theme, qs: plan[i].qs, learned: !!ln}));
   }
   matchTake = take; matchUsed = used;
   const errs = Object.values(pools).map(p => p.err).filter(Boolean);
@@ -3187,8 +3234,8 @@ $('#btnMatch').onclick = async () => {
     videos.forEach(dropVideo); selected = []; videos = [];
     r.clips.forEach(c => { selected.push(c); videos.push(makeVideo(c)); });
     curClip = -1; lastV = null; results = r.clips.slice(); renderResults(); renderCredits(); renderMine(); draw0();
-    const shown = r.plan.filter(x => !x.calm).length;
-    toast(`${r.clips.length} klipp, ett per ${S.clipEvery === 'verse' ? 'vers' : 'sida'}. ${shown} visar det som sägs, ${r.plan.length - shown} har ett lugnt tema. Byt det du vill under Dina klipp.`, 8000);
+    const shown = r.plan.filter(x => !x.calm).length, lrn = r.plan.filter(x => x.learned).length;
+    toast(`${r.clips.length} klipp, ett per ${S.clipEvery === 'verse' ? 'vers' : 'sida'}. ${shown} visar det som sägs${lrn ? `, ${lrn} av dem efter det du lärt appen` : ''}, ${r.plan.length - shown} har ett lugnt tema. Byt det du vill under Dina klipp.`, 9000);
   } catch (e) { toast(e.message, 7000); }
   finally { btn.disabled = false; btn.textContent = '✨ Matcha med texten'; }
 };
@@ -3226,7 +3273,9 @@ $('#results').onclick = e => { const el = e.target.closest('.thumb'); if (!el) r
   // right after ⟳: the clip you tap takes that place, and is remembered for that theme
   if (ARMED && ARMED.until > Date.now() && ARMED.i < selected.length && !selected.some(s => s.id === c.id)) {
     const a = ARMED; ARMED = null; banClip(putClip(a.i, Object.assign({}, c, {theme: a.theme, qs: selected[a.i].qs})));
-    pickClip(a.theme, c); return toast(`Klipp ${a.i + 1} bytt. Nästa gång samma motiv dyker upp väljs ditt klipp först.`, 6000); }
+    const seg = clipSegs().find((x, j) => j % selected.length === a.i);
+    if (seg) learnLink(seg.q, a.theme, $('#q').value, c); else pickClip(a.theme, c);
+    return toast(`Klipp ${a.i + 1} bytt. Appen har lärt sig: sidor som talar om samma sak får liknande klipp nästa gång.`, 7000); }
   toggleClip(c); };
 function toggleClip(c) {
   const k = selected.findIndex(s => s.id === c.id);
@@ -3275,7 +3324,7 @@ function sortable(box, {move, del, show, redraw, swap}) {
     if (a === 'l') return move(i, i - 1);
     if (a === 'r') return move(i, i + 1);
     if (a === 'swap' && swap) return swap(i);
-    if (e.target.closest('.ph')) show(i);
+    if (e.target.closest('.ph')) show(i, e);
   });
   // hold an item for a moment, then drag it to its new place
   box.addEventListener('pointerdown', e => {
@@ -3307,7 +3356,9 @@ function segLabel(i, n) {
     mine.slice(0, 3).map(x => verse ? (VERSES[x.q.vi] ? VERSES[x.q.vi].n : x.k + 1) : x.k + 1).join(', ') + (mine.length > 3 ? '…' : '');
 }
 function showSeg(i, n, what) { const seg = clipSegs().find((x, j) => j % n === i); if (seg) { seekTo(seg.q.start + 0.5); toast(what + ' ' + (i + 1) + ' visas här.'); } }
-sortable($('#mine'), {move: moveClip, del: i => { banClip(selected[i]); toggleClip(selected[i]); }, show: i => showSeg(i, selected.length, 'Klipp'), redraw: renderMine, swap: swapClip});
+sortable($('#mine'), {move: moveClip, del: i => { banClip(selected[i]); toggleClip(selected[i]); }, redraw: renderMine, swap: swapClip,
+  show: i => { showSeg(i, selected.length, 'Klipp'); ARMED = {i, theme: (selected[i] || {}).theme || '', until: Date.now() + 90000}; renderMine();
+    toast(`Klipp ${i + 1} visas. Vill du byta det: sök och tryck på ett klipp, så hamnar det här och appen lär sig till nästa gång.`, 7000); }});
 let ARMED = null;
 function putClip(i, c) { const old = selected[i]; selected[i] = c; dropVideo(videos[i]); videos[i] = makeVideo(c);
   curClip = -1; prevClip = -1; lastV = null; renderMine(); renderResults(); renderCredits(); if (SEEK_T > 0 && TIMELINE.length) seekTo(SEEK_T); else draw0(); return old; }
@@ -4050,6 +4101,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-17', [
+    'Matcha med texten lär sig av dig: tryck på ett klipp under Dina klipp, sök och välj ett annat. Appen kopplar orden på sidan till ditt klipp och hämtar liknande klipp nästa gång samma sak sägs. Under ⚙ kan du låta appen glömma.',
     'Människor i klipp: tillåts i POV, bakifrån, över axeln, ovanifrån, som händer och fötter eller som reflektion och skugga. Klipp där ansiktet syns väljs inte automatiskt.',
     'Matcha med texten lär sig: ⟳ på ett klipp byter mot ett annat med samma motiv, och väljer du själv ett klipp direkt efter ⟳ minns appen det till nästa gång. Klipp du tar bort används aldrig igen. Klipp med ansikten eller personer som syns tydligt sorteras bort, och dhikr och ayat ger Koranen eller bön.',
     '✨ Matcha med texten: appen läser vad som sägs på varje sida och hämtar ett klipp som visar det, till exempel regn, berg, hav eller stjärnor. Människor visas utan tydliga ansikten.',
