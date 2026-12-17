@@ -85,6 +85,8 @@ select,input[type=text],input[type=number],input[type=url],input[type=password]{
 .mc .x{position:absolute;top:3px;right:3px;width:28px;height:28px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:14px;cursor:pointer;display:grid;place-items:center}
 .mc .mv{display:flex;gap:4px}.mc .mv button{flex:1;min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:14px;cursor:pointer}
 .mc .mv button:disabled{opacity:.3}
+.mc.armed .ph{outline:3px solid var(--acc);outline-offset:2px;animation:armp 1.2s ease-in-out infinite}
+@keyframes armp{50%{outline-color:transparent}}
 .mc.drag{opacity:.85;transform:scale(1.08);z-index:5;pointer-events:none}.mc.drag .ph{box-shadow:0 10px 30px #000c}
 .mc.over .ph{outline:3px dashed var(--acc);outline-offset:2px}
 .thumb small{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10px;background:#0009;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -292,7 +294,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <div id="clipsBox" style="display:none">
     <div id="mineBox" style="display:none">
       <div class="minehead"><label class="f" style="margin:0">Dina klipp <span id="mineN"></span></label><button class="linkbtn" id="mineClear">Ta bort alla</button></div>
-      <p class="note" style="margin:2px 0 6px">Ordningen är den som spelas. Flytta med pilarna, eller håll inne ett klipp och dra det. Tryck på bilden för att se den platsen i förhandsvisningen.</p>
+      <p class="note" style="margin:2px 0 6px">Ordningen är den som spelas. Flytta med pilarna, eller håll inne ett klipp och dra det. ⟳ byter mot ett annat klipp med samma motiv. Tryck på bilden för att se den platsen i förhandsvisningen.</p>
       <div class="mine" id="mine"></div>
       <p class="note" id="mineShort" style="display:none;color:var(--acc);margin-top:-6px"></p>
     </div>
@@ -1406,7 +1408,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-17c';
+const APP_VER = '2026-12-17d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3050,6 +3052,8 @@ const THEMES = [
 // that gives clips is used. People are only searched in ways that hide faces. Pages with nothing to show get a calm theme.
 const MATCH = [
   // [Swedish/English words, Arabic stems, searches (in order of preference)]
+  [/åminnelse|ihågkom|komma ihåg|minnas|åkalla|i era tankar|tänk på|prisa|lovpris|lova|tasbih|dhikr|dikr|zikr|remembr|glorif|praise|invoke/i, /ذكر|يذكر|اذكروا|سبح|يسبح|الحمد/, ['quran reading hands', 'prayer beads hands', 'muslim praying from behind']],
+  [/tecken|budskap|verser|verserna|uppenbar|ayat|ayah|aayat|\bsigns?\b|revelation|verses/i, /ايات|اياتنا|ايه|بينات/, ['quran book hands', 'open quran light', 'quran reading hands']],
   [/regn|rain|skyfall/i, /مطر|غيث|منالسماءماء|ماءمنالسماء/, ['rain drops', 'rain nature']],
   [/moln|cloud/i, /سحاب|غمام/, ['clouds timelapse', 'clouds sky']],
   [/vind|vindar|wind/i, /رياح|الريح/, ['wind grass field', 'wind trees']],
@@ -3093,6 +3097,22 @@ const MATCH = [
   [/död|grav|death|grave/i, /الموت|قبور|القبور/, ['autumn leaves falling', 'sunset silhouette'], 1],
   [/hjärta|hjärtan|heart/i, /قلوب|قلب/, ['hand on chest silhouette', 'light rays clouds'], 1],
 ];
+const FACE_W = /\b(face|faces|portrait|selfie|eyes|eye|smile|smiling|beauty|model|thinking|closeup|close-up|headshot|expression|emotion|look|looking)\b/;
+const PERSON_W = /\b(man|men|woman|women|girl|girls|boy|boys|person|people|child|children|kid|kids|baby|lady|guy|businessman|couple|human|teen|teenager|old|elderly|muslim|arab)\b/;
+const HIDDEN_W = /\b(silhouette|silhouettes|shadow|shadows|back|behind|rear|hand|hands|feet|foot|legs|aerial|drone|top|above|pov|crowd|reflection|blur|blurred|bokeh)\b/;
+function clipWords(c) { const m = /\/videos\/([^/?#]+?)(?:-\d+)?\/?(?:[?#].*)?$/.exec(c.page || ''); return ((m ? m[1] : '') + ' ' + (c.tags || '')).toLowerCase().replace(/[-_,]/g, ' '); }
+function faceFree(c, people) {
+  const w = clipWords(c); if (!w.trim()) return true;          // nothing known about the clip
+  if (FACE_W.test(w) && !/\b(silhouette|shadow|back|behind)\b/.test(w)) return false;
+  if (PERSON_W.test(w) && !HIDDEN_W.test(w)) return false;    // a person shown openly
+  return true;
+}
+// what you taught it: clips you threw out are never used again, and a clip you chose yourself for a theme comes first next time
+function learn() { S.matchLearn = S.matchLearn || {ban: [], pick: {}}; return S.matchLearn; }
+function banClip(c) { if (!c) return; const L = learn(); if (!L.ban.includes(c.id)) { L.ban.push(c.id); if (L.ban.length > 400) L.ban.shift(); } save(); }
+function pickClip(theme, c) { if (!theme || !c) return; const L = learn(), list = (L.pick[theme] = (L.pick[theme] || []).filter(x => x.id !== c.id));
+  list.unshift({id: c.id, src: c.src, thumb: c.thumb, url: c.url, author: c.author, page: c.page}); list.length = Math.min(list.length, 8);
+  L.ban = L.ban.filter(x => x !== c.id); save(); }
 // calm themes for pages with nothing to show; one per video so they match each other
 const CALM = ['clouds timelapse', 'sky clouds', 'ocean waves', 'mountains aerial', 'forest light', 'sunrise', 'desert dunes', 'night sky'];
 function matchQueries(segs) {
@@ -3107,21 +3127,23 @@ function matchQueries(segs) {
       if (generic && sc) sc -= 1.5;                                             // earth, sky, water, people: only if nothing more precise
       if (sc > bs || (sc === bs && sc > 0 && i < (best ? best.i : 99))) { bs = sc; best = {i, qs}; }
     });
-    return best && bs >= 1.5 ? {qs: best.qs, theme: best.qs[0]} : {qs: [calm, CALM[(surahSeed + 1) % CALM.length]], theme: calm, calm: true};
+    const people = best && /silhouette|behind|hands|crowd|pov|praying|prayer|reading/.test(best.qs.join(' '));
+    return best && bs >= 1.5 ? {qs: best.qs, theme: best.qs[0], people} : {qs: [calm, CALM[(surahSeed + 1) % CALM.length]], theme: calm, calm: true};
   });
 }
+let matchTake = null, matchUsed = null;
 async function matchClips(prog) {
   if (!VERSES.length) await loadVerses();
   let segs = clipSegs();
   if (!segs.length) {           // no sound loaded yet: the pages as they will be
     segs = []; VERSES.forEach((v, vi) => splitPages(v).forEach((pg, k) => { if (S.clipEvery !== 'verse' || k === 0) segs.push({k: segs.length, q: Object.assign({vi}, pg, {ar: S.clipEvery === 'verse' ? v.ar : pg.ar, tr: S.clipEvery === 'verse' ? v.tr : pg.tr})}); }));
   }
-  const plan = matchQueries(segs), pools = {}, used = new Set(), out = [];
+  const plan = matchQueries(segs), pools = {}, used = new Set(learn().ban), out = [];
   const pool = async q => { if (pools[q]) return pools[q]; pools[q] = {list: [], pg: 0, done: false}; return pools[q]; };
   const take = async q => {           // the next clip from this search not used yet, fetching more pages when needed
     const P = await pool(q);
     for (let tries = 0; tries < 3; tries++) {
-      const c = P.list.find(c => !used.has(c.id)); if (c) { used.add(c.id); return c; }
+      const c = P.list.find(c => !used.has(c.id) && faceFree(c)); if (c) { used.add(c.id); return c; }
       if (P.done) return null;
       P.pg++; let r = [];
       try { r = await searchApi($('#src').value, q, P.pg); } catch (e) { P.done = true; P.err = e.message; return null; }
@@ -3132,11 +3154,13 @@ async function matchClips(prog) {
   };
   for (let i = 0; i < plan.length; i++) {
     prog(i, plan.length);
-    let c = null;
-    for (const q of plan[i].qs) { c = await take(q); if (c) break; }
+    let c = (learn().pick[plan[i].theme] || []).find(x => !used.has(x.id));   // your own choice for this theme first
+    if (c) used.add(c.id);
+    if (!c) for (const q of plan[i].qs) { c = await take(q); if (c) break; }
     if (!c) for (const q of CALM) { c = await take(q); if (c) break; }      // nothing found: any calm clip
-    if (c) out.push(c);
+    if (c) out.push(Object.assign({}, c, {theme: plan[i].theme, qs: plan[i].qs}));
   }
+  matchTake = take; matchUsed = used;
   const errs = Object.values(pools).map(p => p.err).filter(Boolean);
   return {clips: out, plan, err: !out.length && errs[0]};
 }
@@ -3194,7 +3218,12 @@ function renderResults() {
   $('#results').innerHTML = results.map((c, i) => { const k = selected.findIndex(s => s.id === c.id);
     return `<div class="thumb${k >= 0 ? ' on' : ''}" data-i="${i}"><img loading="lazy" src="${esc(c.thumb)}" alt="">${k >= 0 ? `<b>${k + 1}</b>` : ''}<small>${esc(c.author)} · ${esc(c.src)}</small></div>`; }).join('');
 }
-$('#results').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; toggleClip(results[+el.dataset.i]); };
+$('#results').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; const c = results[+el.dataset.i];
+  // right after ⟳: the clip you tap takes that place, and is remembered for that theme
+  if (ARMED && ARMED.until > Date.now() && ARMED.i < selected.length && !selected.some(s => s.id === c.id)) {
+    const a = ARMED; ARMED = null; banClip(putClip(a.i, Object.assign({}, c, {theme: a.theme, qs: selected[a.i].qs})));
+    pickClip(a.theme, c); return toast(`Klipp ${a.i + 1} bytt. Nästa gång samma motiv dyker upp väljs ditt klipp först.`, 6000); }
+  toggleClip(c); };
 function toggleClip(c) {
   const k = selected.findIndex(s => s.id === c.id);
   if (k >= 0) { selected.splice(k, 1); const [v] = videos.splice(k, 1); dropVideo(v); }
@@ -3215,11 +3244,12 @@ function renderMine() {
   $('#mineShort').style.display = selected.length && short > 0 ? '' : 'none';
   $('#mineShort').textContent = short > 0 ? `${segs.length} ${verse ? 'verser' : 'sidor'} men ${selected.length} klipp, så ${short} ${verse ? 'verser' : 'sidor'} upprepar ett klipp. Välj ${short} till, eller tryck ✨ Välj åt mig för att fylla på.` : '';
   clipWindow(curClip);
+  if (ARMED && (ARMED.until < Date.now() || ARMED.i >= selected.length)) ARMED = null;
   $('#mine').innerHTML = selected.map((c, i) => {
     const lab = segLabel(i, selected.length);
-    return `<div class="mc" data-i="${i}"><div class="ph"><img src="${esc(c.thumb)}" alt=""><b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
+    return `<div class="mc${ARMED && ARMED.i === i ? ' armed' : ''}" data-i="${i}"><div class="ph"><img src="${esc(c.thumb)}" alt=""><b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
       <button class="x" data-a="del" aria-label="Ta bort klipp ${i + 1}">✕</button>
-      <div class="mv"><button data-a="l" aria-label="Flytta klipp ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="r" aria-label="Flytta klipp ${i + 1} framåt"${i < selected.length - 1 ? '' : ' disabled'}>▶</button></div></div>`;
+      <div class="mv"><button data-a="l" aria-label="Flytta klipp ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="swap" aria-label="Byt klipp ${i + 1} mot ett annat med samma motiv">⟳</button><button data-a="r" aria-label="Flytta klipp ${i + 1} framåt"${i < selected.length - 1 ? '' : ' disabled'}>▶</button></div></div>`;
   }).join('');
 }
 function moveClip(a, b) {
@@ -3231,7 +3261,7 @@ function moveClip(a, b) {
 }
 $('#mineClear').onclick = () => { if (!selected.length) return; videos.forEach(dropVideo); selected = []; videos = []; curClip = -1; lastV = null; renderMine(); renderResults(); renderCredits(); draw0(); };
 // A list of thumbnails that can be reordered: arrows, ✕, or hold and drag. Used by Dina klipp and by Egna.
-function sortable(box, {move, del, show, redraw}) {
+function sortable(box, {move, del, show, redraw, swap}) {
   let drag = null;
   const itemAt = (x, y) => { const el = document.elementFromPoint(x, y); const m = el && el.closest('.mc'); return m && box.contains(m) ? +m.dataset.i : -1; };
   box.addEventListener('click', e => {
@@ -3240,6 +3270,7 @@ function sortable(box, {move, del, show, redraw}) {
     if (a === 'del') return del(i);
     if (a === 'l') return move(i, i - 1);
     if (a === 'r') return move(i, i + 1);
+    if (a === 'swap' && swap) return swap(i);
     if (e.target.closest('.ph')) show(i);
   });
   // hold an item for a moment, then drag it to its new place
@@ -3272,7 +3303,25 @@ function segLabel(i, n) {
     mine.slice(0, 3).map(x => verse ? (VERSES[x.q.vi] ? VERSES[x.q.vi].n : x.k + 1) : x.k + 1).join(', ') + (mine.length > 3 ? '…' : '');
 }
 function showSeg(i, n, what) { const seg = clipSegs().find((x, j) => j % n === i); if (seg) { seekTo(seg.q.start + 0.5); toast(what + ' ' + (i + 1) + ' visas här.'); } }
-sortable($('#mine'), {move: moveClip, del: i => toggleClip(selected[i]), show: i => showSeg(i, selected.length, 'Klipp'), redraw: renderMine});
+sortable($('#mine'), {move: moveClip, del: i => { banClip(selected[i]); toggleClip(selected[i]); }, show: i => showSeg(i, selected.length, 'Klipp'), redraw: renderMine, swap: swapClip});
+let ARMED = null;
+function putClip(i, c) { const old = selected[i]; selected[i] = c; dropVideo(videos[i]); videos[i] = makeVideo(c);
+  curClip = -1; prevClip = -1; lastV = null; renderMine(); renderResults(); renderCredits(); if (SEEK_T > 0 && TIMELINE.length) seekTo(SEEK_T); else draw0(); return old; }
+async function swapClip(i) {
+  const old = selected[i]; if (!old) return; banClip(old);
+  const theme = old.theme || ($('#q').value.trim() || suggestions()[0]), qs = old.qs || [theme];
+  const used = new Set([...learn().ban, ...selected.map(c => c.id)]);
+  toast('Hämtar ett annat klipp…', 2500);
+  let c = (learn().pick[theme] || []).find(x => !used.has(x.id)) || null;
+  for (let pg = 1; !c && pg <= 4; pg++) for (const q of qs) {
+    let r = []; try { r = await searchApi($('#src').value, q, pg); } catch (e) { return toast(e.message, 6000); }
+    c = r.find(x => x && x.url && !used.has(x.id) && faceFree(x)); if (c) break;
+  }
+  if (!c) return toast('Hittade inget annat klipp med samma motiv. Sök själv och tryck på ett klipp.', 7000);
+  putClip(i, Object.assign({}, c, {theme, qs}));
+  ARMED = {i, theme, until: Date.now() + 60000}; renderMine();
+  toast('Bytt. Vill du hellre välja själv: sök och tryck på ett klipp nu, så hamnar det här och appen minns ditt val nästa gång.', 7000);
+}
 sortable($('#ownList'), {move: moveOwn, del: delOwn, show: i => showSeg(i, OWN.length, 'Nummer'), redraw: renderOwn});
 // A phone can only decode a few videos at once. With many clips, only the ones near the current one keep a source:
 // the one showing, the one before (for the transition) and the next two. The others are let go, so their decoders are freed.
@@ -3356,7 +3405,7 @@ $('#btnAuto').onclick = async () => {
     for (let pg = 1; pg <= 4 && keep.length + add.length < need; pg++) {
       let res = [];
       try { res = await searchApi($('#src').value, theme, pg); } catch (e) { errs = e.message; break; }
-      res.filter(c => c && c.url && !have.has(c.id)).forEach(c => { if (keep.length + add.length < need) { have.add(c.id); add.push(c); } });
+      res.filter(c => c && c.url && !have.has(c.id) && faceFree(c) && !learn().ban.includes(c.id)).forEach(c => { if (keep.length + add.length < need) { have.add(c.id); add.push(c); } });
       if (res.length < 10) break;                          // no more pages
       await new Promise(r => setTimeout(r, 400));
     }
@@ -3997,6 +4046,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-17', [
+    'Matcha med texten lär sig: ⟳ på ett klipp byter mot ett annat med samma motiv, och väljer du själv ett klipp direkt efter ⟳ minns appen det till nästa gång. Klipp du tar bort används aldrig igen. Klipp med ansikten eller personer som syns tydligt sorteras bort, och dhikr och ayat ger Koranen eller bön.',
     '✨ Matcha med texten: appen läser vad som sägs på varje sida och hämtar ett klipp som visar det, till exempel regn, berg, hav eller stjärnor. Människor visas utan tydliga ansikten.',
     'Översättningen har nu egen storlek och färg under Text. Välj Detaljer för att den ska följa samma färg som ordet som läses.',
     'Under ⚙ finns nu appens adress med en Kopiera-knapp, och knapparna "Öppna i Chrome" och "Öppna med felsökning".',
