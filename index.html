@@ -1413,7 +1413,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-17f';
+const APP_VER = '2026-12-17g';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3542,10 +3542,18 @@ $('#btnLoad').onclick = async () => {
   finally { loadBusy = false; b.disabled = false; b.style.opacity = ''; b.textContent = 'Ladda verserna'; }
 };
 
+let starting = false;
 async function run(record) {
   if (running) { running.stop(); return; }
+  if (starting) return;                 // a second tap while it is still getting ready would start a second, competing playback
+  starting = true;
+  try { await run2(record); } finally { starting = false; }
+}
+async function run2(record) {
   try { await prepare(); } catch (e) { status(''); toast(e.message || String(e), 6000); return; }
-  if (record && S.bgMode === 'clips' && selected.length) {
+  // Pixabay clips are downloaded once before playing (the preview too): streamed over a phone connection they stop to
+  // load in the middle and the picture stands still. After the first time it starts at once.
+  if (S.bgMode === 'clips' && selected.length) {
     const failed = await cacheClips((d, n) => status(`Laddar ner klipp ${d} av ${n}… (görs en gång)`, 0.05 + 0.9 * d / n));
     status(''); if (failed) toast(`${failed} klipp gick inte att ladda ner. Där används den inbyggda bakgrunden.`, 6000);
     curClip = -1; prevClip = -1; clipWindow(0);
@@ -4101,6 +4109,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-17', [
+    'Förhandsvisningen med Pixabay-klipp hackar inte längre: klippen laddas ner en gång innan den börjar, och ett extra tryck på Spela medan den förbereds startar inte en andra uppspelning.',
     'Matcha med texten lär sig av dig: tryck på ett klipp under Dina klipp, sök och välj ett annat. Appen kopplar orden på sidan till ditt klipp och hämtar liknande klipp nästa gång samma sak sägs. Under ⚙ kan du låta appen glömma.',
     'Människor i klipp: tillåts i POV, bakifrån, över axeln, ovanifrån, som händer och fötter eller som reflektion och skugga. Klipp där ansiktet syns väljs inte automatiskt.',
     'Matcha med texten lär sig: ⟳ på ett klipp byter mot ett annat med samma motiv, och väljer du själv ett klipp direkt efter ⟳ minns appen det till nästa gång. Klipp du tar bort används aldrig igen. Klipp med ansikten eller personer som syns tydligt sorteras bort, och dhikr och ayat ger Koranen eller bön.',
