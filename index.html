@@ -572,6 +572,10 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   </div>
   <p class="note" id="workerTest"></p>
   <button class="btn" id="btnShowNews" style="width:100%;margin-top:10px">Nytt i appen</button>
+  <label class="f" style="margin-top:16px">Appens adress</label>
+  <div class="row" style="align-items:center;gap:8px"><code id="appAddr" style="flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;opacity:.85"></code><button class="btn" id="btnCopyAddr">Kopiera</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="btnOpenChrome">Öppna i Chrome</button><button class="btn" id="btnOpenDebug">Öppna med felsökning</button></div>
+  <p class="note">Felsökning visar en logg längst ner på sidan, med en knapp som kopierar den så att du kan skicka den.</p>
 </dialog>
 <dialog id="dlgNews">
   <h3 style="margin-top:0">Nytt i Yaqiin Studio</h3>
@@ -585,6 +589,17 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
 {
 // ---------------- state ----------------
 const $ = s => document.querySelector(s);
+// the app's own address, and a way out of the installed app into Chrome (where the address bar shows), with or without the log
+{ const base = location.origin + location.pathname;
+  const open = q => { const url = base + q;
+    if (/Android/i.test(navigator.userAgent)) location.href = 'intent://' + location.host + location.pathname + q + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
+    else window.open(url, '_blank'); };
+  addEventListener('DOMContentLoaded', () => {
+    $('#appAddr').textContent = base;
+    $('#btnCopyAddr').onclick = async () => { try { await navigator.clipboard.writeText(base); toast('Adressen är kopierad.'); } catch (e) { toast(base, 8000); } };
+    $('#btnOpenChrome').onclick = () => open('');
+    $('#btnOpenDebug').onclick = () => open('?debug');
+  }); }
 const RECITERS = [
   ['Alafasy_128kbps','Mishary Rashid Alafasy','مشاري راشد العفاسي'],
   ['Abdul_Basit_Murattal_192kbps','Abdul Basit (murattal)','عبد الباسط عبد الصمد'],
@@ -1358,7 +1373,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-16f';
+const APP_VER = '2026-12-17';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3831,6 +3846,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-17', [
+    'Under ⚙ finns nu appens adress med en Kopiera-knapp, och knapparna "Öppna i Chrome" och "Öppna med felsökning".',
+  ]],
   ['2026-12-16', [
     'Mindre hack med egna videor: telefonen håller nu bara en kopia av varje video igång. Meddelandet om en video som inte går att spela säger vilket nummer den har.',
     'Uppspelningen startar snabbare: bakgrunden laddas inte om varje gång, och nästa video väcks i förväg så att den inte hackar vid bytet.',
