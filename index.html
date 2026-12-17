@@ -309,7 +309,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
       <button class="btn" id="btnAuto">✨ Välj åt mig</button>
     </div>
     <button class="btn primary" id="btnMatch" style="width:100%;margin-top:8px">✨ Matcha med texten</button>
-    <p class="note">✨ Matcha med texten läser vad som sägs på varje sida och hämtar ett klipp som visar det: regn när det talar om regn, berg när det talar om berg. Människor visas bara utan tydliga ansikten: bakifrån, i siluett, ovanifrån, händer eller skuggor.</p>
+    <p class="note">✨ Matcha med texten läser vad som sägs på varje sida och hämtar ett klipp som visar det: regn när det talar om regn, berg när det talar om berg. Människor får vara med men aldrig med synligt ansikte: POV, bakifrån, över axeln, ovanifrån, bara händer eller fötter, eller som reflektion och skugga.</p>
     <p class="note">✨ Välj åt mig hämtar klipp i ett och samma tema, ett för varje sida så att inget upprepas. Har du skrivit ett sökord används det som tema. Tryck igen för ett annat tema.</p>
     <p class="note">Tryck på klipp för att välja dem själv. De hamnar under Dina klipp och ligger kvar där även när du söker på något annat. Klippens eget ljud tas alltid bort.</p>
     <div class="grid" id="results"></div>
@@ -1408,7 +1408,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-17d';
+const APP_VER = '2026-12-17e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3052,8 +3052,8 @@ const THEMES = [
 // that gives clips is used. People are only searched in ways that hide faces. Pages with nothing to show get a calm theme.
 const MATCH = [
   // [Swedish/English words, Arabic stems, searches (in order of preference)]
-  [/åminnelse|ihågkom|komma ihåg|minnas|åkalla|i era tankar|tänk på|prisa|lovpris|lova|tasbih|dhikr|dikr|zikr|remembr|glorif|praise|invoke/i, /ذكر|يذكر|اذكروا|سبح|يسبح|الحمد/, ['quran reading hands', 'prayer beads hands', 'muslim praying from behind']],
-  [/tecken|budskap|verser|verserna|uppenbar|ayat|ayah|aayat|\bsigns?\b|revelation|verses/i, /ايات|اياتنا|ايه|بينات/, ['quran book hands', 'open quran light', 'quran reading hands']],
+  [/åminnelse|ihågkom|komma ihåg|minnas|åkalla|i era tankar|tänk på|prisa|lovpris|lova|tasbih|dhikr|dikr|zikr|remembr|glorif|praise|invoke/i, /ذكر|يذكر|اذكروا|سبح|يسبح|الحمد/, ['prayer beads hands', 'quran reading hands', 'man praying from behind', 'tasbih hands', 'reading quran over shoulder']],
+  [/tecken|budskap|verser|verserna|uppenbar|ayat|ayah|aayat|\bsigns?\b|revelation|verses/i, /ايات|اياتنا|ايه|بينات/, ['quran book hands', 'open quran light', 'quran reading hands', 'reading quran over shoulder', 'quran pov']],
   [/regn|rain|skyfall/i, /مطر|غيث|منالسماءماء|ماءمنالسماء/, ['rain drops', 'rain nature']],
   [/moln|cloud/i, /سحاب|غمام/, ['clouds timelapse', 'clouds sky']],
   [/vind|vindar|wind/i, /رياح|الريح/, ['wind grass field', 'wind trees']],
@@ -3085,26 +3085,31 @@ const MATCH = [
   [/spindel|spider/i, /عنكبوت/, ['spider web']],
   [/järn|iron|metall/i, /حديد/, ['iron metal sparks', 'blacksmith fire sparks']],
   [/eld|elden|fire|flame/i, /النار|نار/, ['fire flames dark', 'fire burning']],
-  [/bön|be\b|ber\b|nedfall|prostrat|pray|worship|tillbed/i, /صلاه|يصلون|سجد|ركع/, ['man praying silhouette', 'prayer hands', 'muslim prayer from behind']],
-  [/kaba|kaaba|helga huset|vallfärd|pilgrim|hajj|mecka|mecca/i, /البيت|الحج|مكه|بكه/, ['mecca kaaba aerial', 'kaaba']],
+  [/bön|be\b|ber\b|nedfall|prostrat|pray|worship|tillbed/i, /صلاه|يصلون|سجد|ركع/, ['man praying from behind', 'praying silhouette', 'prayer hands', 'muslim prayer aerial', 'praying shadow']],
+  [/kaba|kaaba|helga huset|vallfärd|pilgrim|hajj|mecka|mecca/i, /البيت|الحج|مكه|بكه/, ['mecca kaaba aerial', 'kaaba pilgrims from above', 'kaaba']],
   [/moské|mosque|bönehus/i, /مسجد|مساجد/, ['mosque', 'mosque interior']],
-  [/skrift|boken|koran|book|scripture|qur/i, /الكتاب|القران|قران/, ['quran book hands', 'open book light']],
+  [/skrift|boken|koran|book|scripture|qur/i, /الكتاب|القران|قران/, ['quran book hands', 'open book light', 'reading book over shoulder']],
   [/penna|skriv|pen\b|write/i, /القلم|يسطرون|كتب/, ['pen writing', 'calligraphy hand']],
-  [/mor\b|moder|barn|child|mother|father|fader|family|familj/i, /امه|ولد|والديه|الوالدين/, ['mother child hands', 'family silhouette sunset']],
-  [/människor|folk|people|mankind/i, /الناس/, ['crowd aerial', 'people walking from behind'], 1],
-  [/väg|stig|path|way|road/i, /صراط|سبيل|الطريق/, ['pov walking path', 'road aerial']],
+  [/mor\b|moder|barn|child|mother|father|fader|family|familj/i, /امه|ولد|والديه|الوالدين/, ['mother child hands', 'family silhouette sunset', 'father son walking from behind', 'family shadows']],
+  [/människor|folk|people|mankind/i, /الناس/, ['crowd aerial', 'crowd top view', 'people walking from behind', 'people shadows street'], 1],
+  [/väg|stig|path|way|road/i, /صراط|سبيل|الطريق/, ['pov walking path', 'man walking from behind path', 'walking feet path', 'road aerial']],
   [/förgå|förgjorde|förstör|ödelagd|ruin|destroy/i, /اهلكنا|دمرنا|خاويه/, ['ancient ruins', 'abandoned ruins desert']],
   [/död|grav|death|grave/i, /الموت|قبور|القبور/, ['autumn leaves falling', 'sunset silhouette'], 1],
-  [/hjärta|hjärtan|heart/i, /قلوب|قلب/, ['hand on chest silhouette', 'light rays clouds'], 1],
+  [/hjärta|hjärtan|heart/i, /قلوب|قلب/, ['hand on chest silhouette', 'man silhouette sunset', 'light rays clouds'], 1],
 ];
-const FACE_W = /\b(face|faces|portrait|selfie|eyes|eye|smile|smiling|beauty|model|thinking|closeup|close-up|headshot|expression|emotion|look|looking)\b/;
-const PERSON_W = /\b(man|men|woman|women|girl|girls|boy|boys|person|people|child|children|kid|kids|baby|lady|guy|businessman|couple|human|teen|teenager|old|elderly|muslim|arab)\b/;
-const HIDDEN_W = /\b(silhouette|silhouettes|shadow|shadows|back|behind|rear|hand|hands|feet|foot|legs|aerial|drone|top|above|pov|crowd|reflection|blur|blurred|bokeh)\b/;
+// People may be in a clip, but never with a face you can see. Allowed: POV, from behind / the back of the head, over the
+// shoulder, from above (aerial, top-down), details of hands, feet or body, and reflections or shadows.
+const FACE_HARD = /\b(face|faces|portrait|selfie|headshot|eyes|eye|smile|smiling|laugh|laughing|expression)\b/;
+const FACE_SOFT = /\b(closeup|close|look|looking|thinking|thoughtful|model|beauty|emotion|emotional|sad|happy|pensive)\b/;
+const PERSON_W = /\b(man|men|woman|women|girl|girls|boy|boys|person|people|child|children|kid|kids|baby|lady|guy|businessman|couple|human|teen|teenager|old|elderly|muslim|arab|worshipper|pilgrim|pilgrims|family|mother|father|son|daughter)\b/;
+const ANGLE_STRONG = /\b(silhouette|silhouettes|shadow|shadows|reflection|reflections|mirror|behind|back|rear|backside)\b/;
+const ANGLE_ANY = /\b(silhouette|silhouettes|shadow|shadows|reflection|reflections|mirror|behind|back|rear|backside|shoulder|shoulders|pov|aerial|drone|overhead|top|above|bird|hand|hands|fingers|finger|feet|foot|legs|leg|arm|arms|body|crowd|blur|blurred|bokeh|distance|far)\b/;
 function clipWords(c) { const m = /\/videos\/([^/?#]+?)(?:-\d+)?\/?(?:[?#].*)?$/.exec(c.page || ''); return ((m ? m[1] : '') + ' ' + (c.tags || '')).toLowerCase().replace(/[-_,]/g, ' '); }
-function faceFree(c, people) {
+function faceFree(c) {
   const w = clipWords(c); if (!w.trim()) return true;          // nothing known about the clip
-  if (FACE_W.test(w) && !/\b(silhouette|shadow|back|behind)\b/.test(w)) return false;
-  if (PERSON_W.test(w) && !HIDDEN_W.test(w)) return false;    // a person shown openly
+  if (FACE_HARD.test(w) && !ANGLE_STRONG.test(w)) return false; // a face, unless only as a silhouette, shadow, reflection or from behind
+  if (FACE_SOFT.test(w) && !ANGLE_ANY.test(w)) return false;
+  if (PERSON_W.test(w) && !ANGLE_ANY.test(w)) return false;    // a person shown openly
   return true;
 }
 // what you taught it: clips you threw out are never used again, and a clip you chose yourself for a theme comes first next time
@@ -3127,8 +3132,7 @@ function matchQueries(segs) {
       if (generic && sc) sc -= 1.5;                                             // earth, sky, water, people: only if nothing more precise
       if (sc > bs || (sc === bs && sc > 0 && i < (best ? best.i : 99))) { bs = sc; best = {i, qs}; }
     });
-    const people = best && /silhouette|behind|hands|crowd|pov|praying|prayer|reading/.test(best.qs.join(' '));
-    return best && bs >= 1.5 ? {qs: best.qs, theme: best.qs[0], people} : {qs: [calm, CALM[(surahSeed + 1) % CALM.length]], theme: calm, calm: true};
+    return best && bs >= 1.5 ? {qs: best.qs, theme: best.qs[0]} : {qs: [calm, CALM[(surahSeed + 1) % CALM.length]], theme: calm, calm: true};
   });
 }
 let matchTake = null, matchUsed = null;
@@ -4046,6 +4050,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-17', [
+    'Människor i klipp: tillåts i POV, bakifrån, över axeln, ovanifrån, som händer och fötter eller som reflektion och skugga. Klipp där ansiktet syns väljs inte automatiskt.',
     'Matcha med texten lär sig: ⟳ på ett klipp byter mot ett annat med samma motiv, och väljer du själv ett klipp direkt efter ⟳ minns appen det till nästa gång. Klipp du tar bort används aldrig igen. Klipp med ansikten eller personer som syns tydligt sorteras bort, och dhikr och ayat ger Koranen eller bön.',
     '✨ Matcha med texten: appen läser vad som sägs på varje sida och hämtar ett klipp som visar det, till exempel regn, berg, hav eller stjärnor. Människor visas utan tydliga ansikten.',
     'Översättningen har nu egen storlek och färg under Text. Välj Detaljer för att den ska följa samma färg som ordet som läses.',
