@@ -1,0 +1,71 @@
+name: TikTok-tjänst
+
+on:
+  push:
+    branches: [main]
+    paths: ['tiktok/worker/**', '.github/workflows/tiktok.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tiktok-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Lägg upp tjänsten hos Cloudflare
+        id: deploy
+        working-directory: tiktok/worker
+        env:
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+        run: |
+          set -o pipefail
+          : > ../../deploy.log
+          log() { echo "$*" | tee -a ../../deploy.log; }
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TIKTOK_CLIENT_KEY TIKTOK_CLIENT_SECRET; do
+            [ -n "${!v}" ] && log "nyckel $v: finns" || log "nyckel $v: SAKNAS"
+          done
+          CF=https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID
+          H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          ID=$(curl -s -H "$H" "$CF/storage/kv/namespaces?per_page=100" | jq -r '.result[]? | select(.title=="yaqiin-tiktok") | .id' | head -1)
+          if [ -z "$ID" ]; then
+            ID=$(curl -s -X POST -H "$H" -H 'content-type: application/json' -d '{"title":"yaqiin-tiktok"}' "$CF/storage/kv/namespaces" | jq -r '.result.id // empty')
+            log "KV skapad: ${ID:+ja}"
+          else
+            log "KV finns redan"
+          fi
+          [ -n "$ID" ] || { log "FEL: kunde inte skapa KV (kontrollera nyckelns behörigheter)"; exit 1; }
+          sed -i "s/KV_ID/$ID/" wrangler.toml
+          npx -y wrangler@4 deploy 2>&1 | tee deploy.out | { grep -v -i token || true; } | tail -25 >> ../../deploy.log || { log "FEL: deploy misslyckades"; exit 1; }
+          printf '%s' "$TIKTOK_CLIENT_KEY" | npx -y wrangler@4 secret put TIKTOK_CLIENT_KEY >/dev/null 2>&1 && log "TIKTOK_CLIENT_KEY sparad i tjänsten"
+          printf '%s' "$TIKTOK_CLIENT_SECRET" | npx -y wrangler@4 secret put TIKTOK_CLIENT_SECRET >/dev/null 2>&1 && log "TIKTOK_CLIENT_SECRET sparad i tjänsten"
+          URL=$(grep -oE 'https://yaqiin-tiktok\.[a-z0-9-]+\.workers\.dev' deploy.out | head -1)
+          log "adress: $URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Spara resultatet i projektet
+        if: always()
+        run: |
+          mkdir -p tiktok
+          URL="${{ steps.deploy.outputs.url }}"
+          if [ -n "$URL" ]; then printf '{"worker":"%s"}\n' "$URL" > tiktok/config.json; fi
+          jq -Rs --arg ok "${{ steps.deploy.outcome }}" --arg t "$(date -u +%FT%TZ)" '{ok:$ok,time:$t,log:.}' deploy.log > tiktok/status.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tiktok/status.json tiktok/config.json 2>/dev/null || git add tiktok/status.json
+          git commit -m "TikTok-tjänst: resultat [skip ci]" || exit 0
+          git pull --rebase -q origin main && git push -q origin HEAD:main
