@@ -182,6 +182,31 @@ async function handle(req, env) {
     sum.log = ((await kget(env, 'log')) || []).slice(0, 8).map(l => l.t.slice(11, 19) + ' ' + l.msg);
     return json({ ok: true, connected: !!(await env.TOK.get('tok')), lastRun: await kget(env, 'hb'), posts: sum });
   }
+  if (path === '/media') {
+    // Söker videoklipp hos Pexels och Pixabay med nycklarna som ligger hemligt i tjänsten.
+    const src = u.searchParams.get('src') || 'pexels', q = u.searchParams.get('q') || '', page = u.searchParams.get('page') || '1', ori = u.searchParams.get('orientation') || '';
+    if (!q) return json({ error: 'q saknas' }, 400);
+    const out = [];
+    if (src === 'pexels') {
+      if (!env.PEXELS_API_KEY) return json({ error: 'PEXELS_API_KEY saknas' }, 500);
+      const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&per_page=40&page=${page}${ori ? '&orientation=' + ori : ''}`, { headers: { Authorization: env.PEXELS_API_KEY } });
+      if (!r.ok) return json({ error: 'pexels ' + r.status }, 502);
+      for (const v of (await r.json()).videos || []) {
+        const files = (v.video_files || []).filter(x => x.link && x.width).sort((a, b) => b.width * b.height - a.width * a.height);
+        const best = files.find(x => Math.min(x.width, x.height) <= 1080) || files[0], small = files[files.length - 1];
+        out.push({ id: 'px' + v.id, page: v.url, dur: v.duration, w: best && best.width, h: best && best.height, url: best && best.link, preview: small && small.link, thumb: v.image });
+      }
+    } else if (src === 'pixabay') {
+      if (!env.PIXABAY_API_KEY) return json({ error: 'PIXABAY_API_KEY saknas' }, 500);
+      const r = await fetch(`https://pixabay.com/api/videos/?key=${env.PIXABAY_API_KEY}&q=${encodeURIComponent(q)}&per_page=50&page=${page}&safesearch=true`);
+      if (!r.ok) return json({ error: 'pixabay ' + r.status }, 502);
+      for (const v of (await r.json()).hits || []) {
+        const V = v.videos || {}, best = (V.large && V.large.url) ? V.large : V.medium;
+        out.push({ id: 'pb' + v.id, page: v.pageURL, tags: v.tags, dur: v.duration, w: best && best.width, h: best && best.height, url: best && best.url, preview: (V.tiny || V.small || {}).url, thumb: (V.tiny || {}).thumbnail });
+      }
+    } else return json({ error: 'src ska vara pexels eller pixabay' }, 400);
+    return json({ src, q, count: out.length, videos: out });
+  }
   if (path === '/run' && req.method === 'POST') { await tick(env); return json(await kget(env, 'hb')); }
 
   if (!(await auth(env, req))) return json({ error: 'logga in' }, 401);
