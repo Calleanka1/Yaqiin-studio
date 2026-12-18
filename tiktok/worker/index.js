@@ -74,6 +74,17 @@ async function queue() {
 async function publish(env, p, val) {
   const ci = await tt(env, '/post/publish/creator_info/query/', {});
   if (!(ci.privacy_level_options || []).includes(val.privacy)) throw new Error('sekretessvalet finns inte längre för kontot: ' + val.privacy);
+  if (p.pull) {
+    const init = await tt(env, '/post/publish/video/init/', {
+      post_info: {
+        title: (val.caption || p.caption).slice(0, 2200), privacy_level: val.privacy, disable_comment: !val.comment, disable_duet: !val.duet, disable_stitch: !val.stitch,
+        video_cover_timestamp_ms: p.cover_ms ?? 0, brand_content_toggle: !!val.brand_content, brand_organic_toggle: !!val.brand_organic
+      },
+      source_info: { source: 'PULL_FROM_URL', video_url: p.pull }
+    });
+    await logg(env, `${p.id}: TikTok hämtar själv från ${p.pull}`);
+    return init.publish_id;
+  }
   const head = await fetch(p.video, { method: 'HEAD', redirect: 'follow' });
   const size = Number(head.headers.get('content-length')) || p.size;
   if (!size) throw new Error('okänd filstorlek');
