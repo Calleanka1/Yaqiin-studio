@@ -9,7 +9,7 @@
 const API = 'https://open.tiktokapis.com/v2';
 const SITE = 'https://calleanka1.github.io';
 const REDIRECT = 'https://calleanka1.github.io/Yaqiin-studio/tiktok.html';
-const QUEUE = 'https://raw.githubusercontent.com/Calleanka1/Yaqiin-studio/main/ko/queue.json';
+const QUEUE = 'https://raw.githubusercontent.com/Calleanka1/Yaqiin-studio/media/queue.json';
 const SCOPES = 'user.info.basic,user.info.stats,video.list,video.upload,video.publish';
 const MB = 1024 * 1024;
 
