@@ -1,0 +1,5 @@
+{
+  "ok": "failure",
+  "time": "2026-12-18T10:37:05Z",
+  "log": "nyckel CLOUDFLARE_API_TOKEN: finns\nnyckel CLOUDFLARE_ACCOUNT_ID: SAKNAS\nnyckel TIKTOK_CLIENT_KEY: finns\nnyckel TIKTOK_CLIENT_SECRET: finns\nKV skapad: \nFEL: kunde inte skapa KV (kontrollera nyckelns behörigheter)\n"
+}
