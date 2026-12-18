@@ -96,9 +96,16 @@ async function publish(env, p, val) {
 }
 
 async function tick(env) {
-  if (!(await kget(env, 'tok'))) return;
+  const hb = { t: new Date().toISOString() };
+  try { await tick2(env, hb); } catch (e) { hb.error = String(e.message || e); await logg(env, 'körning: ' + hb.error); }
+  await kput(env, 'hb', hb);
+}
+
+async function tick2(env, hb) {
+  if (!(await kget(env, 'tok'))) { hb.note = 'inte inloggad'; return; }
   const now = Date.now();
-  for (const p of await queue()) {
+  const q = await queue(); hb.queue = q.length;
+  for (const p of q) {
     const st = (await kget(env, 'st:' + p.id)) || {};
     try {
       if (st.publish_id && !['PUBLISH_COMPLETE', 'FAILED'].includes(st.status)) {
@@ -154,7 +161,12 @@ async function handle(req, env) {
     return json({ session: s });
   }
 
-  if (path === '/health') return json({ ok: true, connected: !!(await env.TOK.get('tok')) });
+  if (path === '/health') {
+    const q = await queue(), sum = {};
+    for (const p of q) sum[p.id] = { approved: !!(await env.TOK.get('ok:' + p.id)), status: ((await kget(env, 'st:' + p.id)) || {}).status || null, fail: ((await kget(env, 'st:' + p.id)) || {}).fail || null };
+    return json({ ok: true, connected: !!(await env.TOK.get('tok')), lastRun: await kget(env, 'hb'), posts: sum });
+  }
+  if (path === '/run' && req.method === 'POST') { await tick(env); return json(await kget(env, 'hb')); }
 
   if (!(await auth(env, req))) return json({ error: 'logga in' }, 401);
 
