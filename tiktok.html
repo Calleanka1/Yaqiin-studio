@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a14">
+<title>Yaqiin Studio · TikTok</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#0b0a14;--card:#16142a;--line:#2a2645;--tx:#ece9f5;--mut:#9a95b3;--acc:#e0a8ff;--ok:#7ee0a1;--bad:#ff8f8f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:18px 14px 60px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:16px}header img{width:38px;height:38px;border-radius:9px}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:22px 0 8px;color:var(--acc)}
+.en{color:var(--mut);font-size:12px;font-weight:400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.btn{display:inline-block;border:0;border-radius:10px;padding:11px 16px;font:600 15px system-ui;background:var(--acc);color:#1a1030;cursor:pointer;text-decoration:none}
+.btn.sec{background:transparent;color:var(--tx);border:1px solid var(--line)}.btn:disabled{opacity:.45}
+.acc{display:flex;gap:12px;align-items:center}.acc img{width:56px;height:56px;border-radius:50%}
+.stats{display:flex;gap:18px;margin-top:10px}.stats b{display:block;font-size:17px}.stats span{color:var(--mut);font-size:12px}
+.vids{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.vids a{position:relative;display:block;aspect-ratio:3/4;border-radius:8px;overflow:hidden;background:#000}
+.vids img{width:100%;height:100%;object-fit:cover}.vids span{position:absolute;left:5px;bottom:4px;font-size:12px;text-shadow:0 1px 2px #000}
+.post{display:flex;gap:12px}.post img{width:92px;height:163px;object-fit:cover;border-radius:8px;flex:none;background:#000}
+.post .w{flex:1;min-width:0}.when{font-weight:700;color:var(--acc)}
+textarea{width:100%;min-height:96px;background:#0f0d1e;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font:13px/1.4 system-ui}
+select{width:100%;background:#0f0d1e;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px;font:15px system-ui}
+label.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+label.row.dis{opacity:.45}.small{font-size:12px;color:var(--mut)}a{color:var(--acc)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;border:1px solid var(--line)}
+.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.bad{color:var(--bad);border-color:var(--bad)}
+.msg{padding:10px;border-radius:10px;background:#2a1830;color:var(--bad);margin:10px 0}
+.log{font:12px/1.5 ui-monospace,monospace;color:var(--mut);white-space:pre-wrap}
+details summary{cursor:pointer;color:var(--acc)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<header><img src="icon-192.png" alt=""><div><h1>Yaqiin Studio · TikTok</h1><div class="en">Post approved Quran videos to your own TikTok account</div></div></header>
+<div id="app"><div class="card">Laddar…</div></div>
+<p class="small" style="margin-top:28px"><a href="terms.html">Terms of Service</a> · <a href="privacy.html">Privacy Policy</a> · <a href="./">Yaqiin Studio</a></p>
+</main>
+<script>
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n == null ? '–' : n >= 1e6 ? (n/1e6).toFixed(1)+' mn' : n >= 1e4 ? (n/1e3).toFixed(1)+' tn' : String(n);
+const PRIV = { PUBLIC_TO_EVERYONE: 'Alla · Everyone', MUTUAL_FOLLOW_FRIENDS: 'Vänner · Friends', FOLLOWER_OF_CREATOR: 'Följare · Followers', SELF_ONLY: 'Bara jag · Only me' };
+const STAT = { SENT: ['Skickad till TikTok', ''], UPLOADING: ['Laddas upp…', ''], PROCESSING_UPLOAD: ['TikTok bearbetar', ''], PROCESSING_DOWNLOAD: ['TikTok bearbetar', ''],
+  PUBLISH_COMPLETE: ['Publicerad', 'ok'], FAILED: ['Misslyckades', 'bad'], ERROR: ['Fel', 'bad'], RETRY: ['Försöker igen', ''], MISSED: ['Tiden passerade', 'bad'] };
+let W, S = localStorage.getItem('yq_tt') || '';
+
+async function api(p, body) {
+  const r = await fetch(W + p, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + S, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { localStorage.removeItem('yq_tt'); S = ''; }
+  if (!r.ok) throw new Error(d.error || r.status);
+  return d;
+}
+
+function loginView(err) {
+  app.innerHTML = `${err ? `<div class="msg">${esc(err)}</div>` : ''}<div class="card">
+    <p>Koppla ditt TikTok-konto en gång. Sedan publicerar Yaqiin bara de videor du själv godkänner här.</p>
+    <p class="en">Connect your TikTok account once. Yaqiin only posts the videos you approve on this page.</p>
+    <a class="btn" href="${W}/login">Logga in med TikTok · Continue with TikTok</a></div>`;
+}
+
+function when(iso) {
+  return new Date(iso).toLocaleString('sv-SE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
+}
+
+function postCard(p, ci) {
+  const st = p.st && STAT[p.st.status], done = p.st && p.st.publish_id;
+  const tooLong = p.seconds && ci.max_video_post_duration_sec && p.seconds > ci.max_video_post_duration_sec;
+  const head = `<div class="when">${esc(when(p.at))}</div><div style="font-weight:600">${esc(p.title || p.id)}</div>`;
+  if (done || (p.st && ['ERROR','MISSED'].includes(p.st.status))) {
+    const link = p.st.post_id ? ` · <a href="https://www.tiktok.com/@${esc(ci.creator_username)}/video/${esc(p.st.post_id)}" target="_blank">Öppna</a>` : '';
+    return `<div class="card post"><img src="${esc(p.preview)}" alt=""><div class="w">${head}
+      <span class="tag ${st ? st[1] : ''}">${st ? st[0] : esc(p.st.status)}</span>${link}
+      ${p.st.fail ? `<div class="small">${esc(p.st.fail)}</div>` : ''}
+      ${p.st.status === 'PUBLISH_COMPLETE' || p.st.status === 'SENT' ? '<div class="small">Det kan ta några minuter innan videon syns på profilen. · It may take a few minutes to appear on your profile.</div>' : ''}</div></div>`;
+  }
+  if (p.ok) {
+    return `<div class="card post"><img src="${esc(p.preview)}" alt=""><div class="w">${head}
+      <span class="tag ok">Godkänd · Approved</span> <span class="small">${esc(PRIV[p.ok.privacy] || p.ok.privacy)}</span>
+      <div style="margin-top:8px"><button class="btn sec" data-undo="${esc(p.id)}">Ångra · Undo</button></div></div></div>`;
+  }
+  const opt = (ci.privacy_level_options || []).map(o => `<option value="${o}">${esc(PRIV[o] || o)}</option>`).join('');
+  const tg = (k, sv, en, off) => `<label class="row ${off ? 'dis' : ''}"><span>${sv} <span class="en">${en}</span></span><input type="checkbox" name="${k}" ${off ? 'disabled' : ''}></label>`;
+  return `<form class="card" data-id="${esc(p.id)}">
+    <div class="post"><video src="${esc(p.video)}" poster="${esc(p.preview)}" controls playsinline preload="none" style="width:92px;height:163px;border-radius:8px;background:#000;flex:none"></video>
+    <div class="w">${head}<div class="small">Publiceras som · Posting as <b>${esc(ci.creator_nickname)}</b> (@${esc(ci.creator_username)})</div>
+    ${tooLong ? '<div class="msg">Videon är längre än kontot får publicera.</div>' : ''}</div></div>
+    <div style="margin:10px 0 4px" class="small">Beskrivning · Caption</div>
+    <textarea name="caption" maxlength="2200">${esc(p.caption)}</textarea>
+    <div style="margin:10px 0 4px" class="small">Vem får se videon? · Who can view this video</div>
+    <select name="privacy" required><option value="" selected disabled>Välj · Select</option>${opt}</select>
+    <div style="margin-top:8px">
+    ${tg('comment', 'Tillåt kommentarer', 'Allow comments', ci.comment_disabled)}
+    ${tg('duet', 'Tillåt duett', 'Allow Duet', ci.duet_disabled)}
+    ${tg('stitch', 'Tillåt stitch', 'Allow Stitch', ci.stitch_disabled)}
+    <label class="row"><span>Reklam eller samarbete <span class="en">Disclose video content</span></span><input type="checkbox" name="disclose"></label>
+    <div class="disc" hidden>
+      <label class="row"><span>Mitt eget varumärke <span class="en">Your brand</span></span><input type="checkbox" name="brand_organic"></label>
+      <label class="row"><span>Betalt samarbete <span class="en">Branded content</span></span><input type="checkbox" name="brand_content"></label>
+    </div>
+    <label class="row"><span>Jag godkänner TikToks <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">musikvillkor</a> <span class="en">By posting, you agree to TikTok's Music Usage Confirmation</span></span><input type="checkbox" name="music"></label>
+    </div>
+    <div style="margin-top:12px"><button class="btn" type="submit" ${tooLong ? 'disabled' : ''}>Godkänn · Approve</button>
+    <span class="small"> Publiceras ${esc(when(p.at))}</span></div>
+    <div class="err"></div></form>`;
+}
+
+async function main() {
+  try { W = (await (await fetch('tiktok/config.json?t=' + Date.now())).json()).worker; } catch (e) {}
+  if (!W) { app.innerHTML = '<div class="card">Tjänsten sätts upp. Försök igen om några minuter.</div>'; return; }
+  const q = new URLSearchParams(location.search);
+  if (q.get('code')) {
+    history.replaceState(null, '', location.pathname);
+    try { const r = await fetch(W + '/callback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: q.get('code'), state: q.get('state') }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); S = d.session; localStorage.setItem('yq_tt', S);
+    } catch (e) { return loginView('Inloggningen misslyckades: ' + e.message); }
+  } else if (q.get('error')) { history.replaceState(null, '', location.pathname); return loginView('TikTok: ' + (q.get('error_description') || q.get('error'))); }
+  if (!S) return loginView();
+  let st, qu;
+  try { [st, qu] = await Promise.all([api('/status'), api('/queue')]); } catch (e) { return S ? (app.innerHTML = `<div class="msg">${esc(e.message)}</div>`) : loginView(); }
+  const u = st.user || {}, ci = st.creator || {};
+  const posts = (qu.posts || []).sort((a, b) => a.at.localeCompare(b.at));
+  const left = posts.filter(p => !p.ok && !(p.st && p.st.publish_id)).length;
+  app.innerHTML = `${st.error ? `<div class="msg">${esc(st.error)}</div>` : ''}
+    <div class="card"><div class="acc"><img src="${esc(u.avatar_url)}" alt=""><div><b>${esc(u.display_name)}</b><div class="small">@${esc(u.username || ci.creator_username)}</div></div></div>
+    <div class="stats"><div><b>${fmt(u.follower_count)}</b><span>Följare · Followers</span></div><div><b>${fmt(u.likes_count)}</b><span>Gillar · Likes</span></div><div><b>${fmt(u.video_count)}</b><span>Videor · Videos</span></div></div></div>
+    <h2>Att godkänna (${left}) <span class="en">To approve</span></h2>
+    ${posts.length ? posts.map(p => postCard(p, ci)).join('') : '<div class="card small">Inga videor i kön just nu.</div>'}
+    <h2>Senaste videor <span class="en">Recent videos</span></h2>
+    <div class="vids">${(st.videos || []).map(v => `<a href="${esc(v.share_url)}" target="_blank"><img src="${esc(v.cover_image_url)}" alt=""><span>▶ ${fmt(v.view_count)} · ♥ ${fmt(v.like_count)}</span></a>`).join('')}</div>
+    <h2>Händelser <span class="en">Activity</span></h2>
+    <div class="card log">${(st.log || []).map(l => esc(l.t.slice(5, 16).replace('T', ' ') + '  ' + l.msg)).join('\n') || '–'}</div>
+    <details style="margin-top:16px"><summary>Koppla från TikTok · Disconnect</summary><p class="small">Tar bort nycklarna från tjänsten. Du kan också ta bort appen i TikTok under Inställningar → Säkerhet → Appbehörigheter.</p><button class="btn sec" id="out">Koppla från</button></details>`;
+  app.querySelectorAll('form').forEach(f => {
+    f.disclose.onchange = () => { f.querySelector('.disc').hidden = !f.disclose.checked; if (!f.disclose.checked) { f.brand_organic.checked = f.brand_content.checked = false; } };
+    f.onsubmit = async e => {
+      e.preventDefault(); const er = f.querySelector('.err'); er.innerHTML = '';
+      if (!f.privacy.value) return er.innerHTML = '<div class="msg">Välj vem som får se videon.</div>';
+      if (f.disclose.checked && !f.brand_organic.checked && !f.brand_content.checked) return er.innerHTML = '<div class="msg">Välj vilken typ av reklam det är.</div>';
+      if (!f.music.checked) return er.innerHTML = '<div class="msg">Godkänn TikToks musikvillkor.</div>';
+      f.querySelector('button[type=submit]').disabled = true;
+      try { await api('/approve', { id: f.dataset.id, caption: f.caption.value, privacy: f.privacy.value, comment: f.comment.checked, duet: f.duet.checked, stitch: f.stitch.checked,
+        brand_organic: f.brand_organic.checked, brand_content: f.brand_content.checked, music: true }); main(); }
+      catch (x) { er.innerHTML = `<div class="msg">${esc(x.message)}</div>`; f.querySelector('button[type=submit]').disabled = false; }
+    };
+  });
+  app.querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('/approve', { id: b.dataset.undo, undo: true }); } catch (e) {} main(); });
+  const o = $('#out'); if (o) o.onclick = async () => { try { await api('/logout', {}); } catch (e) {} localStorage.removeItem('yq_tt'); S = ''; loginView(); };
+}
+main();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+name = "yaqiin-tiktok"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "TOK"
+id = "KV_ID"
+
+[triggers]
+crons = ["*/10 * * * *"]
