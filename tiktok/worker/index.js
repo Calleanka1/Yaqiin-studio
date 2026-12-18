@@ -160,11 +160,12 @@ async function handle(req, env) {
 
   if (path === '/status') {
     const out = {};
-    try {
-      out.user = (await tt(env, '/user/info/?fields=open_id,avatar_url,display_name,username,follower_count,following_count,likes_count,video_count', null, 'GET')).user;
-      out.creator = await tt(env, '/post/publish/creator_info/query/', {});
-      out.videos = (await tt(env, '/video/list/?fields=id,title,cover_image_url,share_url,view_count,like_count,comment_count,share_count,create_time', { max_count: 20 })).videos || [];
-    } catch (e) { out.error = String(e.message || e); }
+    const safe = async (k, fn) => { try { out[k] = await fn(); } catch (e) { (out.errors = out.errors || []).push(String(e.message || e)); } };
+    await safe('user', async () => (await tt(env, '/user/info/?fields=open_id,avatar_url,display_name,follower_count,following_count,likes_count,video_count', null, 'GET')).user);
+    await safe('creator', () => tt(env, '/post/publish/creator_info/query/', {}));
+    await safe('videos', async () => (await tt(env, '/video/list/?fields=id,title,cover_image_url,share_url,view_count,like_count,comment_count,share_count,create_time', { max_count: 20 })).videos || []);
+    if (out.errors) out.error = out.errors.join(' · ');
+    const t = await kget(env, 'tok'); out.scope = t && t.scope;
     out.log = ((await kget(env, 'log')) || []).slice(0, 15);
     return json(out);
   }
