@@ -47,7 +47,7 @@ const fmt = n => n == null ? '–' : n >= 1e6 ? (n/1e6).toFixed(1)+' mn' : n >= 
 const PRIV = { PUBLIC_TO_EVERYONE: 'Alla · Everyone', MUTUAL_FOLLOW_FRIENDS: 'Vänner · Friends', FOLLOWER_OF_CREATOR: 'Följare · Followers', SELF_ONLY: 'Bara jag · Only me' };
 const STAT = { SENT: ['Skickad till TikTok', ''], UPLOADING: ['Laddas upp…', ''], PROCESSING_UPLOAD: ['TikTok bearbetar', ''], PROCESSING_DOWNLOAD: ['TikTok bearbetar', ''],
   PUBLISH_COMPLETE: ['Publicerad', 'ok'], FAILED: ['Misslyckades', 'bad'], ERROR: ['Fel', 'bad'], RETRY: ['Försöker igen', ''], MISSED: ['Tiden passerade', 'bad'] };
-let W, S = localStorage.getItem('yq_tt') || '';
+let W = 'https://yaqiin-tiktok.calleanka.workers.dev', S = localStorage.getItem('yq_tt') || '';
 
 async function api(p, body) {
   const r = await fetch(W + p, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + S, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -111,7 +111,7 @@ function postCard(p, ci) {
 }
 
 async function main() {
-  try { W = (await (await fetch('tiktok/config.json?t=' + Date.now())).json()).worker; } catch (e) {}
+  try { W = (await (await fetch('tiktok/config.json?t=' + Date.now())).json()).worker || W; } catch (e) {}
   if (!W) { app.innerHTML = '<div class="card">Tjänsten sätts upp. Försök igen om några minuter.</div>'; return; }
   const q = new URLSearchParams(location.search);
   if (q.get('code')) {
@@ -127,7 +127,7 @@ async function main() {
   const posts = (qu.posts || []).sort((a, b) => a.at.localeCompare(b.at));
   const left = posts.filter(p => !p.ok && !(p.st && p.st.publish_id)).length;
   app.innerHTML = `${st.error ? `<div class="msg">${esc(st.error)}</div>` : ''}
-    <div class="card"><div class="acc"><img src="${esc(u.avatar_url)}" alt=""><div><b>${esc(u.display_name)}</b><div class="small">@${esc(u.username || ci.creator_username)}</div></div></div>
+    <div class="card"><div class="acc"><img src="${esc(u.avatar_url)}" alt=""><div><b>${esc(u.display_name)}</b><div class="small">@${esc(ci.creator_username || '')}</div></div></div>
     <div class="stats"><div><b>${fmt(u.follower_count)}</b><span>Följare · Followers</span></div><div><b>${fmt(u.likes_count)}</b><span>Gillar · Likes</span></div><div><b>${fmt(u.video_count)}</b><span>Videor · Videos</span></div></div></div>
     <h2>Att godkänna (${left}) <span class="en">To approve</span></h2>
     ${posts.length ? posts.map(p => postCard(p, ci)).join('') : '<div class="card small">Inga videor i kön just nu.</div>'}
