@@ -9,7 +9,7 @@
 const API = 'https://open.tiktokapis.com/v2';
 const SITE = 'https://calleanka1.github.io';
 const REDIRECT = 'https://calleanka1.github.io/Yaqiin-studio/tiktok.html';
-const QUEUE = 'https://raw.githubusercontent.com/Calleanka1/Yaqiin-studio/media/queue.json';
+const QUEUE = 'https://api.github.com/repos/Calleanka1/Yaqiin-studio/contents/queue.json?ref=media';
 const SCOPES = 'user.info.basic,user.info.stats,video.list,video.upload,video.publish';
 const MB = 1024 * 1024;
 
@@ -63,8 +63,8 @@ async function auth(env, req) {
 }
 
 async function queue() {
-  const r = await fetch(QUEUE + '?t=' + Date.now(), { cf: { cacheTtl: 0 } });
-  if (!r.ok) return [];
+  const r = await fetch(QUEUE, { headers: { accept: 'application/vnd.github.raw+json', 'user-agent': 'yaqiin-tiktok' }, cf: { cacheTtl: 0 } });
+  if (!r.ok) throw new Error('kön: GitHub ' + r.status);
   return (await r.json()).posts || [];
 }
 
@@ -90,7 +90,9 @@ async function publish(env, p, val) {
     const fs = new FixedLengthStream(len);
     src.body.pipeTo(fs.writable);
     const up = await fetch(init.upload_url, { method: 'PUT', headers: { 'content-type': 'video/mp4', 'content-range': `bytes ${a}-${b}/${size}` }, body: fs.readable });
-    if (!up.ok && up.status !== 206 && up.status !== 201) throw new Error('uppladdning del ' + (i + 1) + ': ' + up.status);
+    const ut = (await up.text()).slice(0, 200);
+    await logg(env, `${p.id}: del ${i + 1}/${count} (${len} byte, källa ${src.status}) → TikTok ${up.status} ${ut}`);
+    if (!up.ok && up.status !== 206 && up.status !== 201) throw new Error('uppladdning del ' + (i + 1) + ': ' + up.status + ' ' + ut);
   }
   return init.publish_id;
 }
@@ -110,7 +112,7 @@ async function tick2(env, hb) {
     try {
       if (st.publish_id && !['PUBLISH_COMPLETE', 'FAILED'].includes(st.status)) {
         const s = await tt(env, '/post/publish/status/fetch/', { publish_id: st.publish_id });
-        st.status = s.status; st.fail = s.fail_reason || '';
+        st.status = s.status; st.fail = s.fail_reason || ''; st.bytes = s.uploaded_bytes ?? st.bytes;
         if (s.publicaly_available_post_id && s.publicaly_available_post_id.length) st.post_id = String(s.publicaly_available_post_id[0]);
         await kput(env, 'st:' + p.id, st);
         if (s.status === 'FAILED') await logg(env, `${p.id}: misslyckades hos TikTok: ${s.fail_reason}`);
@@ -163,7 +165,8 @@ async function handle(req, env) {
 
   if (path === '/health') {
     const q = await queue(), sum = {};
-    for (const p of q) sum[p.id] = { approved: !!(await env.TOK.get('ok:' + p.id)), status: ((await kget(env, 'st:' + p.id)) || {}).status || null, fail: ((await kget(env, 'st:' + p.id)) || {}).fail || null };
+    for (const p of q) sum[p.id] = { approved: !!(await env.TOK.get('ok:' + p.id)), ...(({ status, fail, bytes, sent }) => ({ status: status || null, fail: fail || null, bytes, sent }))((await kget(env, 'st:' + p.id)) || {}) };
+    sum.log = ((await kget(env, 'log')) || []).slice(0, 8).map(l => l.t.slice(11, 19) + ' ' + l.msg);
     return json({ ok: true, connected: !!(await env.TOK.get('tok')), lastRun: await kget(env, 'hb'), posts: sum });
   }
   if (path === '/run' && req.method === 'POST') { await tick(env); return json(await kget(env, 'hb')); }
