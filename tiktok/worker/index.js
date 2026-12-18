@@ -64,8 +64,10 @@ async function auth(env, req) {
 
 async function queue() {
   const r = await fetch(QUEUE, { headers: { accept: 'application/vnd.github.raw+json', 'user-agent': 'yaqiin-tiktok' }, cf: { cacheTtl: 0 } });
-  if (!r.ok) throw new Error('kön: GitHub ' + r.status);
-  return (await r.json()).posts || [];
+  if (r.ok) return (await r.json()).posts || [];
+  const r2 = await fetch('https://raw.githubusercontent.com/Calleanka1/Yaqiin-studio/media/queue.json?t=' + Date.now(), { cf: { cacheTtl: 0 } });
+  if (!r2.ok) throw new Error('kön: GitHub ' + r.status + '/' + r2.status);
+  return (await r2.json()).posts || [];
 }
 
 // ---------- Publicering ----------
