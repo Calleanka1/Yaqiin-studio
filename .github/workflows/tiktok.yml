@@ -32,6 +32,8 @@ jobs:
         env:
           TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
           TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           set -o pipefail
           : > ../../deploy.log
@@ -53,6 +55,9 @@ jobs:
           npx -y wrangler@4 deploy 2>&1 | tee deploy.out | { grep -v -i token || true; } | tail -25 >> ../../deploy.log || { log "FEL: deploy misslyckades"; exit 1; }
           printf '%s' "$TIKTOK_CLIENT_KEY" | npx -y wrangler@4 secret put TIKTOK_CLIENT_KEY >/dev/null 2>&1 && log "TIKTOK_CLIENT_KEY sparad i tjänsten"
           printf '%s' "$TIKTOK_CLIENT_SECRET" | npx -y wrangler@4 secret put TIKTOK_CLIENT_SECRET >/dev/null 2>&1 && log "TIKTOK_CLIENT_SECRET sparad i tjänsten"
+          for k in PEXELS_API_KEY PIXABAY_API_KEY; do
+            if [ -n "${!k}" ]; then printf '%s' "${!k}" | npx -y wrangler@4 secret put $k >/dev/null 2>&1 && log "$k sparad i tjänsten"; else log "$k saknas (valfri)"; fi
+          done
           URL=$(grep -oE 'https://yaqiin-tiktok\.[a-z0-9-]+\.workers\.dev' deploy.out | head -1)
           log "adress: $URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
