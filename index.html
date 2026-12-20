@@ -1413,7 +1413,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-17g';
+const APP_VER = '2026-12-20';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3606,7 +3606,7 @@ async function run2(record) {
           status(''); }
         else {                                          // make the MP4 an ordinary one, so TikTok can read it
           try { status('Gör videon klar för TikTok…', 0.02); out = await fixMp4(out, k => status('Gör videon klar för TikTok…', k)); }
-          catch (e) { dlog('fixMp4 failed', String(e)); }
+          catch (e) { dlog('fixMp4 failed', String(e)); toast('Videon kunde inte göras klar för TikTok. Den sparas ändå, men TikTok kan vägra den. Försök exportera igen.', 9000); }
           status(''); }
         deliver(out); }
     }
@@ -3646,7 +3646,117 @@ async function ffLoad(prog) {
 }
 // The browser records a "fragmented" MP4 with a varying frame rate. TikTok often cannot process that (only a still image shows),
 // so every MP4 is rewritten as an ordinary MP4 with its index at the start. Copying the streams takes a few seconds.
+// Turn a fragmented MP4 (as Chrome's MediaRecorder writes it: moov with mvex, then moof+mdat pairs) into an ordinary
+// MP4 (ftyp, moov with full sample tables, one mdat), without decoding anything. Works on a Blob; the sample data is
+// referenced by Blob.slice, so even a long 1080p video needs little memory.
+async function defragMp4(blob) {
+  const u8 = async (a, b) => new Uint8Array(await blob.slice(a, b).arrayBuffer());
+  // walk the top level: read only box headers, plus the full moov and moof boxes
+  const top = []; let pos = 0;
+  while (pos + 8 <= blob.size) {
+    const h = await u8(pos, Math.min(blob.size, pos + 16)), dv = new DataView(h.buffer);
+    let size = dv.getUint32(0), hl = 8; const type = String.fromCharCode(h[4], h[5], h[6], h[7]);
+    if (size === 1) { size = Number(dv.getBigUint64(8)); hl = 16; } else if (size === 0) size = blob.size - pos;
+    if (size < 8 || pos + size > blob.size) break;
+    const b = {type, start: pos, size, hl};
+    if (type === 'moov' || type === 'moof') b.data = await u8(pos, pos + size);
+    top.push(b); pos += size;
+  }
+  const moovB = top.find(b => b.type === 'moov'); if (!moovB) throw new Error('no moov');
+  if (!top.some(b => b.type === 'moof')) return blob;          // already an ordinary MP4
+  const kids = (d, s, e) => { const out = []; let p = s; const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    while (p + 8 <= e) { let size = dv.getUint32(p), hl = 8; if (size === 1) { size = Number(dv.getBigUint64(p + 8)); hl = 16; } if (size < 8 || p + size > e) break;
+      out.push({type: String.fromCharCode(d[p + 4], d[p + 5], d[p + 6], d[p + 7]), s: p, e: p + size, hl, d}); p += size; } return out; };
+  const kid = (b, t) => kids(b.d, b.s + b.hl, b.e).find(x => x.type === t);
+  const raw = b => b.d.slice(b.s, b.e);
+  const mv = {type: 'moov', s: 0, e: moovB.data.length, hl: moovB.hl, d: moovB.data};
+  const moovKids = kids(mv.d, mv.hl, mv.e);
+  // tracks
+  const trex = {};
+  const mvex = moovKids.find(x => x.type === 'mvex');
+  if (mvex) kids(mvex.d, mvex.s + mvex.hl, mvex.e).filter(x => x.type === 'trex').forEach(x => { const dv = new DataView(x.d.buffer, x.d.byteOffset + x.s);
+    trex[dv.getUint32(12)] = {dur: dv.getUint32(20), size: dv.getUint32(24), flags: dv.getUint32(28)}; });
+  const tracks = {};
+  moovKids.filter(x => x.type === 'trak').forEach(t => {
+    const tkhd = kid(t, 'tkhd'), dv = new DataView(tkhd.d.buffer, tkhd.d.byteOffset + tkhd.s + tkhd.hl), v = tkhd.d[tkhd.s + tkhd.hl];
+    const id = dv.getUint32(v ? 20 : 12), mdia = kid(t, 'mdia'), mdhd = kid(mdia, 'mdhd'), mv2 = mdhd.d[mdhd.s + mdhd.hl];
+    const mdv = new DataView(mdhd.d.buffer, mdhd.d.byteOffset + mdhd.s + mdhd.hl), ts = mdv.getUint32(mv2 ? 20 : 12);
+    const hdlr = kid(mdia, 'hdlr'), handler = String.fromCharCode(...hdlr.d.slice(hdlr.s + hdlr.hl + 8, hdlr.s + hdlr.hl + 12));
+    tracks[id] = {id, trak: t, ts, handler, samples: [], firstTime: null};
+  });
+  // samples from every moof
+  for (const m of top.filter(b => b.type === 'moof')) {
+    const mb = {type: 'moof', s: 0, e: m.data.length, hl: m.hl, d: m.data};
+    for (const traf of kids(mb.d, mb.hl, mb.e).filter(x => x.type === 'traf')) {
+      const tfhd = kid(traf, 'tfhd'), tdv = new DataView(tfhd.d.buffer, tfhd.d.byteOffset + tfhd.s + tfhd.hl);
+      const tf = tdv.getUint32(0) & 0xffffff, id = tdv.getUint32(4), T = tracks[id]; if (!T) continue;
+      let o = 8, base = m.start; const dflt = Object.assign({}, trex[id] || {dur: 0, size: 0, flags: 0});
+      if (tf & 0x1) { base = Number(tdv.getBigUint64(o)); o += 8; }
+      if (tf & 0x2) o += 4;
+      if (tf & 0x8) { dflt.dur = tdv.getUint32(o); o += 4; }
+      if (tf & 0x10) { dflt.size = tdv.getUint32(o); o += 4; }
+      if (tf & 0x20) { dflt.flags = tdv.getUint32(o); o += 4; }
+      const tfdt = kid(traf, 'tfdt');
+      if (tfdt && T.firstTime === null) { const v = tfdt.d[tfdt.s + tfdt.hl], fdv = new DataView(tfdt.d.buffer, tfdt.d.byteOffset + tfdt.s + tfdt.hl);
+        T.firstTime = v ? Number(fdv.getBigUint64(4)) : fdv.getUint32(4); }
+      for (const trun of kids(traf.d, traf.s + traf.hl, traf.e).filter(x => x.type === 'trun')) {
+        const rdv = new DataView(trun.d.buffer, trun.d.byteOffset + trun.s + trun.hl), rf = rdv.getUint32(0) & 0xffffff, n = rdv.getUint32(4);
+        let p = 8, off = base; if (rf & 0x1) { off = base + rdv.getInt32(p); p += 4; }
+        let firstFlags = null; if (rf & 0x4) { firstFlags = rdv.getUint32(p); p += 4; }
+        for (let i = 0; i < n; i++) {
+          const dur = rf & 0x100 ? rdv.getUint32((p += 4) - 4) : dflt.dur, size = rf & 0x200 ? rdv.getUint32((p += 4) - 4) : dflt.size;
+          let flags = rf & 0x400 ? rdv.getUint32((p += 4) - 4) : dflt.flags; if (i === 0 && firstFlags !== null) flags = firstFlags;
+          const cto = rf & 0x800 ? rdv.getInt32((p += 4) - 4) : 0;
+          T.samples.push({off, size, dur, sync: !(flags & 0x10000), cto}); off += size;
+        }
+      }
+    }
+  }
+  // the boxes of the new file
+  const box = (type, ...parts) => { let n = 8; parts.forEach(x => n += x.length); const out = new Uint8Array(n), dv = new DataView(out.buffer);
+    dv.setUint32(0, n); for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i); let p = 8; parts.forEach(x => { out.set(x, p); p += x.length; }); return out; };
+  const u32s = arr => { const o = new Uint8Array(arr.length * 4), dv = new DataView(o.buffer); arr.forEach((x, i) => dv.setUint32(i * 4, x >>> 0)); return o; };
+  const full = (type, vf, ...parts) => box(type, u32s([vf]), ...parts);
+  const mvhdB = moovKids.find(x => x.type === 'mvhd'), mvTs = new DataView(mvhdB.d.buffer, mvhdB.d.byteOffset + mvhdB.s + mvhdB.hl).getUint32(mvhdB.d[mvhdB.s + mvhdB.hl] ? 20 : 12);
+  const list = Object.values(tracks).filter(T => T.samples.length);
+  // chunks: runs of samples next to each other in the file, written in file order
+  list.forEach(T => { T.chunks = []; let c = null; T.samples.forEach((s, i) => { if (c && s.off === c.end) { c.n++; c.end += s.size; } else { c = {T, first: i, n: 1, start: s.off, end: s.off + s.size}; T.chunks.push(c); } }); });
+  const chunks = list.flatMap(T => T.chunks).sort((a, b) => a.start - b.start);
+  const setDur = (b, ver, at0, at1, val) => { const d = raw(b), dv = new DataView(d.buffer), p = b.hl + 4 + (ver ? at1 : at0); if (ver) dv.setBigUint64(p, BigInt(val)); else dv.setUint32(p, Math.min(val, 0xffffffff)); return d; };
+  const build = mdatStart => {
+    let p = mdatStart; chunks.forEach(c => { c.newOff = p; p += c.end - c.start; });
+    let movieDur = 0;
+    const traks = list.map(T => {
+      const t = T.trak, mdia = kid(t, 'mdia'), minf = kid(mdia, 'minf'), stbl = kid(minf, 'stbl'), stsd = kid(stbl, 'stsd');
+      const total = T.samples.reduce((a, s) => a + s.dur, 0), mdur = Math.round(total * mvTs / T.ts); movieDur = Math.max(movieDur, mdur);
+      const stts = []; T.samples.forEach(s => { const l = stts[stts.length - 1]; if (l && l[1] === s.dur) l[0]++; else stts.push([1, s.dur]); });
+      const tabs = [raw(stsd), full('stts', 0, u32s([stts.length, ...stts.flat()]))];
+      if (T.samples.some(s => s.cto)) { const ct = []; T.samples.forEach(s => { const l = ct[ct.length - 1]; if (l && l[1] === s.cto) l[0]++; else ct.push([1, s.cto]); }); tabs.push(full('ctts', 1 << 24, u32s([ct.length, ...ct.flat()]))); }
+      if (T.handler === 'vide' && T.samples.some(s => !s.sync)) { const ss = []; T.samples.forEach((s, i) => { if (s.sync) ss.push(i + 1); }); tabs.push(full('stss', 0, u32s([ss.length, ...ss]))); }
+      const sc = []; T.chunks.forEach((c, i) => { const l = sc[sc.length - 1]; if (!l || l[1] !== c.n) sc.push([i + 1, c.n, 1]); });
+      tabs.push(full('stsc', 0, u32s([sc.length, ...sc.flat()])));
+      tabs.push(full('stsz', 0, u32s([0, T.samples.length, ...T.samples.map(s => s.size)])));
+      tabs.push(full('stco', 0, u32s([T.chunks.length, ...T.chunks.map(c => c.newOff)])));
+      const minfKids = kids(minf.d, minf.s + minf.hl, minf.e).filter(x => x.type !== 'stbl').map(raw);
+      const mdhd = kid(mdia, 'mdhd'), tkhd = kid(t, 'tkhd');
+      const mdiaKids = kids(mdia.d, mdia.s + mdia.hl, mdia.e).map(x => x.type === 'mdhd' ? setDur(mdhd, mdhd.d[mdhd.s + mdhd.hl], 12, 20, total) : x.type === 'minf' ? box('minf', ...minfKids, box('stbl', ...tabs)) : raw(x));
+      const trakKids = kids(t.d, t.s + t.hl, t.e).filter(x => x.type !== 'edts').map(x => x.type === 'tkhd' ? setDur(tkhd, tkhd.d[tkhd.s + tkhd.hl], 16, 24, mdur) : x.type === 'mdia' ? box('mdia', ...mdiaKids) : raw(x));
+      return box('trak', ...trakKids);
+    });
+    const mvhd = setDur(mvhdB, mvhdB.d[mvhdB.s + mvhdB.hl], 12, 20, movieDur);
+    return box('moov', mvhd, ...moovKids.filter(x => x.type !== 'mvhd' && x.type !== 'trak' && x.type !== 'mvex').map(raw), ...traks);
+  };
+  const ftyp = box('ftyp', new TextEncoder().encode('isom'), u32s([512]), new TextEncoder().encode('isomiso2avc1mp41'));
+  const mdatSize = chunks.reduce((a, c) => a + c.end - c.start, 0);
+  const big = mdatSize + 8 > 0xffffffff; if (big) throw new Error('too big');
+  let moov = build(0); moov = build(ftyp.length + moov.length + 8);     // the tables' size does not depend on the offsets
+  const mdatH = new Uint8Array(8); new DataView(mdatH.buffer).setUint32(0, mdatSize + 8); mdatH.set([109, 100, 97, 116], 4);
+  return new Blob([ftyp, moov, mdatH, ...chunks.map(c => blob.slice(c.start, c.end))], {type: 'video/mp4'});
+}
 async function fixMp4(blob, prog) {
+  // first our own converter: no download, little memory, a second or two even for a long 1080p video. ffmpeg only if it fails
+  try { prog && prog(0.5); const out = await defragMp4(blob); prog && prog(1); dlog('mp4 defrag ok', blob.size, '->', out.size); return out; }
+  catch (e) { dlog('defrag failed, trying ffmpeg', String(e)); }
   await ffLoad(prog); ffProg = prog;
   await FF.writeFile('rec.mp4', new Uint8Array(await blob.arrayBuffer()));
   const code = await FF.exec(['-i', 'rec.mp4', '-map', '0', '-c', 'copy', '-movflags', '+faststart', 'fixed.mp4']);
@@ -4108,6 +4218,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-20', [
+    'Exporterade videor går att ladda upp på TikTok igen. Steget "Gör videon klar för TikTok" sker nu direkt i appen, utan nedladdning, och fungerar även för långa videor i 1080p.',
+  ]],
   ['2026-12-17', [
     'Förhandsvisningen med Pixabay-klipp hackar inte längre: klippen laddas ner en gång innan den börjar, och ett extra tryck på Spela medan den förbereds startar inte en andra uppspelning.',
     'Matcha med texten lär sig av dig: tryck på ett klipp under Dina klipp, sök och välj ett annat. Appen kopplar orden på sidan till ditt klipp och hämtar liknande klipp nästa gång samma sak sägs. Under ⚙ kan du låta appen glömma.',
