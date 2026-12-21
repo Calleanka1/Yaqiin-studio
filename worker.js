@@ -73,7 +73,7 @@ async function pixabay(url, env, h) {
     const s = v.videos || {}, f = s.large && s.large.url ? s.large : s.medium && s.medium.url ? s.medium : s.small;
     if (!f || !f.url) return null;
     return {id: 'pb' + v.id, src: 'Pixabay', thumb: f.thumbnail || (s.small && s.small.thumbnail) || '', url: f.url, w: f.width, h: f.height,
-      duration: v.duration, author: v.user || 'Pixabay', page: v.pageURL};
+      duration: v.duration, author: v.user || 'Pixabay', page: v.pageURL, tags: v.tags || ''};
   }).filter(Boolean);
   return json({results}, 200, {...h, 'Cache-Control': 'public, max-age=3600'});
 }

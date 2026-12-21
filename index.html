@@ -87,6 +87,9 @@ select,input[type=text],input[type=number],input[type=url],input[type=password]{
 .mc .mv button:disabled{opacity:.3}
 .mc.armed .ph{outline:3px solid var(--acc);outline-offset:2px;animation:armp 1.2s ease-in-out infinite}
 @keyframes armp{50%{outline-color:transparent}}
+.mc.bad .ph{border-color:#e5484d}.mc.bad .ph i{background:#e5484d}
+.thumb .tb{position:absolute;bottom:30px;left:6px;right:6px;display:flex;justify-content:space-between;gap:4px;z-index:2}.thumb .tb button{height:28px;min-width:28px;padding:0 8px;border-radius:14px;border:0;background:#000c;color:#fff;font:600 12px Inter,sans-serif;cursor:pointer}
+.thumb.armed{outline:3px solid var(--acc);outline-offset:2px;animation:armp 1.2s ease-in-out infinite}
 .mc.drag{opacity:.85;transform:scale(1.08);z-index:5;pointer-events:none}.mc.drag .ph{box-shadow:0 10px 30px #000c}
 .mc.over .ph{outline:3px dashed var(--acc);outline-offset:2px}
 .thumb small{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10px;background:#0009;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1418,7 +1421,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-21c';
+const APP_VER = '2026-12-21d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3153,7 +3156,13 @@ const PERSON_W = /\b(man|men|woman|women|girl|girls|boy|boys|person|people|child
 const ANGLE_STRONG = /\b(silhouette|silhouettes|shadow|shadows|reflection|reflections|mirror|behind|back|rear|backside)\b/;
 const ANGLE_ANY = /\b(silhouette|silhouettes|shadow|shadows|reflection|reflections|mirror|behind|back|rear|backside|shoulder|shoulders|pov|aerial|drone|overhead|top|above|bird|hand|hands|fingers|finger|feet|foot|legs|leg|arm|arms|body|crowd|blur|blurred|bokeh|distance|far)\b/;
 function clipWords(c) { const m = /\/videos\/([^/?#]+?)(?:-\d+)?\/?(?:[?#].*)?$/.exec(c.page || ''); return ((m ? m[1] : '') + ' ' + (c.tags || '')).toLowerCase().replace(/[-_,]/g, ' '); }
+// Never in a clip, whatever the angle: women, the symbols and places of other religions, and what is haram.
+const NO_WOMEN = /\b(woman|women|womens|girl|girls|lady|ladies|female|females|she|her|mother|mom|mum|mama|daughter|wife|bride|sister|grandmother|granny|girlfriend|hijab|hijabi|niqab|burqa|burka|abaya|veil|veiled|headscarf|scarf|makeup|lipstick|dress|skirt|bikini|swimsuit|pregnant|princess|queen|ballerina|ballet|feminine|maiden|nun|nuns)\b/;
+const NO_FAITH = /\b(cross|crosses|crucifix|crucifixion|church|churches|chapel|cathedral|christian|christianity|christ|jesus|bible|catholic|priest|pope|monk|monks|easter|christmas|xmas|santa|nativity|angel|angels|saint|saints|madonna|rosary|buddha|buddhist|buddhism|temple|temples|pagoda|hindu|hinduism|shiva|ganesh|ganesha|krishna|idol|idols|statue|statues|sculpture|shrine|altar|synagogue|menorah|torah|jewish|judaism|halloween|zodiac|tarot|occult|pagan|diwali|holi|lantern festival|yoga|incense)\b/;
+const NO_HARAM = /\b(wine|beer|alcohol|alcoholic|cocktail|cocktails|whiskey|whisky|vodka|champagne|liquor|pub|nightclub|club|disco|party|dance|dancing|dancer|dancers|kiss|kissing|romance|romantic|pig|pigs|pork|bacon|casino|gambling|cigarette|cigarettes|smoking|smoke weed|concert|guitar|piano|drum|drums|dj|festival)\b/;
+function clipAllowed(c) { const w = clipWords(c); return !NO_WOMEN.test(w) && !NO_FAITH.test(w) && !NO_HARAM.test(w); }
 function faceFree(c) {
+  if (!clipAllowed(c)) return false;
   const w = clipWords(c); if (!w.trim()) return true;          // nothing known about the clip
   if (FACE_HARD.test(w) && !ANGLE_STRONG.test(w)) return false; // a face, unless only as a silhouette, shadow, reflection or from behind
   if (FACE_SOFT.test(w) && !ANGLE_ANY.test(w)) return false;
@@ -3162,6 +3171,41 @@ function faceFree(c) {
   if (PERSON_W.test(w) && !/\b(silhouette|silhouettes|shadow|shadows|reflection|reflections|mirror|behind|back|rear|backside|shoulder|pov|aerial|drone|overhead|top|above|crowd)\b/.test(w)) return false;
   return true;
 }
+// The words only say so much, so the clip's own picture is looked at too: a face you can see means the clip is left out.
+// A small face finder (MediaPipe, about 0.3 MB) is fetched the first time and runs on the phone. If it cannot load,
+// the words alone decide, as before.
+let FD = null, FD_TRY = null; const FACE_SEEN = new Map();
+function faceDetector() {
+  if (FD_TRY) return FD_TRY;
+  const V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
+  return FD_TRY = (async () => {
+    try {
+      const m = await import(V + '/vision_bundle.mjs'), fs = await m.FilesetResolver.forVisionTasks(V + '/wasm');
+      FD = await m.FaceDetector.createFromOptions(fs, {runningMode: 'IMAGE', minDetectionConfidence: 0.5,
+        baseOptions: {delegate: 'CPU', modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'}});
+    } catch (e) { FD = null; if (DBG) dlog('face finder', e.message); }
+    return FD;
+  })();
+}
+async function faceSeen(c) {
+  if (!c || !c.thumb || /^data:/.test(c.thumb)) return false;
+  if (FACE_SEEN.has(c.id)) return FACE_SEEN.get(c.id);
+  const fd = await faceDetector(); if (!fd) return false;
+  const seen = await new Promise(res => {
+    const im = new Image(); im.crossOrigin = 'anonymous'; const t = setTimeout(() => res(false), 8000);
+    im.onerror = () => { clearTimeout(t); res(false); };
+    im.onload = () => { clearTimeout(t);
+      try {   // the whole picture, then its upper and middle part enlarged, so that a smaller face is found too
+        const W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas'), g = cv.getContext('2d');
+        const parts = [[0, 0, W, H], [0, 0, W, Math.min(H, W * 1.1)], [0, Math.max(0, H / 2 - W * 0.55), W, Math.min(H, W * 1.1)]];
+        res(parts.some(([x, y, w, h]) => { cv.width = Math.round(w); cv.height = Math.round(h); g.drawImage(im, x, y, w, h, 0, 0, cv.width, cv.height);
+          return fd.detect(cv).detections.some(d => (d.categories[0] || {}).score >= 0.5 && d.boundingBox.width >= cv.width * 0.05); }));
+      } catch (e) { res(false); } };
+    im.src = proxy(c.thumb);
+  });
+  FACE_SEEN.set(c.id, seen); if (seen && DBG) dlog('face in', c.id); return seen;
+}
+async function clipOk(c) { return faceFree(c) && !(await faceSeen(c)); }
 // what you taught it: clips you threw out are never used again, and a clip you chose yourself for a theme comes first next time
 function learn() { S.matchLearn = S.matchLearn || {ban: [], pick: {}}; return S.matchLearn; }
 function banClip(c) { if (!c) return; const L = learn(); if (!L.ban.includes(c.id)) { L.ban.push(c.id); if (L.ban.length > 400) L.ban.shift(); } save(); }
@@ -3233,9 +3277,10 @@ async function matchClips(prog) {
   const take = async (q, like) => {   // the next clip from this search not used yet, fetching more pages when needed
     const P = await pool(q);          // (with `like`: the one whose tags look most like the clip you chose before)
     for (let tries = 0; tries < 3; tries++) {
-      const ok = P.list.filter(c => !used.has(c.id) && faceFree(c));
-      let c = ok[0];
-      if (c && like && like.length) { const L2 = new Set(like); c = ok.map(x => [x, tagWords(x).filter(w => L2.has(w)).length]).sort((a, b) => b[1] - a[1])[0][0]; }
+      let ok = P.list.filter(c => !used.has(c.id) && faceFree(c));
+      if (like && like.length) { const L2 = new Set(like); ok = ok.map(x => [x, tagWords(x).filter(w => L2.has(w)).length]).sort((a, b) => b[1] - a[1]).map(a => a[0]); }
+      let c = null;
+      for (const x of ok) { if (await faceSeen(x)) { used.add(x.id); continue; } c = x; break; }
       if (c) { used.add(c.id); return c; }
       if (P.done) return null;
       P.pg++; let r = [];
@@ -3248,9 +3293,9 @@ async function matchClips(prog) {
   for (let i = 0; i < plan.length; i++) {
     prog(i, plan.length);
     const ln = plan[i].learned;
-    let c = ln && ln.sameVerse && !used.has(ln.clip.id) ? ln.clip : null;      // the same verse again: your exact clip
+    let c = ln && ln.sameVerse && !used.has(ln.clip.id) && clipAllowed(ln.clip) ? ln.clip : null;      // the same verse again: your exact clip
     if (ln && !c) used.add(ln.clip.id);                                          // elsewhere: one like it, not the same one
-    if (!c) c = (learn().pick[plan[i].theme] || []).find(x => !used.has(x.id));  // your own choice for this theme
+    if (!c) c = (learn().pick[plan[i].theme] || []).find(x => !used.has(x.id) && clipAllowed(x));  // your own choice for this theme
     if (c) used.add(c.id);
     if (!c) for (const q of plan[i].qs) { c = await take(q, ln && ln.tags); if (c) break; }
     if (!c) for (const q of CALM) { c = await take(q); if (c) break; }      // nothing found: any calm clip
@@ -3296,7 +3341,7 @@ async function searchApi(src, q, pg) {
   if (SEARCH_CACHE[url]) return SEARCH_CACHE[url];
   for (let attempt = 0; ; attempt++) {                       // Pixabay sometimes says 429 (too many requests): wait and try again
     const r = await fetch(url); let j = {}; try { j = await r.json(); } catch (e) {}
-    if (r.ok) return SEARCH_CACHE[url] = j.results || [];
+    if (r.ok) return SEARCH_CACHE[url] = (j.results || []).filter(c => c && clipAllowed(c));
     const busy = r.status === 429 || /\b429\b/.test(j.error || '');
     if (busy && attempt < 2) { await new Promise(res => setTimeout(res, 2500 * (attempt + 1))); continue; }
     if (busy) throw new Error('Pixabay tar emot för många sökningar just nu. Vänta en minut och försök igen.');
@@ -3312,9 +3357,16 @@ async function search(more) {
 }
 function renderResults() {
   $('#results').innerHTML = results.map((c, i) => { const k = selected.findIndex(s => s.id === c.id);
-    return `<div class="thumb${k >= 0 ? ' on' : ''}" data-i="${i}"><img loading="lazy" src="${esc(c.thumb)}" alt="">${k >= 0 ? `<b>${k + 1}</b>` : ''}<small>${esc(c.author)} · ${esc(c.src)}</small></div>`; }).join('');
+    const arm = k >= 0 && ARMED && ARMED.i === k && ARMED.until > Date.now();
+    return `<div class="thumb${k >= 0 ? ' on' : ''}${arm ? ' armed' : ''}" data-i="${i}"><img loading="lazy" src="${esc(c.thumb)}" alt="">${k >= 0 ? `<b>${k + 1}</b>` : ''}${k >= 0 ? `<span class="tb"><button data-a="swap" aria-label="Byt klipp ${k + 1}">⟳ Byt</button><button data-a="del" aria-label="Ta bort klipp ${k + 1}">✕</button></span>` : ''}<small>${esc(c.author)} · ${esc(c.src)}</small></div>`; }).join('');
 }
 $('#results').onclick = e => { const el = e.target.closest('.thumb'); if (!el) return; const c = results[+el.dataset.i];
+  const k = selected.findIndex(s => s.id === c.id), a = e.target.closest('button') && e.target.closest('button').dataset.a;
+  if (k >= 0 && a === 'swap') return swapClip(k);
+  if (k >= 0 && a === 'del') { banClip(c); return toggleClip(c); }
+  if (k >= 0) {                   // a chosen clip: mark it, then the next clip you tap or search for takes its place
+    ARMED = {i: k, theme: c.theme || '', until: Date.now() + 120000}; renderMine(); renderResults();
+    $('#q').focus(); return toast(`Byt klipp ${k + 1}: sök på något och tryck på klippet du vill ha, så hamnar det på plats ${k + 1}. ⟳ Byt hämtar ett åt dig, ✕ tar bort det.`, 8000); }
   // right after ⟳: the clip you tap takes that place, and is remembered for that theme
   if (ARMED && ARMED.until > Date.now() && ARMED.i < selected.length && !selected.some(s => s.id === c.id)) {
     const a = ARMED; ARMED = null; banClip(putClip(a.i, Object.assign({}, c, {theme: a.theme, qs: selected[a.i].qs})));
@@ -3345,7 +3397,8 @@ function renderMine() {
   if (ARMED && (ARMED.until < Date.now() || ARMED.i >= selected.length)) ARMED = null;
   $('#mine').innerHTML = selected.map((c, i) => {
     const lab = segLabel(i, selected.length);
-    return `<div class="mc${ARMED && ARMED.i === i ? ' armed' : ''}" data-i="${i}"><div class="ph"><img src="${esc(c.thumb)}" alt=""><b>${i + 1}</b>${lab ? `<i>${lab}</i>` : ''}</div>
+    const bad = !clipAllowed(c);
+    return `<div class="mc${ARMED && ARMED.i === i ? ' armed' : ''}${bad ? ' bad' : ''}" data-i="${i}"><div class="ph"><img src="${esc(c.thumb)}" alt=""><b>${i + 1}</b>${bad ? '<i>⚠ Inte tillåtet, byt</i>' : lab ? `<i>${lab}</i>` : ''}</div>
       <button class="x" data-a="del" aria-label="Ta bort klipp ${i + 1}">✕</button>
       <div class="mv"><button data-a="l" aria-label="Flytta klipp ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="swap" aria-label="Byt klipp ${i + 1} mot ett annat med samma motiv">⟳</button><button data-a="r" aria-label="Flytta klipp ${i + 1} framåt"${i < selected.length - 1 ? '' : ' disabled'}>▶</button></div></div>`;
   }).join('');
@@ -3412,10 +3465,11 @@ async function swapClip(i) {
   const theme = old.theme || ($('#q').value.trim() || suggestions()[0]), qs = old.qs || [theme];
   const used = new Set([...learn().ban, ...selected.map(c => c.id)]);
   toast('Hämtar ett annat klipp…', 2500);
-  let c = (learn().pick[theme] || []).find(x => !used.has(x.id)) || null;
+  let c = (learn().pick[theme] || []).find(x => !used.has(x.id) && clipAllowed(x)) || null;
   for (let pg = 1; !c && pg <= 4; pg++) for (const q of qs) {
     let r = []; try { r = await searchApi($('#src').value, q, pg); } catch (e) { return toast(e.message, 6000); }
-    c = r.find(x => x && x.url && !used.has(x.id) && faceFree(x)); if (c) break;
+    for (const x of r) { if (!x || !x.url || used.has(x.id) || !faceFree(x)) continue; if (await faceSeen(x)) { used.add(x.id); continue; } c = x; break; }
+    if (c) break;
   }
   if (!c) return toast('Hittade inget annat klipp med samma motiv. Sök själv och tryck på ett klipp.', 7000);
   putClip(i, Object.assign({}, c, {theme, qs}));
@@ -3505,7 +3559,11 @@ $('#btnAuto').onclick = async () => {
     for (let pg = 1; pg <= 4 && keep.length + add.length < need; pg++) {
       let res = [];
       try { res = await searchApi($('#src').value, theme, pg); } catch (e) { errs = e.message; break; }
-      res.filter(c => c && c.url && !have.has(c.id) && faceFree(c) && !learn().ban.includes(c.id)).forEach(c => { if (keep.length + add.length < need) { have.add(c.id); add.push(c); } });
+      for (const c of res) {
+        if (keep.length + add.length >= need) break;
+        if (!c || !c.url || have.has(c.id) || !faceFree(c) || learn().ban.includes(c.id)) continue;
+        have.add(c.id); if (!(await faceSeen(c))) add.push(c);
+      }
       if (res.length < 10) break;                          // no more pages
       await new Promise(r => setTimeout(r, 400));
     }
@@ -4264,6 +4322,8 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-21', [
+    'Klipp med kvinnor, kors, kyrkor, tempel, statyer och liknande, eller alkohol, musik och dans visas inte längre, varken när du söker eller när appen väljer. Appen tittar också på klippets bild och hoppar över klipp där ett ansikte syns.',
+    'Byta klipp själv: i listan med klipp har de valda klippen nu ⟳ Byt och ✕. Tryck på ett valt klipp, sök och tryck på det nya, så hamnar det på samma plats.',
     'Klipp som väljs åt dig: en man eller kvinna i bild godkänns bara bakifrån, som siluett, skugga, spegling eller ovanifrån. "Ber med händerna" räcker inte längre, eftersom ansiktet då ofta syns.',
     'Nytt under Text: "En rad arabiska och en rad översättning". Högst 4 ord per sida, och översättningen delas där meningen bryts och skrivs på en rad i en smal stil.',
     'Synken klarar nu när qarin läser om hela verser, som i tarawih (till exempel 30, 31, 32 och sedan 30 igen): verserna visas igen i den ordning de läses.',
