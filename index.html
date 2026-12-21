@@ -1421,7 +1421,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-21d';
+const APP_VER = '2026-12-21e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3208,7 +3208,10 @@ async function faceSeen(c) {
 async function clipOk(c) { return faceFree(c) && !(await faceSeen(c)); }
 // what you taught it: clips you threw out are never used again, and a clip you chose yourself for a theme comes first next time
 function learn() { S.matchLearn = S.matchLearn || {ban: [], pick: {}}; return S.matchLearn; }
-function banClip(c) { if (!c) return; const L = learn(); if (!L.ban.includes(c.id)) { L.ban.push(c.id); if (L.ban.length > 400) L.ban.shift(); } save(); }
+function banClip(c) { if (!c) return; const L = learn(); if (!L.ban.includes(c.id)) { L.ban.push(c.id); if (L.ban.length > 400) L.ban.shift(); }
+  // a clip thrown out is also forgotten as a choice, so the matching never brings it back
+  Object.keys(L.pick || {}).forEach(k => { L.pick[k] = L.pick[k].filter(x => x.id !== c.id); });
+  if (L.links) L.links = L.links.filter(x => x.clip.id !== c.id); save(); }
 function pickClip(theme, c) { if (!theme || !c) return; const L = learn(), list = (L.pick[theme] = (L.pick[theme] || []).filter(x => x.id !== c.id));
   list.unshift({id: c.id, src: c.src, thumb: c.thumb, url: c.url, author: c.author, page: c.page}); list.length = Math.min(list.length, 8);
   L.ban = L.ban.filter(x => x !== c.id); save(); }
@@ -3293,9 +3296,11 @@ async function matchClips(prog) {
   for (let i = 0; i < plan.length; i++) {
     prog(i, plan.length);
     const ln = plan[i].learned;
-    let c = ln && ln.sameVerse && !used.has(ln.clip.id) && clipAllowed(ln.clip) ? ln.clip : null;      // the same verse again: your exact clip
+    let c = ln && ln.sameVerse && !used.has(ln.clip.id) ? ln.clip : null;      // the same verse again: your exact clip
     if (ln && !c) used.add(ln.clip.id);                                          // elsewhere: one like it, not the same one
-    if (!c) c = (learn().pick[plan[i].theme] || []).find(x => !used.has(x.id) && clipAllowed(x));  // your own choice for this theme
+    if (c && !(await clipOk(c))) { used.add(c.id); banClip(c); c = null; }     // learned before the rules: forgotten now
+    if (!c) for (const x of (learn().pick[plan[i].theme] || []).slice()) {     // your own choice for this theme
+      if (used.has(x.id)) continue; if (await clipOk(x)) { c = x; break; } used.add(x.id); banClip(x); }
     if (c) used.add(c.id);
     if (!c) for (const q of plan[i].qs) { c = await take(q, ln && ln.tags); if (c) break; }
     if (!c) for (const q of CALM) { c = await take(q); if (c) break; }      // nothing found: any calm clip
@@ -3397,11 +3402,19 @@ function renderMine() {
   if (ARMED && (ARMED.until < Date.now() || ARMED.i >= selected.length)) ARMED = null;
   $('#mine').innerHTML = selected.map((c, i) => {
     const lab = segLabel(i, selected.length);
-    const bad = !clipAllowed(c);
+    const bad = !clipAllowed(c) || FACE_SEEN.get(c.id) === true;
     return `<div class="mc${ARMED && ARMED.i === i ? ' armed' : ''}${bad ? ' bad' : ''}" data-i="${i}"><div class="ph"><img src="${esc(c.thumb)}" alt=""><b>${i + 1}</b>${bad ? '<i>⚠ Inte tillåtet, byt</i>' : lab ? `<i>${lab}</i>` : ''}</div>
       <button class="x" data-a="del" aria-label="Ta bort klipp ${i + 1}">✕</button>
       <div class="mv"><button data-a="l" aria-label="Flytta klipp ${i + 1} bakåt"${i ? '' : ' disabled'}>◀</button><button data-a="swap" aria-label="Byt klipp ${i + 1} mot ett annat med samma motiv">⟳</button><button data-a="r" aria-label="Flytta klipp ${i + 1} framåt"${i < selected.length - 1 ? '' : ' disabled'}>▶</button></div></div>`;
-  }).join('');
+  }).join('');  checkMine();
+}
+// the chosen clips are looked at for faces in the background; one found is marked red so you can swap it
+let MINE_CHECK = false;
+async function checkMine() {
+  if (MINE_CHECK) return; MINE_CHECK = true; let found = false;
+  try { for (const c of selected.slice()) if (!FACE_SEEN.has(c.id) && await faceSeen(c)) found = true; }
+  finally { MINE_CHECK = false; }
+  if (found) { renderMine(); toast('Ett eller flera klipp visar ett ansikte och är markerade med rött. Byt dem med ⟳.', 7000); }
 }
 function moveClip(a, b) {
   if (a === b || a < 0 || b < 0 || a >= selected.length || b >= selected.length) return;
@@ -3465,7 +3478,8 @@ async function swapClip(i) {
   const theme = old.theme || ($('#q').value.trim() || suggestions()[0]), qs = old.qs || [theme];
   const used = new Set([...learn().ban, ...selected.map(c => c.id)]);
   toast('Hämtar ett annat klipp…', 2500);
-  let c = (learn().pick[theme] || []).find(x => !used.has(x.id) && clipAllowed(x)) || null;
+  let c = null;
+  for (const x of (learn().pick[theme] || []).slice()) { if (used.has(x.id)) continue; if (await clipOk(x)) { c = x; break; } used.add(x.id); banClip(x); }
   for (let pg = 1; !c && pg <= 4; pg++) for (const q of qs) {
     let r = []; try { r = await searchApi($('#src').value, q, pg); } catch (e) { return toast(e.message, 6000); }
     for (const x of r) { if (!x || !x.url || used.has(x.id) || !faceFree(x)) continue; if (await faceSeen(x)) { used.add(x.id); continue; } c = x; break; }
@@ -4322,6 +4336,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-21', [
+    'Klipp som appen lärt sig tidigare men som visar ett ansikte eller inte är tillåtna glöms nu bort och kommer inte tillbaka vid Matcha. Valda klipp med ansikte markeras med rött.',
     'Klipp med kvinnor, kors, kyrkor, tempel, statyer och liknande, eller alkohol, musik och dans visas inte längre, varken när du söker eller när appen väljer. Appen tittar också på klippets bild och hoppar över klipp där ett ansikte syns.',
     'Byta klipp själv: i listan med klipp har de valda klippen nu ⟳ Byt och ✕. Tryck på ett valt klipp, sök och tryck på det nya, så hamnar det på samma plats.',
     'Klipp som väljs åt dig: en man eller kvinna i bild godkänns bara bakifrån, som siluett, skugga, spegling eller ovanifrån. "Ber med händerna" räcker inte längre, eftersom ansiktet då ofta syns.',
