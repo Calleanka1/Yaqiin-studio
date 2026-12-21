@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Reem+Kufi:wght@500&family=Noto+Naskh+Arabic:wght@500&family=Lateef&family=Aref+Ruqaa&family=Noto+Kufi+Arabic:wght@500&family=Noto+Nastaliq+Urdu&family=Inter:wght@400;600;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Reem+Kufi:wght@500&family=Noto+Naskh+Arabic:wght@500&family=Lateef&family=Aref+Ruqaa&family=Noto+Kufi+Arabic:wght@500&family=Noto+Nastaliq+Urdu&family=Inter:wght@400;600;800&family=Roboto+Condensed:wght@600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <style>
 @font-face{font-family:'Uthmanic Hafs';src:url('https://cdn.jsdelivr.net/gh/thetruetruth/quran-data-kfgqpc@main/hafs/font/hafs.18.woff2') format('woff2');font-display:swap}
 @font-face{font-family:'Uthman Taha Naskh';src:url('https://cdn.jsdelivr.net/gh/mustafa0x/qpc-fonts@f93bf5f3/various-woff2/UthmanTN1%20Ver10.woff2') format('woff2');font-display:swap}
@@ -379,6 +379,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <button class="chip on" data-v="center">Mitten</button>
     <button class="chip" data-v="bottom">Nertill</button>
   </div>
+  <div class="switch"><span>En rad arabiska och en rad översättning</span><input type="checkbox" id="oneLine"></div>
+  <p class="note" style="margin-top:-4px">Högst 4 ord per sida. Översättningen delas där meningen bryts, så att raden hör ihop med arabiskan, och skrivs i en smal stil på en rad.</p>
   <label class="f">Max ord per sida (långa verser delas upp)</label>
   <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
     <label class="f">Färg på detaljerna</label>
@@ -697,7 +699,7 @@ const FONTS = [
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
 const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
   template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
-  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, trSize:1, trColor:'', coverBg:'video', coverBlur:0, coverClip:0, coverAt:0.15, coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
+  favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, trSize:1, trColor:'', oneLine:false, coverBg:'video', coverBlur:0, coverClip:0, coverAt:0.15, coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || localStorage.getItem('ayat-studio') || '{}')); } catch (e) {}
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
@@ -901,7 +903,10 @@ function trBoxUpd() {
 $('#trColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.trColor = b.dataset.v; save(); trBoxUpd(); draw0(); };
 $('#trPick').addEventListener('input', () => { S.trColor = $('#trPick').value; save(); trBoxUpd(); draw0(); });
 trBoxUpd();
-bindInput('wpp', 'wpp', v => v, rebuildAndDraw);
+// the narrow translation type is fetched the first time it is needed, then the text is drawn again with it
+const condReady = () => document.fonts && document.fonts.load('600 24px "Roboto Condensed"').then(() => { TXL.clear(); draw0(); }).catch(() => {});
+bindInput('wpp', 'wpp', v => v, rebuildAndDraw); bindInput('oneLine', 'oneLine', null, () => { rebuildAndDraw(); if (S.oneLine) condReady(); });
+if (S.oneLine) setTimeout(condReady, 500);
 bindInput('showSurah', 'showSurah', null, draw0); bindInput('aiSync', 'aiSync', null, () => { W2Q_SYNC = null; AUDIO = []; }); chips('mark', 'mark', draw0);
 bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
 bindInput('worker', 'worker', null, () => { $('#noWorker').style.display = S.worker ? 'none' : 'block'; });
@@ -1413,7 +1418,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-21';
+const APP_VER = '2026-12-21b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2203,14 +2208,22 @@ $('#audioFile').onchange = async e => {
 
 // ---------------- timeline ----------------
 function splitPages(v) {
-  const w = v.ar.split(/\s+/).filter(Boolean);
-  const pages = Math.max(1, Math.ceil(w.length / S.wpp));
+  const w = v.ar.split(/\s+/).filter(Boolean), wpp = S.oneLine ? Math.min(4, S.wpp) : S.wpp;
+  const pages = Math.max(1, Math.ceil(w.length / wpp));
   const per = Math.ceil(w.length / pages);
   const out = [];
   for (let i = 0; i < pages; i++) out.push(w.slice(i * per, (i + 1) * per).join(' '));
-  const tw = (v.tr || '').split(/\s+/).filter(Boolean), tper = Math.ceil(tw.length / pages);
+  const tw = (v.tr || '').split(/\s+/).filter(Boolean);
   if (tw.length && v.cutA) tw[0] = '…' + tw[0]; if (tw.length && v.cutB) tw[tw.length - 1] += ' …';
-  return out.map((ar, i) => ({ar, tr: tw.slice(i * tper, (i + 1) * tper).join(' '), num: v.n, last: i === pages - 1}));
+  // where each page's translation ends: in step with the Arabic words, moved to the nearest break in the sentence
+  // (a comma, a full stop, a colon …) within two words, so a line reads as one piece
+  const cuts = [0]; let doneAr = 0;
+  out.forEach((ar, i) => { if (i === out.length - 1) { cuts.push(tw.length); return; }
+    doneAr += ar.split(' ').length; let c = Math.round(tw.length * doneAr / w.length), best = c, bs = 9;
+    for (let d = -2; d <= 2; d++) { const k = c + d; if (k <= cuts[cuts.length - 1] || k >= tw.length) continue;
+      const brk = /[,.;:!?»”")\]]$/.test(tw[k - 1]) ? 0 : 3, sc = brk + Math.abs(d); if (sc < bs) { bs = sc; best = k; } }
+    cuts.push(Math.max(cuts[cuts.length - 1] + (tw.length > out.length ? 1 : 0), Math.min(best, tw.length))); });
+  return out.map((ar, i) => ({ar, tr: tw.slice(cuts[i], cuts[i + 1]).join(' '), num: v.n, last: i === pages - 1}));
 }
 const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && /^(w2q|qc):/.test(String(S.reciter)) ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
 function buildTimeline() {
@@ -2925,7 +2938,7 @@ function overlayLayer(T) {
   OVL = {key, cv: cv2}; return cv2;
 }
 function textLayer(p, T, hw = -1) {
-  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw, S.hlColor, S.hlGlow, S.trSize, S.trColor].join('|');
+  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw, S.hlColor, S.hlGlow, S.trSize, S.trColor, S.oneLine].join('|');
   const hit = TXL.get(key); if (hit) return hit;
   const u = Math.min(W, H) / 720, mg = document.createElement('canvas').getContext('2d');
   let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
@@ -2942,9 +2955,16 @@ function textLayer(p, T, hw = -1) {
   const wrapW = (text, maxW) => balancedWrap(text, maxW, x => mg.measureText(x).width);
   let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size) * (+S.trSize || 1)), tlh, blockH;
   const maxH = H * (T.bars ? 0.56 : 0.62);
+  const TRF = S.oneLine ? '600 {}px "Roboto Condensed", Inter, sans-serif' : '{}px Inter, sans-serif', trFont = n => TRF.replace('{}', n);
+  if (S.oneLine) {                           // one line of Arabic: smaller type rather than a second line
+    mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; const wa = mg.measureText(ar).width;
+    if (wa > W * 0.88) fs = Math.max(Math.round(fs * 0.55), Math.floor(fs * W * 0.88 / wa));
+    if (p.tr && S.tr !== 'none') { tfs = Math.round(tfs * 1.12); mg.direction = 'ltr'; mg.font = trFont(tfs); const wt = mg.measureText(p.tr).width;
+      if (wt > W * 0.88) tfs = Math.max(Math.round(tfs * 0.6), Math.floor(tfs * W * 0.88 / wt)); }
+  }
   for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
-    mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; lines = wrapW(ar, W * 0.84); lh = fs * F[2];
-    trLines = []; if (p.tr && S.tr !== 'none') { mg.font = `${tfs}px Inter, sans-serif`; mg.direction = 'ltr'; trLines = wrapW(p.tr, W * 0.8); }
+    mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; lines = S.oneLine && mg.measureText(ar).width <= W * 0.9 ? [ar] : wrapW(ar, W * 0.84); lh = fs * F[2];
+    trLines = []; if (p.tr && S.tr !== 'none') { mg.font = trFont(tfs); mg.direction = 'ltr'; trLines = S.oneLine && mg.measureText(p.tr).width <= W * 0.9 ? [p.tr] : wrapW(p.tr, W * (S.oneLine ? 0.88 : 0.8)); }
     tlh = tfs * 1.4; blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
     if (blockH <= maxH) break; fs = Math.round(fs * 0.9); tfs = Math.max(Math.round(16 * u), Math.round(tfs * 0.92));
   }
@@ -2972,7 +2992,7 @@ function textLayer(p, T, hw = -1) {
         drawTok(w, x, y, S.hlWord && m === hw ? (S.hlColor || T.hl) : lineCol); m++; }); });
     g.textAlign = 'center'; }
   if (trLines.length) {
-    g.direction = 'ltr'; g.font = `${tfs}px Inter, sans-serif`; g.fillStyle = S.trColor === 'acc' ? (S.hlColor || T.hl) : (S.trColor || T.tr); g.shadowBlur = 10 * u;
+    g.direction = 'ltr'; g.font = trFont(tfs); g.fillStyle = S.trColor === 'acc' ? (S.hlColor || T.hl) : (S.trColor || T.tr); g.shadowBlur = 10 * u;
     const ty = pad + lines.length * lh + 30 * u;
     trLines.forEach((l, i) => g.fillText(l, W / 2, ty + tlh * (i + 0.8)));
   }
@@ -3819,7 +3839,7 @@ function deliver(blob) {
 }
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
-const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'hlWord', 'hlColor', 'hlGlow', 'trSize', 'trColor', 'showSurah', 'mark', 'showReciter',
+const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'oneLine', 'hlWord', 'hlColor', 'hlGlow', 'trSize', 'trColor', 'showSurah', 'mark', 'showReciter',
   'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'coverBlur', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
@@ -4242,6 +4262,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-21', [
+    'Nytt under Text: "En rad arabiska och en rad översättning". Högst 4 ord per sida, och översättningen delas där meningen bryts och skrivs på en rad i en smal stil.',
     'Synken klarar nu när qarin läser om hela verser, som i tarawih (till exempel 30, 31, 32 och sedan 30 igen): verserna visas igen i den ordning de läses.',
   ]],
   ['2026-12-20', [
