@@ -1418,7 +1418,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-21b';
+const APP_VER = '2026-12-21c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3157,7 +3157,9 @@ function faceFree(c) {
   const w = clipWords(c); if (!w.trim()) return true;          // nothing known about the clip
   if (FACE_HARD.test(w) && !ANGLE_STRONG.test(w)) return false; // a face, unless only as a silhouette, shadow, reflection or from behind
   if (FACE_SOFT.test(w) && !ANGLE_ANY.test(w)) return false;
-  if (PERSON_W.test(w) && !ANGLE_ANY.test(w)) return false;    // a person shown openly
+  // a named person (man, woman …) only from behind, as a silhouette, shadow or reflection, from above, or in POV.
+  // "hands" or "feet" alone are fine, but "woman praying hands" usually shows her face too, so it is not enough then.
+  if (PERSON_W.test(w) && !/\b(silhouette|silhouettes|shadow|shadows|reflection|reflections|mirror|behind|back|rear|backside|shoulder|pov|aerial|drone|overhead|top|above|crowd)\b/.test(w)) return false;
   return true;
 }
 // what you taught it: clips you threw out are never used again, and a clip you chose yourself for a theme comes first next time
@@ -4262,6 +4264,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-21', [
+    'Klipp som väljs åt dig: en man eller kvinna i bild godkänns bara bakifrån, som siluett, skugga, spegling eller ovanifrån. "Ber med händerna" räcker inte längre, eftersom ansiktet då ofta syns.',
     'Nytt under Text: "En rad arabiska och en rad översättning". Högst 4 ord per sida, och översättningen delas där meningen bryts och skrivs på en rad i en smal stil.',
     'Synken klarar nu när qarin läser om hela verser, som i tarawih (till exempel 30, 31, 32 och sedan 30 igen): verserna visas igen i den ordning de läses.',
   ]],
