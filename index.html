@@ -1421,7 +1421,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-21e';
+const APP_VER = '2026-12-21f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2025,6 +2025,14 @@ async function upAlign(a, b, say, norep) {
   return {bounds, wt, conf: W.map(row => row.map(w => w ? w[2] : 0)), flag, unsure, words: flat.length, cut};
 }
 // Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
+// One sync at a time: when the file is chosen the app starts by itself, and a tap on a sync button meanwhile
+// used to start a second run on top of it; the two changed the verses under each other and the last one to finish won.
+let SYNC_BUSY = false;
+async function syncOnce(detect) {
+  if (SYNC_BUSY) { toast('Synken pågår redan – vänta tills den är klar.', 4000); return; }
+  SYNC_BUSY = true;
+  try { if (!detect || await detectVerses()) await upSync(); } finally { SYNC_BUSY = false; }
+}
 async function upSync() {
   if (!uploadBuf) return toast('Välj en ljudfil först.');
   const btn = $('#btnUpSync'), old = btn.textContent; btn.disabled = true; btn.textContent = 'Letar efter verserna…';
@@ -2074,7 +2082,8 @@ async function upSync() {
         }
       } catch (e) { exact = null; dlog('ctc failed', String(e)); }
     }
-    if (!exact && S.aiSync !== false) {
+    const inOrder = VERSES.every((v, i) => !i || v.n === VERSES[i - 1].n + 1);
+    if (!exact && S.aiSync !== false && inOrder) {
       try {
         const r = await asrRefine(fit.buf, P, bounds.map(b => b - fit.w0), S.from, (txt, k) => { btn.textContent = txt; });
         r.forEach((t, i) => { if (t == null) return; const p = snap(t); bounds[i] = fit.w0 + (p && i === r.length - 1 ? Math.min(p.e, p.s + 0.3) : t); ai++; });
@@ -2086,18 +2095,18 @@ async function upSync() {
     $('#trimA').value = trimA; $('#trimB').value = trimB;
     $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
     AUDIO = []; buildTimeline(); draw0();
-    if (!exact && S.aiSync !== false) try { await upPagesAI(fit.P, t => { btn.textContent = t; }); } catch (e) { dlog('pages ai failed', String(e)); }
+    if (!exact && S.aiSync !== false && inOrder) try { await upPagesAI(fit.P, t => { btn.textContent = t; }); } catch (e) { dlog('pages ai failed', String(e)); }
     if (exact) toast(exact.unsure ? `Klart! Varje ord är synkat. ${exact.unsure} ord är värda att lyssna på – se "Kolla synken".` : 'Klart! Varje ord är synkat med reciteringen.', 6000); else
     toast(clip && !ai && VERSES.length > 1 ? 'Klippet är inläst. Versgränserna är uppskattade – lyssna och finjustera vid behov.' : clip ? 'Klippet är inläst och texten följer reciteringen.' : !ai && fit.score / fit.cnt < 0.45 ? 'Verserna hittade, men lite osäkert – lyssna och finjustera start/slut.' : 'Verserna hittade! Lyssna på urklippet och finjustera vid behov.', 6000);
   } catch (e) { toast('Kunde inte hitta verserna automatiskt: ' + (e.message || e), 6000); }
   btn.disabled = false; btn.textContent = old;
 }
-$('#btnUpSync').onclick = () => upSync();
+$('#btnUpSync').onclick = () => syncOnce(false);
 if (DBG && /[?&]detect=/.test(location.search)) setTimeout(async () => {     // test only: ?debug&detect=<audio url>
   try { const u = decodeURIComponent(location.search.match(/[?&]detect=([^&]+)/)[1]); S.audioMode = 'upload'; showAudioMode();
     uploadBuf = await decode(await (await fetchAny(u)).arrayBuffer()); UP_FILE = 'test|' + u; setupTrim(); dlog('detect test file', uploadBuf.duration.toFixed(1));
-    if (await detectVerses()) await upSync(); dlog('detect test done', S.surah, S.from, S.to, JSON.stringify(TIMELINE.map(p => [+p.start.toFixed(1), +p.end.toFixed(1)]))); } catch (e) { dlog('detect test error', String(e)); } }, 2500);
-$('#btnDetect').onclick = async () => { if (!uploadBuf) return toast('Välj en ljudfil först.'); if (await detectVerses()) await upSync(); };
+    await syncOnce(true); dlog('detect test done', S.surah, S.from, S.to, JSON.stringify(TIMELINE.map(p => [+p.start.toFixed(1), +p.end.toFixed(1)]))); } catch (e) { dlog('detect test error', String(e)); } }, 2500);
+$('#btnDetect').onclick = async () => { if (!uploadBuf) return toast('Välj en ljudfil först.'); await syncOnce(true); };
 // ---------- Recognise which surah and verses an uploaded clip contains: the AI listens to the start and the end,
 // and the heard text is looked up in the whole Quran.
 let QPLAIN = null;
@@ -2206,7 +2215,7 @@ $('#audioFile').onchange = async e => {
   try { uploadBuf = await decode(await f.arrayBuffer()); UP_FILE = f.name + '|' + f.size; UP_SYNC = null; setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
   catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); return; }
   // a short clip: the AI works out the surah and verses itself, then finds them in the audio
-  if (S.autoDetect !== false && uploadBuf.duration <= 900 && await detectVerses()) await upSync();
+  if (S.autoDetect !== false && uploadBuf.duration <= 900) await syncOnce(true);
 };
 
 // ---------------- timeline ----------------
@@ -4336,6 +4345,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-21', [
+    'Synken i slutet av klipp där imamen läser om verser blev fel när synken startade två gånger samtidigt (automatiskt och med knappen). Nu körs bara en synk åt gången.',
     'Klipp som appen lärt sig tidigare men som visar ett ansikte eller inte är tillåtna glöms nu bort och kommer inte tillbaka vid Matcha. Valda klipp med ansikte markeras med rött.',
     'Klipp med kvinnor, kors, kyrkor, tempel, statyer och liknande, eller alkohol, musik och dans visas inte längre, varken när du söker eller när appen väljer. Appen tittar också på klippets bild och hoppar över klipp där ett ansikte syns.',
     'Byta klipp själv: i listan med klipp har de valda klippen nu ⟳ Byt och ✕. Tryck på ett valt klipp, sök och tryck på det nya, så hamnar det på samma plats.',
