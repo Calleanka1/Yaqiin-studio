@@ -1456,7 +1456,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-22f';
+const APP_VER = '2026-12-23';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3617,10 +3617,11 @@ function detachVid(v) {
   if (!v._att) return; v._att = null; clipPause(v); v.removeAttribute('src'); v.load();
   if (v._twin) { v._twin.removeAttribute('src'); v._twin.load(); v._twin = null; } v._on = v;   // never keep pointing at a released twin
 }
+let KEEP = null;                 // clips that must stay loaded whatever is drawn meanwhile (the clip a chosen start begins with)
 function clipWindow(cur) {
   const n = videos.length; if (!n) return; cur = cur >= 0 ? cur : 0;
   videos.forEach((v, i) => { const ahead = (i - cur + n) % n;
-    if (n <= WARM + 1 || ahead <= 2 || i === prevClip) attachVid(v); else detachVid(v); });
+    if (n <= WARM + 1 || ahead <= 2 || i === prevClip || (KEEP && KEEP.has(v))) attachVid(v); else detachVid(v); });
 }
 const warmClips = clipWindow;
 const firstMedia = () => media().filter((v, i) => v.tagName === 'IMG' || i < WARM);
@@ -3783,6 +3784,14 @@ async function run(record) {
 }
 async function run2(record) {
   try { await prepare(); } catch (e) { status(''); toast(e.message || String(e), 6000); return; }
+  // where it starts: the chosen start (⟦ Börja här), or for the preview where it was paused, and the clip shown there.
+  // Before, only the first clips were readied, so a start later in the video showed the dark background until that clip loaded.
+  xrShow(); const E = xrB(); let O = xrA();
+  if (!record && SEEK_T > O + 0.2 && SEEK_T < E - 0.8) O = SEEK_T;
+  const startMedia = () => { const M = media(); if (!M.length) return [];
+    const dur = Math.max(0.3, +S.transDur || 0.8), q = (S.transPause !== false ? pageAt(O + dur * 0.85) : null) || pageAt(O);
+    const i = ((q ? (S.clipEvery === 'verse' ? q.vi : q.idx) : 0) % M.length + M.length) % M.length;
+    return {i, list: [...new Set([M[i], M[(i + 1) % M.length]])]}; };
   // Pixabay clips are downloaded once before playing (the preview too): streamed over a phone connection they stop to
   // load in the middle and the picture stands still. After the first time it starts at once.
   if (S.bgMode === 'clips' && selected.length) {
@@ -3790,11 +3799,17 @@ async function run2(record) {
     status(''); if (failed) toast(`${failed} klipp gick inte att ladda ner. Där används den inbyggda bakgrunden.`, 6000);
     curClip = -1; prevClip = -1; clipWindow(0);
   }
+  if (O > 0.05 && media().length) {             // the clip at the start is loaded before the clock starts
+    KEEP = new Set(startMedia().list);
+    if (media() === videos) clipWindow(startMedia().i);
+    status('Laddar bakgrunden…', 0.9);
+    await Promise.all(startMedia().list.map(v => v.tagName === 'IMG' ? 0 : mediaReady(v))); status('');
+  }
   const c = await ensureCtx();
   const {inp, dest} = graph(c, true);
   media().forEach(clipReset);
   // rewinding a video makes it briefly not drawable; wait for that, otherwise the first frames show the built-in background
-  await Promise.all(firstMedia().filter(v => v.tagName !== 'IMG' && !v.error).map(v => (v.readyState >= 2 && !v.seeking) ? 0 : new Promise(r => {
+  await Promise.all((O > 0.05 ? startMedia().list : firstMedia()).filter(v => v.tagName !== 'IMG' && !v.error).map(v => (v.readyState >= 2 && !v.seeking) ? 0 : new Promise(r => {
     const done = () => { v.removeEventListener('seeked', chk); v.removeEventListener('loadeddata', chk); clearTimeout(to); r(); };
     const chk = () => { if (v.readyState >= 2 && !v.seeking) done(); }, to = setTimeout(done, 4000);
     v.addEventListener('seeked', chk); v.addEventListener('loadeddata', chk); })));
@@ -3819,8 +3834,6 @@ async function run2(record) {
   if (rec) { rec.start(500); await new Promise(r => setTimeout(r, 250)); }
   const t0 = c.currentTime + 0.15;
   // export: the chosen part; preview: from where it was paused (or the chosen start), to the chosen end
-  xrShow(); const E = xrB(); let O = xrA();
-  if (!record && SEEK_T > O + 0.2 && SEEK_T < E - 0.8) O = SEEK_T;
   const fade = c.createGain(); fade.connect(inp);
   // Where the sound stops: the chosen end, or the end of your own file. A clip recorded off a video usually stops in the
   // middle of a word, so the last 1.5 s are always faded out, and a start in the middle of the sound is faded in.
@@ -3837,7 +3850,7 @@ async function run2(record) {
   let raf = 0, stopped = false;
   const btn = record ? $('#btnExport') : $('#btnPlay'), other = record ? $('#btnPlay') : $('#btnExport');
   const label = btn.textContent; btn.textContent = record ? '■ Stoppa' : '■'; other.disabled = true;
-  let finish = async (complete) => {
+  let finish = async (complete) => { KEEP = null;
     if (stopped) return; stopped = true; cancelAnimationFrame(raf);
     srcs.forEach(s => { try { s.stop(); } catch (e) {} }); media().forEach(clipPause);
     btn.textContent = label; other.disabled = false; running = null; status(''); if (lock) lock.release().catch(() => {});
@@ -4467,6 +4480,9 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-23', [
+    'När videon börjar från ⟦ Börja här (eller där du pausade) laddas klippet för den sidan först, så videon börjar med klippet och inte med mörk bakgrund.',
+  ]],
   ['2026-12-22', [
     'Egen ljudfil: rättningar du gjort för hand sparas nu för just den sidindelningen. Gamla rättningar från en annan sidindelning lades förut på de nya sidorna och drog texten flera sekunder för tidigt mot slutet.',
     'Egen ljudfil: sista ordet hörs nu helt, och ljudet efter det tonas ut under en sekund (och in i början), så det inte klipps av mitt i ett ord.',
