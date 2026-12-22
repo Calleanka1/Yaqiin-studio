@@ -1456,7 +1456,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-22d';
+const APP_VER = '2026-12-22e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2054,7 +2054,7 @@ async function upAlign(a, b, say, norep) {
   const wt = W.map((row, i) => { let prev = null; return row.map(w => { const t = w ? w[0] : prev; prev = t; return t; }); });
   wt.forEach((row, i) => { const f = firstOf(i); if (f) for (let j = 0; j < row.length && row[j] == null; j++) row[j] = f[0]; });
   const bounds = []; for (let i = 0; i < n; i++) { const f = firstOf(i); bounds.push(f ? Math.max(a, f[0] - 0.15) : null); }
-  bounds.push(Math.min(b, lastOf(n - 1)[1] + 0.4));
+  bounds.push(Math.min(b, lastOf(n - 1)[1] + 1.0));   // one second after the last word: room to fade out without touching it
   for (let i = 1; i < n; i++) if (bounds[i] == null) bounds[i] = bounds[i - 1] + 0.5;
   // Words worth a listen, measured on test clips: right after the reciter repeated something (sound was skipped), after a long
   // silence, or drawn out far beyond its letters. Unmarked words landed within 0.3 s in 92 % of cases, within 1 s in 98 %.
@@ -3809,6 +3809,10 @@ async function run2(record) {
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   }
   let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  // the cover and the recorder are started first, and only then the clock: before, the sound was already playing
+  // while the cover was being made, so the recording and the sound were out of step
+  if (S.coverInVideo) { try { coverFrame = await coverForVideo(); } catch (e) { coverFrame = null; } }
+  if (rec) { rec.start(500); await new Promise(r => setTimeout(r, 250)); }
   const t0 = c.currentTime + 0.15;
   // export: the chosen part; preview: from where it was paused (or the chosen start), to the chosen end
   xrShow(); const E = xrB(); let O = xrA();
@@ -3817,17 +3821,15 @@ async function run2(record) {
   // Where the sound stops: the chosen end, or the end of your own file. A clip recorded off a video usually stops in the
   // middle of a word, so the last 1.5 s are always faded out, and a start in the middle of the sound is faded in.
   const sndEnd = S.audioMode === 'upload' && AUDIO[0] ? Math.min(E, 0.4 + AUDIO[0].duration) : E;
-  const fin = O > 0.05 ? 0.25 : S.audioMode === 'upload' ? 0.15 : 0, fout = E < TOTAL - 0.05 || S.audioMode === 'upload' ? Math.min(1.5, (sndEnd - O) / 3) : 0;
+  const fin = O > 0.05 ? 0.25 : S.audioMode === 'upload' ? 0.15 : 0, fout = E < TOTAL - 0.05 || S.audioMode === 'upload' ? Math.min(1.0, (sndEnd - O) / 3) : 0;
   fade.gain.setValueAtTime(fin ? 0 : 1, t0); if (fin) fade.gain.linearRampToValueAtTime(1, t0 + fin);
   if (fout > 0) { fade.gain.setValueAtTime(1, t0 + sndEnd - O - fout); fade.gain.linearRampToValueAtTime(0.0001, t0 + sndEnd - O); }
   const srcs = schedule(c, fade, t0, O);
   if (record && (O > 0.05 || E < TOTAL - 0.05)) toast(`Exporterar bara den valda delen, ${Math.round(E - O)} s.`, 4000);
   let coverFrame = null; const COVER_T = 0.3;          // optional: the cover as the first frame of the video
-  if (S.coverInVideo) { try { coverFrame = await coverForVideo(); } catch (e) { coverFrame = null; } }
   const drawCoverFrame = () => { const k = Math.max(W / coverFrame.width, H / coverFrame.height), dw = coverFrame.width * k, dh = coverFrame.height * k;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.drawImage(coverFrame, (W - dw) / 2, (H - dh) / 2, dw, dh); };
   if (coverFrame) drawCoverFrame();
-  if (rec) rec.start(500);
   let raf = 0, stopped = false;
   const btn = record ? $('#btnExport') : $('#btnPlay'), other = record ? $('#btnPlay') : $('#btnExport');
   const label = btn.textContent; btn.textContent = record ? '■ Stoppa' : '■'; other.disabled = true;
@@ -3864,7 +3866,9 @@ async function run2(record) {
     if (!now || now - lastDraw >= 31) { lastDraw = now || 0; if (coverFrame && t - O < COVER_T) drawCoverFrame(); else render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
     if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', (t - O) / Math.max(1, E - O)); }
     if (!loop.u || now - loop.u > 120) { loop.u = now; drawStrip(t); }
-    if (t >= E) { finish(true); return; }
+    if (t >= E) {                       // a recording runs on a moment after the end, so the last sound reaches the file
+      if (record && t < E + 0.8) { raf = requestAnimationFrame(loop); return; }
+      finish(true); return; }
     raf = requestAnimationFrame(loop);
   };
   loop();
@@ -4460,7 +4464,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-22', [
-    'Ljudet tonas nu alltid ut de sista 1,5 sekunderna (och in i början) när du använder en egen ljudfil, så det inte klipps av mitt i ett ord.',
+    'Egen ljudfil: sista ordet hörs nu helt, och ljudet efter det tonas ut under en sekund (och in i början), så det inte klipps av mitt i ett ord.',
     'Egen ljudfil: när klippet börjar eller slutar mitt i en vers visas nu bara översättningen till den del som läses. Förut visades hela versens översättning, så texten under gick inte ihop med arabiskan i början och slutet.',
     'Egen ljudfil: när imamen går tillbaka inne i en vers och läser en del igen visas den sidan igen, med orden markerade när han säger dem. Förut stod sidan efter kvar medan han upprepade.',
     'Välj vad som exporteras medan du lyssnar: tryck ▶, och ⟦ Börja här eller Sluta här ⟧ när du hör stället (eller pausa med ■ först). Appen tar början och slutet på sidan som visas, så videon aldrig börjar eller slutar mitt i ett ord. ✕ tar hela videon igen.',
