@@ -1456,7 +1456,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-22e';
+const APP_VER = '2026-12-22f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2334,7 +2334,11 @@ function buildTimeline() {
 // words after that pause.
 // ---------- Own audio file: sync editor (pages and words moved by hand; saved per file, surah, verses and words per page)
 const UPK = 'yaqiin-upman';
-const upKey = () => [UP_FILE, S.surah, S.from, S.to, S.wpp].join('|');
+// Your own corrections are kept per file AND per page layout: the verses in reading order, their words, and how the
+// pages are cut. Before, the key was only file + verses + words per page, so corrections made when the pages were
+// different (before the verses read again, the cut verses or the one-line mode) were laid on the new pages and pulled
+// the text seconds early, most at the end.
+const upKey = () => [UP_FILE, S.surah, S.from, S.to, S.wpp, S.oneLine ? 1 : 0, VERSES.map(v => v.n + ':' + v.ar.split(/\s+/).filter(Boolean).length).join(',')].join('|');
 function upDB() { try { return JSON.parse(localStorage.getItem(UPK) || '{}'); } catch (e) { return {}; } }
 function upRec() { const r = upDB()[upKey()] || {}; r.p = r.p || {}; r.w = r.w || {}; r.h = r.h || 0; return r; }
 function upPut(r) { const db = upDB(), k = upKey();
@@ -4464,6 +4468,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-22', [
+    'Egen ljudfil: rättningar du gjort för hand sparas nu för just den sidindelningen. Gamla rättningar från en annan sidindelning lades förut på de nya sidorna och drog texten flera sekunder för tidigt mot slutet.',
     'Egen ljudfil: sista ordet hörs nu helt, och ljudet efter det tonas ut under en sekund (och in i början), så det inte klipps av mitt i ett ord.',
     'Egen ljudfil: när klippet börjar eller slutar mitt i en vers visas nu bara översättningen till den del som läses. Förut visades hela versens översättning, så texten under gick inte ihop med arabiskan i början och slutet.',
     'Egen ljudfil: när imamen går tillbaka inne i en vers och läser en del igen visas den sidan igen, med orden markerade när han säger dem. Förut stod sidan efter kvar medan han upprepade.',
