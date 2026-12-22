@@ -1456,7 +1456,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-22c';
+const APP_VER = '2026-12-22d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3814,8 +3814,12 @@ async function run2(record) {
   xrShow(); const E = xrB(); let O = xrA();
   if (!record && SEEK_T > O + 0.2 && SEEK_T < E - 0.8) O = SEEK_T;
   const fade = c.createGain(); fade.connect(inp);
-  if (O > 0.05) { fade.gain.setValueAtTime(0, t0); fade.gain.linearRampToValueAtTime(1, t0 + 0.12); }
-  if (E < TOTAL - 0.05) { fade.gain.setValueAtTime(1, t0 + E - O - 0.3); fade.gain.linearRampToValueAtTime(0, t0 + E - O); }
+  // Where the sound stops: the chosen end, or the end of your own file. A clip recorded off a video usually stops in the
+  // middle of a word, so the last 1.5 s are always faded out, and a start in the middle of the sound is faded in.
+  const sndEnd = S.audioMode === 'upload' && AUDIO[0] ? Math.min(E, 0.4 + AUDIO[0].duration) : E;
+  const fin = O > 0.05 ? 0.25 : S.audioMode === 'upload' ? 0.15 : 0, fout = E < TOTAL - 0.05 || S.audioMode === 'upload' ? Math.min(1.5, (sndEnd - O) / 3) : 0;
+  fade.gain.setValueAtTime(fin ? 0 : 1, t0); if (fin) fade.gain.linearRampToValueAtTime(1, t0 + fin);
+  if (fout > 0) { fade.gain.setValueAtTime(1, t0 + sndEnd - O - fout); fade.gain.linearRampToValueAtTime(0.0001, t0 + sndEnd - O); }
   const srcs = schedule(c, fade, t0, O);
   if (record && (O > 0.05 || E < TOTAL - 0.05)) toast(`Exporterar bara den valda delen, ${Math.round(E - O)} s.`, 4000);
   let coverFrame = null; const COVER_T = 0.3;          // optional: the cover as the first frame of the video
@@ -4456,6 +4460,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-22', [
+    'Ljudet tonas nu alltid ut de sista 1,5 sekunderna (och in i början) när du använder en egen ljudfil, så det inte klipps av mitt i ett ord.',
     'Egen ljudfil: när klippet börjar eller slutar mitt i en vers visas nu bara översättningen till den del som läses. Förut visades hela versens översättning, så texten under gick inte ihop med arabiskan i början och slutet.',
     'Egen ljudfil: när imamen går tillbaka inne i en vers och läser en del igen visas den sidan igen, med orden markerade när han säger dem. Förut stod sidan efter kvar medan han upprepade.',
     'Välj vad som exporteras medan du lyssnar: tryck ▶, och ⟦ Börja här eller Sluta här ⟧ när du hör stället (eller pausa med ■ först). Appen tar början och slutet på sidan som visas, så videon aldrig börjar eller slutar mitt i ett ord. ✕ tar hela videon igen.',
