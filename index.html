@@ -118,7 +118,11 @@ header .t1{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16p
 header .t1 img{height:26px;width:auto}header .t1 b{color:var(--acc)}
 header .t2{font-size:12px;color:var(--mute)}
 header .btn.primary{flex:0 0 auto;min-height:40px;padding:0 16px;border-radius:20px;font-size:14px}
-.transport{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 6px;font-size:12px;color:var(--mute)}
+.transport{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px 16px 6px;font-size:12px;color:var(--mute)}
+.xr{flex-basis:100%;display:flex;align-items:center;gap:8px;margin-top:8px}
+.xr .xrb{height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 13px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.xr .xrb.set{border-color:var(--acc);color:var(--acc)}.xr .xrb.x{padding:0;width:34px}
+#xrInfo{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#xrInfo.on{color:var(--acc)}
 .transport>span{width:96px}.transport>span+button+span{text-align:right}
 .playbtn{width:48px;height:48px;border-radius:24px;border:0;background:var(--ink);color:#0d0c0a;font-size:18px;cursor:pointer;display:grid;place-items:center}
 #strip{display:block;width:calc(100% - 24px);height:64px;margin:0 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
@@ -187,7 +191,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   .kbdh{display:block;font-size:12px;color:var(--mute)}kbd{font:600 11px Inter,sans-serif;border:1px solid #3a352c;border-bottom-width:2px;border-radius:5px;padding:1px 5px;margin:0 2px;color:#cfc6b4}
   #wrap{box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px var(--line)}
   .transport{grid-area:transport;display:grid;grid-template-columns:1fr auto 1fr;padding:10px 18px 12px;background:#0b0a09}
-  .transport>span{width:auto}#tpTime{font:600 14px Inter,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}#tpInfo{text-align:right}
+  .transport>span{width:auto}.xr{grid-column:1/-1}#tpTime{font:600 14px Inter,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}#tpInfo{text-align:right}
   .tpc{display:flex;align-items:center;gap:10px}.tpc .dsk{display:grid;place-items:center}
   #btnExpClose{display:grid;place-items:center}
   #strip{grid-area:tl;width:100%;min-width:0;box-sizing:border-box;height:150px;margin:0;border-radius:0;border:0;border-top:1px solid var(--line);background:#0f0e0c;cursor:pointer}
@@ -211,6 +215,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <span id="tpTime">0:00 / 0:00</span>
     <div class="tpc"><button class="iconbtn dsk" id="btnPrevPg" aria-label="Föregående textsida">⏮</button><button class="playbtn" id="btnPlay" aria-label="Förhandsvisa">▶</button><button class="iconbtn dsk" id="btnNextPg" aria-label="Nästa textsida">⏭</button></div>
     <span id="tpInfo"></span>
+    <div class="xr" id="xrBar"><button class="xrb" id="xrA">⟦ Börja här</button><span id="xrInfo">Hela videon exporteras</span><button class="xrb" id="xrB">Sluta här ⟧</button><button class="xrb x" id="xrX" aria-label="Exportera hela videon igen" hidden>✕</button></div>
   </div>
   <canvas id="strip" width="1000" height="120" aria-hidden="true"></canvas>
 </div>
@@ -760,7 +765,37 @@ $('#btnExpClose').onclick = () => $('#t4').classList.remove('on');
 $('#hdSync').onclick = () => showTab('tS');
 $('#qAspect').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const c = $(`#aspect .chip[data-v="${b.dataset.v}"]`); if (c) c.click(); updateHeader(); };
 // Jump the preview (not while it plays): a moment, or the previous / next text page.
-let SEEK_T = 0;
+let SEEK_T = 0, PLAY_T = -1;
+// What is exported: the whole video, or from a page to a page you chose while listening (⟦ Börja här / Sluta här ⟧).
+// Kept in timeline time and snapped to page changes, so a video never starts or ends in the middle of a word.
+let XR = {a: null, b: null, key: ''};
+const xrKey = () => [versesKey, S.audioMode, UP_FILE, S.reciter, S.wpp, S.oneLine].join('|');
+const xrA = () => XR.a == null ? 0 : XR.a, xrB = () => XR.b == null ? TOTAL : Math.min(TOTAL, XR.b);
+const nowT = () => running && PLAY_T >= 0 ? PLAY_T : SEEK_T;
+function xrSnap(t, end) {
+  if (!TIMELINE.length) return t;
+  const i = Math.max(0, TIMELINE.indexOf(pageAt(t))), p = TIMELINE[i];
+  if (!end) return Math.max(0, p.start - 0.25);
+  // tapped just as a new page began: you meant the end of the one before
+  const q = t - p.start < 1.2 && i > 0 ? TIMELINE[i - 1] : p, nx = TIMELINE[TIMELINE.indexOf(q) + 1];
+  return nx ? Math.min(nx.start, q.end + 0.3) : TOTAL;
+}
+function xrShow() {
+  if (XR.key !== xrKey()) XR = {a: null, b: null, key: xrKey()};
+  const on = XR.a != null || XR.b != null, fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const pg = t => Math.max(0, TIMELINE.indexOf(pageAt(t + 0.3))) + 1;
+  $('#xrInfo').textContent = !on ? 'Hela videon exporteras' : `${fmt(xrA())}–${fmt(xrB())} · sida ${pg(xrA())}–${pg(Math.max(xrA(), xrB() - 0.6))}`;
+  $('#xrInfo').classList.toggle('on', on); $('#xrX').hidden = !on;
+  $('#xrA').classList.toggle('set', XR.a != null); $('#xrB').classList.toggle('set', XR.b != null);
+}
+$('#xrA').onclick = () => { if (!TIMELINE.length) return toast('Ladda verserna först.'); xrShow();
+  const a = xrSnap(nowT(), false); if (XR.b != null && a >= XR.b - 1) XR.b = null; XR.a = a > 0.3 ? a : null; xrShow(); drawStrip(running ? PLAY_T : SEEK_T);
+  toast(XR.a == null ? 'Videon börjar från början.' : 'Videon börjar här, vid början av sidan som visas.', 3500); };
+$('#xrB').onclick = () => { if (!TIMELINE.length) return toast('Ladda verserna först.'); xrShow();
+  const b = xrSnap(nowT(), true); if (b <= xrA() + 1) return toast('Slutet måste komma efter början. Spela vidare och tryck igen.', 4000);
+  XR.b = b >= TOTAL - 0.3 ? null : b; xrShow(); drawStrip(running ? PLAY_T : SEEK_T);
+  toast(XR.b == null ? 'Videon går till slutet.' : 'Videon slutar här, när sidan är klar.', 3500); };
+$('#xrX').onclick = () => { XR.a = XR.b = null; xrShow(); drawStrip(running ? PLAY_T : SEEK_T); toast('Hela videon exporteras igen.'); };
 function seekTo(t) { if (running || !TIMELINE.length) return; SEEK_T = Math.max(0, Math.min(TOTAL - 0.05, t)); curClip = -1; prevClip = -1; render(SEEK_T, false); drawStrip(SEEK_T); }
 function seekPage(d) { if (!TIMELINE.length) return; const i = Math.max(0, TIMELINE.indexOf(pageAt(SEEK_T))); const q = TIMELINE[Math.max(0, Math.min(TIMELINE.length - 1, i + d))]; seekTo(q.start + 0.5); }
 $('#btnPrevPg').onclick = () => seekPage(-1); $('#btnNextPg').onclick = () => seekPage(1);
@@ -1421,7 +1456,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-21f';
+const APP_VER = '2026-12-22';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2245,12 +2280,13 @@ function buildTimeline() {
   let durs;
   if (S.audioMode === 'upload' && uploadBuf) {
     const B = UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.bounds.length === VERSES.length + 1 ? UP_SYNC.bounds : null;
-    if (B) { const k = (trimB - trimA) / (B[B.length - 1] - B[0]); durs = VERSES.map((v, i) => (B[i + 1] - B[i]) * k); }
+    if (B) durs = VERSES.map((v, i) => B[i + 1] - B[i]);   // the synced times as they are (moving the trim used to stretch them)
     else { const lens = VERSES.map(v => v.ar.length), sum = lens.reduce((a, b) => a + b, 0);
     durs = lens.map(l => (trimB - trimA) * l / sum); }
   } else if (AUDIO.length === VERSES.length) durs = AUDIO.map(b => b.duration + gap());
   else durs = VERSES.map(v => Math.max(3, v.ar.split(/\s+/).length * 0.55));
-  let t = 0.4;
+  const B0 = S.audioMode === 'upload' && uploadBuf && UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.bounds.length === VERSES.length + 1 ? UP_SYNC.bounds[0] : null;
+  let t = B0 != null ? 0.4 + B0 - trimA : 0.4;                       // the first verse where it is in the file
   VERSES.forEach((v, i) => {
     const pages = pagesPer[i], tot = pages.reduce((a, p) => a + p.ar.length, 0);
     const follow = String(S.reciter).startsWith('w2q:') && phrasePages(i, pages, durs[i]);
@@ -2262,6 +2298,11 @@ function buildTimeline() {
     t += durs[i];
   });
   if (S.audioMode === 'upload' && uploadBuf) upManApply();
+  if (B0 != null) {                                                    // pages outside the kept sound are left out
+    const end = 0.4 + trimB - trimA;
+    TIMELINE = TIMELINE.filter(p => p.end > 0.6 && p.start < end - 0.3).map((p, k) => Object.assign(p, {idx: k, start: Math.max(0.4, p.start), end: Math.min(end, p.end)}));
+    t = end;
+  }
   TOTAL = t + 1.2; renderMine(); renderOwn();
   if (DBG) dlog('timeline: ' + VERSES.map((v, i) => `v${v.n} ${durs[i].toFixed(1)}s`).join(', '));
 }
@@ -2588,7 +2629,7 @@ function drawStrip(t) {
   $('#tpTime').textContent = `${fmt(Math.max(0, t))} / ${fmt(TOTAL || 0)}`;
   $('#tpInfo').textContent = VERSES.length ? `${VERSES.length} vers` : '';
   if (!TIMELINE.length || !TOTAL) { x.fillStyle = '#a59d8c'; x.font = `${12 * dpr}px Inter, sans-serif`; x.textAlign = 'center'; x.fillText('Ladda verserna för att se tidslinjen', CW / 2, CH / 2 + 4 * dpr); return; }
-  if (t < 0 && innerWidth >= 900 && SEEK_T > 0) t = SEEK_T;       // on a computer the playhead stays where you clicked
+  if (t < 0 && SEEK_T > 0) t = SEEK_T;                            // paused or clicked: the playhead stays there
   const tall = CH > 110 * dpr, L = tall ? 18 * dpr : 0, PX = tall ? 18 * dpr : 0, X = s => PX + s / TOTAL * (CW - 2 * PX), cur = pageAt(Math.max(0, t));
   const blocks = (list, y, h, label, colOn, col, font, rtl) => {
     x.font = font; x.textBaseline = 'middle';
@@ -2616,6 +2657,10 @@ function drawStrip(t) {
   const n = Math.max(40, Math.floor((CW - 2 * PX) / (3 * dpr))), pk = stripPeaks(n), mid = top + (CH - top) / 2, hh = (CH - top) / 2 - 4 * dpr;
   x.fillStyle = '#8a6f35';
   for (let i = 0; i < n; i++) { const h = Math.max(1, pk[i] * hh); x.fillRect(PX + i * (CW - 2 * PX) / n, mid - h, Math.max(1, (CW - 2 * PX) / n - dpr), 2 * h); }
+  xrShow();
+  if (XR.a != null || XR.b != null) {                  // the part that is not exported is darkened, the chosen ends marked
+    x.fillStyle = 'rgba(0,0,0,0.62)'; if (XR.a != null) x.fillRect(0, 0, X(xrA()), CH); if (XR.b != null) x.fillRect(X(xrB()), 0, CW - X(xrB()), CH);
+    x.fillStyle = S.hlColor || '#d6a948'; if (XR.a != null) x.fillRect(X(xrA()) - dpr, 0, 3 * dpr, CH); if (XR.b != null) x.fillRect(X(xrB()) - 2 * dpr, 0, 3 * dpr, CH); }
   if (t >= 0) { x.fillStyle = '#f3ede0'; x.fillRect(X(t) - dpr, 0, 2 * dpr, CH); }
 }
 addEventListener('resize', () => drawStrip(-1));
@@ -3620,10 +3665,13 @@ function graph(c, toSpeakers) {
   if (toSpeakers) comp.connect(c.destination);
   return {inp, dest};
 }
-function schedule(c, inp, t0) {
-  const srcs = [];
-  if (S.audioMode === 'upload') { const s = c.createBufferSource(); s.buffer = AUDIO[0]; s.connect(inp); s.start(t0 + TIMELINE[0].start); srcs.push(s); }
-  else { let t = 0.4; AUDIO.forEach(b => { const s = c.createBufferSource(); s.buffer = b; s.connect(inp); s.start(t0 + t); srcs.push(s); t += b.duration + gap(); }); }
+// O: the timeline time that plays at t0 (0 = from the start). Sound before O is skipped.
+function schedule(c, inp, t0, O) {
+  const srcs = [], at = (b, t) => { if (t + b.duration <= O) return; const s = c.createBufferSource(); s.buffer = b; s.connect(inp);
+    if (t >= O) s.start(t0 + t - O); else s.start(t0, O - t); srcs.push(s); };
+  O = O || 0;
+  if (S.audioMode === 'upload') at(AUDIO[0], 0.4);
+  else { let t = 0.4; AUDIO.forEach(b => { at(b, t); t += b.duration + gap(); }); }
   return srcs;
 }
 
@@ -3708,7 +3756,14 @@ async function run2(record) {
   }
   let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
   const t0 = c.currentTime + 0.15;
-  const srcs = schedule(c, inp, t0);
+  // export: the chosen part; preview: from where it was paused (or the chosen start), to the chosen end
+  xrShow(); const E = xrB(); let O = xrA();
+  if (!record && SEEK_T > O + 0.2 && SEEK_T < E - 0.8) O = SEEK_T;
+  const fade = c.createGain(); fade.connect(inp);
+  if (O > 0.05) { fade.gain.setValueAtTime(0, t0); fade.gain.linearRampToValueAtTime(1, t0 + 0.12); }
+  if (E < TOTAL - 0.05) { fade.gain.setValueAtTime(1, t0 + E - O - 0.3); fade.gain.linearRampToValueAtTime(0, t0 + E - O); }
+  const srcs = schedule(c, fade, t0, O);
+  if (record && (O > 0.05 || E < TOTAL - 0.05)) toast(`Exporterar bara den valda delen, ${Math.round(E - O)} s.`, 4000);
   let coverFrame = null; const COVER_T = 0.3;          // optional: the cover as the first frame of the video
   if (S.coverInVideo) { try { coverFrame = await coverForVideo(); } catch (e) { coverFrame = null; } }
   const drawCoverFrame = () => { const k = Math.max(W / coverFrame.width, H / coverFrame.height), dw = coverFrame.width * k, dh = coverFrame.height * k;
@@ -3736,7 +3791,9 @@ async function run2(record) {
           status(''); }
         deliver(out); }
     }
-    draw0(); drawStrip(-1);
+    const at = PLAY_T; PLAY_T = -1;
+    if (!record) { SEEK_T = complete ? 0 : Math.max(0, at); }        // ■ is a pause: ▶ goes on from here, and ⟦ / ⟧ can be set here
+    if (!record && !complete && SEEK_T > 0) seekTo(SEEK_T); else { draw0(); drawStrip(-1); }
   };
   running = {stop: () => finish(false)};
   const onHide = () => { if (document.hidden && record && !stopped) { finish(false); toast('Inspelningen avbröts eftersom appen lämnades. Håll appen öppen tills videon är klar.', 7000); } };
@@ -3745,11 +3802,11 @@ async function run2(record) {
   let lastDraw = 0;
   const loop = (now) => {
     const lat = record ? 0 : (c.outputLatency || c.baseLatency || 0);
-    const t = c.currentTime - t0 - lat;
-    if (!now || now - lastDraw >= 31) { lastDraw = now || 0; if (coverFrame && t < COVER_T) drawCoverFrame(); else render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
-    if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', t / TOTAL); }
+    const t = c.currentTime - t0 - lat + O; PLAY_T = t;
+    if (!now || now - lastDraw >= 31) { lastDraw = now || 0; if (coverFrame && t - O < COVER_T) drawCoverFrame(); else render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
+    if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', (t - O) / Math.max(1, E - O)); }
     if (!loop.u || now - loop.u > 120) { loop.u = now; drawStrip(t); }
-    if (t >= TOTAL) { finish(true); return; }
+    if (t >= E) { finish(true); return; }
     raf = requestAnimationFrame(loop);
   };
   loop();
@@ -4344,6 +4401,11 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-22', [
+    'Välj vad som exporteras medan du lyssnar: tryck ▶, och ⟦ Börja här eller Sluta här ⟧ när du hör stället (eller pausa med ■ först). Appen tar början och slutet på sidan som visas, så videon aldrig börjar eller slutar mitt i ett ord. ✕ tar hela videon igen.',
+    '■ är nu en paus: ▶ fortsätter därifrån.',
+    'Egen ljudfil: att flytta start/slut efter synken klipper nu ljudet i stället för att sträcka ut texten, så synken håller.',
+  ]],
   ['2026-12-21', [
     'Synken i slutet av klipp där imamen läser om verser blev fel när synken startade två gånger samtidigt (automatiskt och med knappen). Nu körs bara en synk åt gången.',
     'Klipp som appen lärt sig tidigare men som visar ett ansikte eller inte är tillåtna glöms nu bort och kommer inte tillbaka vid Matcha. Valda klipp med ansikte markeras med rött.',
