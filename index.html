@@ -1456,7 +1456,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-22b';
+const APP_VER = '2026-12-22c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2068,6 +2068,16 @@ async function upAlign(a, b, say, norep) {
   const seq = (d.seq || []).filter(e => e[1] >= 1).map(e => [e[0], e[1] - 1, e[2]]);   // without the intro row
   return {bounds, wt, conf: W.map(row => row.map(w => w ? w[2] : 0)), flag, unsure, words: flat.length, cut, seq};
 }
+// The part of a translation that goes with the part of the verse that was recited (f0..f1 of its words), cut where a
+// sentence or clause breaks when one is near.
+function trCut(tr, f0, f1) {
+  if (!tr) return tr; const w = tr.split(/\s+/).filter(Boolean), n = w.length; if (n < 4) return tr;
+  const brk = k => k > 0 && k < n && /[,.;:!?»”")\]]$/.test(w[k - 1]);
+  const snap = k => { for (let d = 0; d <= 3; d++) { if (brk(k - d)) return k - d; if (brk(k + d)) return k + d; } return k; };
+  let a = f0 > 0 ? snap(Math.round(f0 * n)) : 0, b = f1 < 1 ? snap(Math.round(f1 * n)) : n;
+  if (b - a < 2) { a = Math.max(0, Math.min(a, n - 2)); b = Math.min(n, a + 2); }
+  return w.slice(a, b).join(' ').replace(/[,;:]$/, '');            // the pages add … themselves where a verse goes on
+}
 // Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
 // One sync at a time: when the file is chosen the app starts by itself, and a tap on a sync button meanwhile
 // used to start a second run on top of it; the two changed the verses under each other and the last one to finish won.
@@ -2120,7 +2130,10 @@ async function upSync() {
           const cutRow = (i, row) => i === 0 && i === n - 1 ? row.slice(c.a, c.b) : i === 0 ? row.slice(c.a) : i === n - 1 ? row.slice(0, c.b) : row;
           VERSES = VERSES.map((v, i) => { const toks = v.ar.split(/\s+/).filter(Boolean), keep = cutRow(i, toks);
             const realW = a => a.filter(w => /[ء-يٱ-ۓ]/.test(w)).length;
-            return keep.length === toks.length ? v : Object.assign({}, v, {ar: keep.join(' '), cutA: (v.cutA || 0) + (i === 0 ? realW(toks.slice(0, c.a)) : 0), cutB: v.cutB || (i === n - 1 && c.b < toks.length)}); });
+            if (keep.length === toks.length) return v;
+            // the translation is cut the same way, or a page with four Arabic words showed the whole verse's translation
+            const f0 = i === 0 ? c.a / toks.length : 0, f1 = i === n - 1 ? c.b / toks.length : 1;
+            return Object.assign({}, v, {ar: keep.join(' '), tr: trCut(v.tr, f0, f1), cutA: (v.cutA || 0) + (i === 0 ? realW(toks.slice(0, c.a)) : 0), cutB: v.cutB || (i === n - 1 && c.b < toks.length)}); });
           ['wt', 'conf', 'flag'].forEach(k => { if (exact[k]) exact[k] = exact[k].map((row, i) => cutRow(i, row)); });
           if (exact.seq) exact.seq = exact.seq.filter(e => !(e[1] === 0 && e[2] < c.a) && !(e[1] === n - 1 && e[2] >= c.b)).map(e => e[1] === 0 ? [e[0], 0, e[2] - c.a] : e);
           dlog('verse text cut', c.a, c.b);
@@ -4443,6 +4456,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-22', [
+    'Egen ljudfil: när klippet börjar eller slutar mitt i en vers visas nu bara översättningen till den del som läses. Förut visades hela versens översättning, så texten under gick inte ihop med arabiskan i början och slutet.',
     'Egen ljudfil: när imamen går tillbaka inne i en vers och läser en del igen visas den sidan igen, med orden markerade när han säger dem. Förut stod sidan efter kvar medan han upprepade.',
     'Välj vad som exporteras medan du lyssnar: tryck ▶, och ⟦ Börja här eller Sluta här ⟧ när du hör stället (eller pausa med ■ först). Appen tar början och slutet på sidan som visas, så videon aldrig börjar eller slutar mitt i ett ord. ✕ tar hela videon igen.',
     '■ är nu en paus: ▶ fortsätter därifrån.',
