@@ -1456,7 +1456,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-22';
+const APP_VER = '2026-12-22b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1959,6 +1959,13 @@ function ctcWorkerMain() {
       const skip = prevEnd < 0 ? 0 : Math.max(0, skipPre[firstT[s0]] - skipPre[prevEnd + 1]); prevEnd = end;
       return [firstT[s0] * 0.02, (end + 1) * 0.02, Math.exp(Math.max(-15, Math.min(0, sc / Math.max(1, n)))), skip, rep[s0] ? 1 : 0]; }));
     words.order = order;
+    // the reading as it happened: every time the reciter moves to another word (also back to one said before)
+    const stR = new Int16Array(S).fill(-1), stW = new Int16Array(S).fill(-1);
+    ws.forEach((row, r) => row.forEach((s0, wi) => { if (s0 < 0) return; let e = s0; while (e < S && ext[e] !== SP && ext[e] !== ST) { stR[e] = r; stW[e] = wi; e++; } }));
+    const seq = []; let lr = -1, lw = -1;
+    for (let t = 0; t < T; t++) { const x = path[t]; if (stW[x] < 0 || ext[x] <= 1) continue;
+      if (stR[x] !== lr || stW[x] !== lw) { seq.push([t * 0.02, stR[x], stW[x]]); lr = stR[x]; lw = stW[x]; } }
+    words.seq = seq;
     return words;
   }
   function greedy(L, T) {
@@ -1976,7 +1983,7 @@ function ctcWorkerMain() {
       // the same audio heard twice (first to find the verses, then to place the words): reuse what the model heard
       const {L, T} = m.key && last && last.key === m.key ? last : (last = Object.assign(await logprobs(m.audio), {key: m.key}));
       if (m.type === 'hear') self.postMessage({id: m.id, text: greedy(L, T)});
-      else { const r = align(L, T, m.verses, Object.assign({}, m.pen, {norep: m.norep}), m.intro); self.postMessage({id: m.id, words: r, order: r.order, text: greedy(L, T)}); }
+      else { const r = align(L, T, m.verses, Object.assign({}, m.pen, {norep: m.norep}), m.intro); self.postMessage({id: m.id, words: r, order: r.order, seq: r.seq, text: greedy(L, T)}); }
     } catch (e) { self.postMessage({id: m.id, error: String(e && e.message || e)}); }
   };
 }
@@ -2004,6 +2011,7 @@ async function ctcRun(type, buf, a, b, verses, say, intro, norep) {
   ctcW.onProgress = k => say && say(type === 'hear' ? `AI:n lyssnar på filen… ${Math.round(k * 100)}%` : `Synkar varje ord… ${Math.round(k * 100)}%`);
   const d = await new Promise((res, rej) => { ctcW.wait[id] = {res, rej}; ctcW.postMessage({id, type, key, audio, verses, intro: intro || 0, norep: !!norep, pen: CTC_PEN, model: model.slice(0), ortLib: ORT_LIB}, [audio.buffer]); });
   if (d.words) d.words = d.words.map(row => row.map(w => w && [a + Math.max(0, w[0] - CTC_SHIFT), a + w[1], w[2], w[3], w[4]]));
+  if (d.seq) d.seq = d.seq.map(e => [a + Math.max(0, e[0] - CTC_SHIFT), e[1], e[2]]);
   return d;
 }
 // After the verses are known: the start of every word of the selected verses in the uploaded file.
@@ -2057,7 +2065,8 @@ async function upAlign(a, b, say, norep) {
     flag[x.i][x.j] = repeat ? 2 : gap || slow ? 1 : 0; });
   const unsure = flat.filter(x => flag[x.i][x.j]).length;
   dlog('ctc align', n, 'verses', flat.length, 'words', unsure, 'to check', 'cut', cut.a, cut.b, '/', toksN.length, 'heard:', d.text.slice(0, 200));
-  return {bounds, wt, conf: W.map(row => row.map(w => w ? w[2] : 0)), flag, unsure, words: flat.length, cut};
+  const seq = (d.seq || []).filter(e => e[1] >= 1).map(e => [e[0], e[1] - 1, e[2]]);   // without the intro row
+  return {bounds, wt, conf: W.map(row => row.map(w => w ? w[2] : 0)), flag, unsure, words: flat.length, cut, seq};
 }
 // Auto-sync for an uploaded whole-surah file (same method as Way2Quran).
 // One sync at a time: when the file is chosen the app starts by itself, and a tap on a sync button meanwhile
@@ -2113,6 +2122,7 @@ async function upSync() {
             const realW = a => a.filter(w => /[ء-يٱ-ۓ]/.test(w)).length;
             return keep.length === toks.length ? v : Object.assign({}, v, {ar: keep.join(' '), cutA: (v.cutA || 0) + (i === 0 ? realW(toks.slice(0, c.a)) : 0), cutB: v.cutB || (i === n - 1 && c.b < toks.length)}); });
           ['wt', 'conf', 'flag'].forEach(k => { if (exact[k]) exact[k] = exact[k].map((row, i) => cutRow(i, row)); });
+          if (exact.seq) exact.seq = exact.seq.filter(e => !(e[1] === 0 && e[2] < c.a) && !(e[1] === n - 1 && e[2] >= c.b)).map(e => e[1] === 0 ? [e[0], 0, e[2] - c.a] : e);
           dlog('verse text cut', c.a, c.b);
         }
       } catch (e) { exact = null; dlog('ctc failed', String(e)); }
@@ -2125,7 +2135,7 @@ async function upSync() {
       } catch (e) { dlog('ai failed', String(e)); }
     }
     for (let i = 1; i < bounds.length; i++) bounds[i] = Math.max(bounds[i], bounds[i - 1] + 0.5);
-    UP_SYNC = {key: versesKey, bounds, wt: exact && exact.wt, conf: exact && exact.conf, flag: exact && exact.flag};
+    UP_SYNC = {key: versesKey, bounds, wt: exact && exact.wt, conf: exact && exact.conf, flag: exact && exact.flag, seq: exact && exact.seq};
     trimA = Math.max(0, bounds[0]); trimB = Math.min(dur, bounds[bounds.length - 1]);
     $('#trimA').value = trimA; $('#trimB').value = trimB;
     $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
@@ -2297,7 +2307,7 @@ function buildTimeline() {
     else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length, vi: i, v0: t}, p)); s += d; }); }
     t += durs[i];
   });
-  if (S.audioMode === 'upload' && uploadBuf) upManApply();
+  if (S.audioMode === 'upload' && uploadBuf) { upManApply(); upReplay(); }
   if (B0 != null) {                                                    // pages outside the kept sound are left out
     const end = 0.4 + trimB - trimA;
     TIMELINE = TIMELINE.filter(p => p.end > 0.6 && p.start < end - 0.3).map((p, k) => Object.assign(p, {idx: k, start: Math.max(0.4, p.start), end: Math.min(end, p.end)}));
@@ -2321,7 +2331,7 @@ function upPut(r) { const db = upDB(), k = upKey();
 const upHl = () => { if (upHl.k !== upKey()) { upHl.k = upKey(); upHl.v = upRec().h || 0; } return upHl.v; };
 const upA = k => trimA + TIMELINE[k].start - 0.4;          // page k's start as a time in the audio file
 const toTl = a => 0.4 + a - trimA, toAu = t => trimA + t - 0.4;
-const wtOf = p => p.wt || (p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0));
+const wtOf = p => p.wt || (p.wt = p.wtR ? p.wtR.slice() : wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0));
 // Once the person edits in the sync editor, one list of every word start (audio seconds, all pages in order) is the
 // whole truth: moving one start changes only that start, and nothing is worked out again around it.
 function upFlatApply(f) {
@@ -2569,6 +2579,37 @@ function upPages(pages, i, t, dur, tot) {
   cut.push(tb);
   pages.forEach((p, k) => out.push(Object.assign({start: t + cut[k] - ta, end: t + cut[k + 1] - ta, idx: TIMELINE.length + k, vi: i, v0: t}, p)));
   return out;
+}
+// A reciter often goes back inside a verse and says a part again (common in tarawih). The pages used to follow only the
+// first time each word was said, so while he repeated "وأبشروا بالجنة" the page after it stood there for half a minute.
+// Now a page is shown again whenever he goes back to its words, with the words lit as he says them that time.
+function upReplay() {
+  const U = UP_SYNC; if (!U || U.key !== versesKey || !U.seq || !U.seq.length || !TIMELINE.length) return;
+  const out = [], byV = new Map(); let changed = false;
+  TIMELINE.forEach(p => { if (!byV.has(p.vi)) byV.set(p.vi, []); byV.get(p.vi).push(p); });
+  for (const [vi, P] of byV) {
+    let j = 0; const rng = P.map(p => { const n = toksOf(p.ar).length, r = [j, j + n]; j += n; return r; });
+    const pageOf = w => rng.findIndex(r => w >= r[0] && w < r[1]);
+    let seg = [];
+    for (const e of U.seq) { if (e[1] !== vi) continue; const k = pageOf(e[2]); if (k < 0) continue; const t = toTl(e[0]), L = seg[seg.length - 1];
+      if (L && L.k === k) { const m = e[2] - rng[k][0]; if (L.wt[m] == null) L.wt[m] = t; continue; }
+      const x = {k, t, wt: []}; x.wt[e[2] - rng[k][0]] = t; seg.push(x); }
+    // a visit shorter than 0.8 s is a slip of the model, not a re-reading
+    for (let again = true; again;) { again = false;
+      for (let m = 1; m < seg.length; m++) { const end = m + 1 < seg.length ? seg[m + 1].t : P[P.length - 1].end;
+        if (end - seg[m].t < 0.8) { seg.splice(m, 1); again = true; break; }
+        if (seg[m].k === seg[m - 1].k) { seg[m].wt.forEach((t, q) => { if (seg[m - 1].wt[q] == null) seg[m - 1].wt[q] = t; }); seg.splice(m, 1); again = true; break; } } }
+    if (seg.length < 2 || seg.every((x, m) => !m || x.k > seg[m - 1].k)) { out.push(...P); continue; }   // read once, in order
+    changed = true;
+    seg.forEach((x, m) => { const p = P[x.k], start = m ? x.t - 0.12 : P[0].start, end = m + 1 < seg.length ? seg[m + 1].t - 0.12 : P[P.length - 1].end;
+      let last = start; const n = rng[x.k][1] - rng[x.k][0], wt = [];
+      for (let q = 0; q < n; q++) { const t = x.wt[q] != null ? x.wt[q] : last; last = Math.min(end - 0.05, Math.max(last, t)); wt.push(last); }
+      out.push(Object.assign({}, p, {start, end, wt: null, wtR: wt})); });
+  }
+  if (!changed) return;
+  out.sort((a, b) => a.start - b.start); out.forEach((p, k) => { p.idx = k; });
+  TIMELINE.length = 0; out.forEach(p => TIMELINE.push(p));
+  dlog('pages shown again where the reciter went back:', TIMELINE.length, 'pages');
 }
 // When each word of a page is recited: spread the page's letters over the time the reciter is actually speaking (pauses skipped).
 const PAUSES = new WeakMap();
@@ -4402,6 +4443,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-22', [
+    'Egen ljudfil: när imamen går tillbaka inne i en vers och läser en del igen visas den sidan igen, med orden markerade när han säger dem. Förut stod sidan efter kvar medan han upprepade.',
     'Välj vad som exporteras medan du lyssnar: tryck ▶, och ⟦ Börja här eller Sluta här ⟧ när du hör stället (eller pausa med ■ först). Appen tar början och slutet på sidan som visas, så videon aldrig börjar eller slutar mitt i ett ord. ✕ tar hela videon igen.',
     '■ är nu en paus: ▶ fortsätter därifrån.',
     'Egen ljudfil: att flytta start/slut efter synken klipper nu ljudet i stället för att sträcka ut texten, så synken håller.',
