@@ -1109,9 +1109,17 @@ function reciterName(v, ar) {
   if (String(v).startsWith('qc:')) { const r = QC.find(r => 'qc:' + r[0] === v); return r ? (ar ? r[2] : r[1]) : ''; }
   const r = RECITERS.find(r => r[0] === v); return r ? (ar ? r[2] : r[1]) : '';
 }
+const MUQIT_NAMES = ['Mohamed Al-Muqit', 'Mohammed Al-Mouqith', 'Muhammad Al-Muqeet', 'Mohamed El-Mouqit', 'Mohammad Al-Moqit', 'Muhammed Al-Mukit',
+  'Mohamed Almoqith', 'محمد المقيط', 'محمد مقيط'];
+function normName(t) {
+  return String(t).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\s\-_'’.]/g, '');
+}
+const muqitGroup = top => `<optgroup label="Mohamed Al-Muqit – محمد المقيط (hel sura, AI-synk)">${top ? '<option value="ready:">Mohamed Al-Muqit – محمد المقيط: välj sura ▾</option>' : ''}${readyOpts()}</optgroup>`;
 function buildReciters() {
   const q = ($('#rq').value || '').trim().toLowerCase();
-  const ok = t => !q || t.toLowerCase().includes(q);
+  // Search ignores case, spaces, hyphens, Arabic vowel marks and alif/ta marbuta/ya forms, so "al mouqith" finds "Al-Mouqith".
+  const nq = normName(q), ok = t => !q || normName(t).includes(nq);
+  const muqitHit = q && MUQIT_NAMES.some(ok);
   const mqOpt = r => `<option value="mq:${r.id}">${esc(r.latin)} – ${esc(r.name)}${r.rewaya && r.rewaya !== 'حفص عن عاصم' ? ' (' + esc(r.rewaya) + ')' : ''}</option>`;
   const favs = S.favs || [], notFav = v => !favs.includes(v);
   const favOpts = favs.map(v => ({v, n: reciterName(v), a: reciterName(v, true)})).filter(f => f.n && ok(f.n + ' ' + f.a));
@@ -1129,7 +1137,8 @@ function buildReciters() {
     (ea.length ? `<optgroup label="Klassiska (per vers)">${ea.map(r => `<option value="${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('')}</optgroup>` : '') +
     (rest.length ? `<optgroup label="Fler qurra (mp3quran)">${rest.map(mqOpt).join('')}</optgroup>` : '') +
     (wFound.length ? `<optgroup label="Fler från Way2Quran (auto-synk)">${wFound.map(w2qOpt).join('')}</optgroup>` : '') +
-    (ok('Mohamed Al-Muqit Muqit Mouqit Moqit محمد المقيط') ? `<optgroup label="Mohamed Al-Muqit – محمد المقيط (hel sura, AI-synk)">${readyOpts()}</optgroup>` : '');
+    '';
+  if (!q || muqitHit) sel.innerHTML = (muqitHit ? muqitGroup(true) : '') + sel.innerHTML + (q ? '' : muqitGroup());
   if (q) w2qSearch(q);
   if ([...sel.options].some(o => o.value === S.reciter)) sel.value = S.reciter;
   else if (q && [...sel.options].some(o => !o.value.startsWith('ready:'))) { S.reciter = [...sel.options].find(o => !o.value.startsWith('ready:')).value; sel.value = S.reciter; save(); AUDIO = []; }
@@ -1776,7 +1785,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25i';
+const APP_VER = '2026-12-25j';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -4863,6 +4872,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Sök Mohamed Al-Muqit hur du vill: Al Mouqith, Muqit, Moqit, المقيط eller محمد المقيط. Han hamnar då överst i listan.',
     'Qari online utan stopp mellan verserna: de klassiska qarierna hämtas nu från en sammanhängande inspelning av hela suran (samma qari), och mp3quran-qarierna klipps utan tystnad emellan. Qarin läser i ett flöde, med sina egna andningspauser.',
     'Ny qari: Mohamed Al-Muqit (محمد المقيط). Välj honom i qari-listan eller under Egen ljudfil → Färdig recitation. Finns för Ad-Dukhaan, Al-Waqia, Al-Mulk, Al-Anbiya 1–29, Al-Muminun 49–80, Ghafir 39–52, Ad-Duha, Az-Zalzala, Al-Aadiyaat, Al-Humaza och Al-Fil. Välj verser, så hittar appen dem i recitationen och synkar texten.',
     'Qari online: verserna går ihop mjukare. Slutet av varje vers tonas ut och pausen mellan verserna är kortare, så qarin inte låter som han stannar mellan klippen.',
