@@ -162,7 +162,28 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
   section.tab{padding-bottom:110px}
   #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
   section.tab *{scroll-margin-top:calc(var(--lefth,0px) + 8px);scroll-margin-bottom:90px}
+  /* the video keeps its size; the play row and the strip under it are made compact so the tools get the room */
+  .transport{flex-wrap:nowrap;gap:8px;padding:4px 12px}
+  #tpInfo,#xrInfo{display:none}
+  #xrBar{display:contents}
+  #tpTime{order:1;flex:1;min-width:0;white-space:nowrap}
+  #xrA{order:2}.tpc{order:3}#xrB{order:4}#xrX{order:5}
+  .xr .xrb{height:38px;padding:0 10px;font-size:12px}
+  #strip{height:40px}
+  /* one tool at a time, like CapCut: the tab's tools sit in a bar of their own at the bottom */
+  section.tab>.tool{display:none}section.tab>.tool.cur{display:block}
+  #stage{position:relative}
+  #coverCv.over{position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:auto!important;max-width:none!important;margin:0!important;z-index:2}
+  .tnote{display:none}#transBox[style*="none"]~.tnote{display:block}
+  #subnav{display:none;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
+  #subnav::-webkit-scrollbar{display:none}
+  body.sub nav:not(#subnav){display:none}body.sub #subnav{display:flex}
+  #subnav button{flex:none;min-width:74px;padding:0 10px;font-size:13px;color:var(--mute)}
+  #subnav button.on{color:var(--acc);font-weight:600}
+  #subnav .back{color:var(--ink);font-size:12px;border-right:1px solid var(--line);border-radius:0;min-width:64px;position:sticky;left:0;z-index:1;background:var(--panel)!important}
+  #subnav .back b{font-size:22px;line-height:1;font-weight:400}
 }
+@media (min-width:900px){#subnav{display:none!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
 @media (min-width:900px){
@@ -228,14 +249,18 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <button data-tab="t5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg>Idéer</button>
   <button class="dsk navset" id="navSettings" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Inställn.</button>
 </nav>
+<nav id="subnav" aria-label="Verktyg"></nav>
 
 <section class="tab on" id="t1">
+<div class="tool" data-name="Verser">
   <label class="f" for="surah">Sura</label>
   <select id="surah"><option>Laddar suror…</option></select>
   <div class="row">
     <div><label class="f" for="from">Från vers</label><input type="number" id="from" min="1" value="43" inputmode="numeric"></div>
     <div><label class="f" for="to">Till vers</label><input type="number" id="to" min="1" value="43" inputmode="numeric"></div>
   </div>
+</div>
+<div class="tool" data-name="Recitation">
   <label class="f">Recitation</label>
   <div class="chips" id="audioMode">
     <button class="chip on" data-v="online">Qari online</button>
@@ -272,19 +297,19 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     </div>
     <p class="note">Annars: välj verserna ovan och klipp ljudet så att det bara innehåller just de verserna.</p>
   </div>
+</div>
+<div class="tool" data-name="Röst">
   <div class="switch"><span>Moskéeko (reverb)</span><input type="checkbox" id="reverb"></div>
   <div class="range"><span class="note" style="width:70px">Styrka</span><input type="range" id="reverbAmt" min="0" max="1" step="0.05" value="0.35"><output id="reverbAmtO">35%</output></div>
   <div class="switch"><span>Höj volymen</span><input type="checkbox" id="boost"></div>
   <div class="range"><span class="note" style="width:70px">Nivå</span><input type="range" id="boostAmt" min="1" max="3" step="0.1" value="1.6"><output id="boostAmtO">1.6x</output></div>
+</div>
   <button class="btn" id="btnLoad" style="width:100%;margin-top:14px">Ladda verserna</button>
   <p class="note" id="verseInfo"></p>
 </section>
 
 <section class="tab" id="t2">
-  <div class="card">
-    <div class="cardhd"><b>Min stil</b><button class="mini" id="btnStyleSave">+ Spara nuvarande</button></div>
-    <div class="chips" id="styleChips"></div>
-  </div>
+<div class="tool" data-name="Bakgrund">
   <div class="card">
     <b>Bakgrund</b>
     <div class="chips seg" id="bgMode">
@@ -323,8 +348,23 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <div class="grid" id="results"></div>
     <button class="btn" id="btnMore" style="width:100%;margin-top:10px;display:none">Visa fler</button>
   </div>
+  </div>
+</div>
+<div class="tool" data-name="Mörker">
+  <div class="card">
     <label class="f">Mörka ner bakgrunden</label>
     <div class="range"><input type="range" id="dim" min="0" max="0.85" step="0.05" value="0.45"><output id="dimO">45%</output></div>
+    <details id="fxBox" style="display:none"><summary>Justera bilden <span>Oskärpa, zoom, rörelse ›</span></summary>
+      <label class="f">Oskärpa på bakgrunden</label>
+      <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
+      <label class="f">Zooma in bakgrunden</label>
+      <div class="range"><input type="range" id="zoom" min="1" max="1.6" step="0.05" value="1"><output id="zoomO">100%</output></div>
+      <div class="switch"><span>Långsam rörelse på bilder (filmisk)</span><input type="checkbox" id="kenBurns" checked></div>
+    </details>
+    </div>
+</div>
+<div class="tool" data-name="Övergång">
+  <div class="card">
     <div id="transBox" style="display:none">
       <label class="f">Övergång mellan klippen</label>
       <div class="chips" id="trans">
@@ -339,26 +379,62 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
       <div class="range"><input type="range" id="transDur" min="0.3" max="1.5" step="0.1" value="0.8"><output id="transDurO">0,8 s</output></div>
       <button class="btn" id="btnTransTry" style="width:100%;margin-top:8px">▶ Visa övergången</button>
     </div>
-    <details id="fxBox" style="display:none"><summary>Justera bilden <span>Oskärpa, zoom, rörelse ›</span></summary>
-      <label class="f">Oskärpa på bakgrunden</label>
-      <div class="range"><input type="range" id="blur" min="0" max="20" step="1" value="0"><output id="blurO">0</output></div>
-      <label class="f">Zooma in bakgrunden</label>
-      <div class="range"><input type="range" id="zoom" min="1" max="1.6" step="0.05" value="1"><output id="zoomO">100%</output></div>
-      <div class="switch"><span>Långsam rörelse på bilder (filmisk)</span><input type="checkbox" id="kenBurns" checked></div>
-    </details>
+    <p class="note tnote">Övergångar finns när bakgrunden är videoklipp eller egna bilder.</p>
+  </div>
+</div>
+<div class="tool" data-name="Stil">
+  <div class="card">
+    <div class="cardhd"><b>Min stil</b><button class="mini" id="btnStyleSave">+ Spara nuvarande</button></div>
+    <div class="chips" id="styleChips"></div>
   </div>
   <div class="card">
     <b>Färgmall</b>
     <div class="swatches" id="templates"></div>
   </div>
+</div>
 </section>
 
 <section class="tab" id="t3">
+<div class="tool" data-name="Typsnitt">
   <label class="f" for="font">Arabiskt typsnitt</label>
   <select id="font"></select>
   <p class="note" id="fontPreview" style="font-size:30px;direction:rtl;text-align:center;color:var(--ink);margin:8px 0;line-height:1.9">﴿إِذۡ جَآءَهَا ٱلۡمُرۡسَلُونَ﴾</p>
   <label class="f">Textstorlek</label>
   <div class="range"><input type="range" id="size" min="0.6" max="1.6" step="0.05" value="1"><output id="sizeO">100%</output></div>
+</div>
+<div class="tool" data-name="Sidor">
+  <label class="f">Textens placering</label>
+  <div class="chips" id="pos">
+    <button class="chip" data-v="top">Upptill</button>
+    <button class="chip on" data-v="center">Mitten</button>
+    <button class="chip" data-v="bottom">Nertill</button>
+  </div>
+  <div class="switch"><span>En rad arabiska och en rad översättning</span><input type="checkbox" id="oneLine"></div>
+  <p class="note" style="margin-top:-4px">Högst 4 ord per sida. Översättningen delas där meningen bryts, så att raden hör ihop med arabiskan, och skrivs i en smal stil på en rad.</p>
+  <label class="f">Max ord per sida (långa verser delas upp)</label>
+  <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
+</div>
+<div class="tool" data-name="Färg">
+    <label class="f">Färg på detaljerna</label>
+  <p class="note" style="margin-top:0">Gäller ordet som läses, surans namn, versmarkeringen och omslagets text och ram.</p>
+  <div class="hlcols" id="hlColor">
+    <button data-v="" aria-label="Färgmallens färg"><i class="hlt"></i><span>Mallen</span></button>
+    <button data-v="#f2c45a" aria-label="Guld"><i style="background:#f2c45a"></i><span>Guld</span></button>
+    <button data-v="#ffffff" aria-label="Vit"><i style="background:#ffffff"></i><span>Vit</span></button>
+    <button data-v="#7fe0a0" aria-label="Grön"><i style="background:#7fe0a0"></i><span>Grön</span></button>
+    <button data-v="#6fd3e6" aria-label="Turkos"><i style="background:#6fd3e6"></i><span>Turkos</span></button>
+    <button data-v="#8fb4ff" aria-label="Blå"><i style="background:#8fb4ff"></i><span>Blå</span></button>
+    <button data-v="#ff9db5" aria-label="Rosa"><i style="background:#ff9db5"></i><span>Rosa</span></button>
+    <button data-v="#ff9a5c" aria-label="Orange"><i style="background:#ff9a5c"></i><span>Orange</span></button>
+    <label class="own" aria-label="Egen färg"><input type="color" id="hlPick" value="#f2c45a"><i></i><span>Egen</span></label>
+  </div>
+  <div class="switch"><span>Färga ordet som läses</span><input type="checkbox" id="hlWord"></div>
+  <p class="note" style="margin-top:-4px">Ordet som qarin läser lyser upp. Följer qarin ord för ord med Exakt synk (Quran.com) och med egen ljudfil.</p>
+  <div id="hlBox" style="display:none">
+    <div class="switch"><span>Låt ordet lysa (glöd)</span><input type="checkbox" id="hlGlow"></div>
+  </div>
+</div>
+<div class="tool" data-name="Översättning">
   <label class="f" for="tr">Översättning</label>
   <select id="tr">
     <option value="sv.bernstrom">Svenska (Bernström)</option>
@@ -381,34 +457,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <label class="own" aria-label="Egen färg"><input type="color" id="trPick" value="#ffffff"><i></i><span>Egen</span></label>
   </div>
   </div>
-  <label class="f">Textens placering</label>
-  <div class="chips" id="pos">
-    <button class="chip" data-v="top">Upptill</button>
-    <button class="chip on" data-v="center">Mitten</button>
-    <button class="chip" data-v="bottom">Nertill</button>
-  </div>
-  <div class="switch"><span>En rad arabiska och en rad översättning</span><input type="checkbox" id="oneLine"></div>
-  <p class="note" style="margin-top:-4px">Högst 4 ord per sida. Översättningen delas där meningen bryts, så att raden hör ihop med arabiskan, och skrivs i en smal stil på en rad.</p>
-  <label class="f">Max ord per sida (långa verser delas upp)</label>
-  <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
-    <label class="f">Färg på detaljerna</label>
-  <p class="note" style="margin-top:0">Gäller ordet som läses, surans namn, versmarkeringen och omslagets text och ram.</p>
-  <div class="hlcols" id="hlColor">
-    <button data-v="" aria-label="Färgmallens färg"><i class="hlt"></i><span>Mallen</span></button>
-    <button data-v="#f2c45a" aria-label="Guld"><i style="background:#f2c45a"></i><span>Guld</span></button>
-    <button data-v="#ffffff" aria-label="Vit"><i style="background:#ffffff"></i><span>Vit</span></button>
-    <button data-v="#7fe0a0" aria-label="Grön"><i style="background:#7fe0a0"></i><span>Grön</span></button>
-    <button data-v="#6fd3e6" aria-label="Turkos"><i style="background:#6fd3e6"></i><span>Turkos</span></button>
-    <button data-v="#8fb4ff" aria-label="Blå"><i style="background:#8fb4ff"></i><span>Blå</span></button>
-    <button data-v="#ff9db5" aria-label="Rosa"><i style="background:#ff9db5"></i><span>Rosa</span></button>
-    <button data-v="#ff9a5c" aria-label="Orange"><i style="background:#ff9a5c"></i><span>Orange</span></button>
-    <label class="own" aria-label="Egen färg"><input type="color" id="hlPick" value="#f2c45a"><i></i><span>Egen</span></label>
-  </div>
-  <div class="switch"><span>Färga ordet som läses</span><input type="checkbox" id="hlWord"></div>
-  <p class="note" style="margin-top:-4px">Ordet som qarin läser lyser upp. Följer qarin ord för ord med Exakt synk (Quran.com) och med egen ljudfil.</p>
-  <div id="hlBox" style="display:none">
-    <div class="switch"><span>Låt ordet lysa (glöd)</span><input type="checkbox" id="hlGlow"></div>
-  </div>
+</div>
+<div class="tool" data-name="Visa">
   <div class="switch"><span>Visa sura-namn</span><input type="checkbox" id="showSurah" checked></div>
   <label class="f">Versmarkering</label>
   <div class="chips" id="mark">
@@ -422,9 +472,11 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <div class="switch"><span>Visa Yaqiin-loggan i videon</span><input type="checkbox" id="showLogo" checked></div>
   <label class="f" for="wm">Vattenmärke (t.ex. ditt konto)</label>
   <input type="text" id="wm" placeholder="@mittkonto">
+</div>
 </section>
 
 <section class="tab" id="t4">
+<div class="tool" data-name="Video">
   <div class="cardhd"><h2 class="sec">Exportera</h2><button class="iconbtn dsk" id="btnExpClose" aria-label="Stäng exportera">✕</button></div>
   <button class="btn primary" id="btnExport" style="width:100%">⬇ Skapa video</button>
   <label class="f">Format</label>
@@ -440,6 +492,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   </div>
   <p class="note">Videon spelas in i realtid: en vers på 20 sekunder tar ungefär 20 sekunder. Håll skärmen på och stanna i appen under tiden.</p>
   <div id="result"></div>
+</div>
+<div class="tool" data-name="Omslag">
   <h3 style="margin:22px 0 0;font-size:17px">Omslagsbild för TikTok</h3>
   <p class="note">Välj en mall och håll dig till den. Då ser alla dina omslag likadana ut i profilen. Färgerna följer mallen under Bakgrund.</p>
   <label class="f">Omslagsmall</label>
@@ -459,6 +513,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <input type="number" id="coverNo" min="1" max="999" step="1">
     <div class="switch"><span>Höj numret automatiskt när jag sparar</span><input type="checkbox" id="coverAuto"></div>
   </div>
+</div>
+<div class="tool" data-name="Omslagsbild">
   <label class="f">Omslagets bakgrund</label>
   <div class="chips" id="coverBg">
     <button class="chip" data-v="video">Från ett klipp</button>
@@ -479,6 +535,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <p class="note" style="margin-top:0">Omslaget blir videons första bild, i 0,3 sekunder innan recitationen börjar. Då visar YouTube Shorts, WhatsApp och galleriet rätt omslag automatiskt.</p>
   <canvas id="coverCv" width="1080" height="1920" style="width:72%;max-width:360px;display:block;margin:14px auto 0;border-radius:14px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)"></canvas>
   <p class="note">Allt viktigt ligger i mittkvadraten. Den syns alltid, både i profilen och i flödet.</p>
+</div>
+<div class="tool" data-name="Spara omslag">
   <label class="f">Så ser det ut i din profil</label>
   <div class="prof" id="coverProf"></div>
   <p class="note">Det nya omslaget visas först. De andra är omslag du har sparat tidigare i appen.</p>
@@ -487,6 +545,8 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <button class="btn" id="btnCoverShare" style="display:none">Dela…</button>
   </div>
   <p class="note">I TikTok: tryck på "Redigera omslag" när du lägger upp videon och välj bilden från galleriet.</p>
+</div>
+<div class="tool" data-name="Banner">
   <h3 style="margin:22px 0 0;font-size:17px">Tredelad banner</h3>
   <p class="note">Tre omslag som tillsammans blir en bild överst i profilen, till exempel när du startar en ny serie. Varje del är omslaget till en egen video.</p>
   <label class="f" for="bnTag">Liten text till vänster</label><input type="text" id="bnTag" maxlength="24">
@@ -494,14 +554,20 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <label class="f" for="bnAr">Arabisk text i mitten (tomt = surans namn)</label><input type="text" id="bnAr" dir="rtl" maxlength="40" placeholder="قَصَصُ القُرۡآنِ">
   <label class="f" for="bnSub">Text under (tomt = sura och verser)</label><input type="text" id="bnSub" maxlength="30" placeholder="t.ex. Del 1–12">
   <label class="f" for="bnRight">Text till höger</label><input type="text" id="bnRight" maxlength="40">
+</div>
+<div class="tool" data-name="Spara banner">
+  <label class="f">Så ser bannern ut i profilen</label>
   <div class="prof" id="bnPrev" style="max-width:420px"></div>
   <div class="row" style="margin-top:10px">
     <button class="btn primary" id="btnBanner">Spara banner (3 bilder)</button>
     <button class="btn" id="btnBannerShare" style="display:none">Dela…</button>
   </div>
   <p class="note">Bilderna heter 1, 2 och 3. Lägg upp videorna i den ordningen, utan andra videor emellan. TikTok visar det senaste först, så då hamnar bilden rätt.</p>
+</div>
+<div class="tool" data-name="Om appen">
   <div id="credits" class="note"></div>
   <p class="note" id="appVer" style="opacity:.5"></p>
+</div>
 </section>
 
 <section class="tab" id="tS">
@@ -543,6 +609,7 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
 </section>
 
 <section class="tab" id="t5">
+<div class="tool" data-name="Populärt">
   <h3 style="margin:4px 0 0;font-size:17px">Populärt just nu på YouTube Shorts</h3>
   <p class="note">De mest visade Shorts för ett sökord. Tryck på en video för att se den.</p>
   <label class="f" for="ideaQ">Sökord</label>
@@ -558,15 +625,18 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   <button class="btn primary" id="ideaGo" style="width:100%;margin-top:10px">🔎 Visa de populäraste</button>
   <p class="note" id="ideaNote"></p>
   <div id="ideaList"></div>
-
+</div>
+<div class="tool" data-name="Hashtaggar">
   <h3 style="margin:22px 0 0;font-size:17px">Hashtaggar att kopiera</h3>
   <p class="note">Tryck på hashtaggar för att välja dem och kopiera sedan. Använd hellre 3–6 träffsäkra än många.</p>
   <div id="tagPacks"></div>
   <div class="row" style="margin-top:10px"><button class="btn primary" id="tagCopy">📋 Kopiera valda (0)</button><button class="btn" id="tagClear">Rensa</button></div>
-
+</div>
+<div class="tool" data-name="Andra appar">
   <h3 style="margin:22px 0 0;font-size:17px">Se trender på andra appar</h3>
   <p class="note">TikTok, Instagram och Facebook låter inte appar hämta deras topplistor, men de här knapparna öppnar rätt sida direkt.</p>
   <div class="chips" id="ideaLinks"></div>
+</div>
 </section>
 </div>
 </main>
@@ -757,9 +827,42 @@ function showTab(id) {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === id));
   document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === id));
   if (id === 'tS') syncTabInfo();
+  openTool(id, (S.toolLast || {})[id] || 0, true);
   const r = $('#right'); if (r && innerWidth < 900 && scrollY > r.offsetTop - 10) scrollTo({top: 0});
 }
 document.querySelectorAll('nav button[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+// ---- tools: on a phone each tab shows one tool at a time, chosen in the bar at the bottom (as in CapCut), so the
+// video stays in view and nothing has to be scrolled. The tab opens the tool you used last time.
+const toolsOf = id => { const t = document.getElementById(id); return t ? [...t.children].filter(x => x.classList.contains('tool')) : []; };
+const TAB_NAME = {t1: 'Ljud', t3: 'Text', t2: 'Bakgrund', tS: 'Synk', t5: 'Idéer', t4: 'Export'};
+function openTool(id, k, fromTab) {
+  const t = toolsOf(id); k = Math.max(0, Math.min(t.length - 1, k | 0));
+  t.forEach((x, i) => x.classList.toggle('cur', i === k));
+  if (!S.toolLast || typeof S.toolLast !== 'object') S.toolLast = {};
+  if (S.toolLast[id] !== k) { S.toolLast[id] = k; save(); }
+  const sub = $('#subnav');
+  if (id !== 't4' || innerWidth >= 900) coverInStage(false);
+  if (t.length < 2 || innerWidth >= 900) { document.body.classList.remove('sub'); sub.innerHTML = ''; return; }
+  sub.innerHTML = `<button class="back" data-back="1" aria-label="Tillbaka till flikarna"><b>‹</b>${TAB_NAME[id] || ''}</button>` +
+    t.map((x, i) => `<button data-tool="${i}" class="${i === k ? 'on' : ''}" ${i === k ? 'aria-current="true"' : ''}>${esc(x.dataset.name)}</button>`).join('');
+  sub.dataset.tab = id; document.body.classList.add('sub');
+  coverInStage(id === 't4' && /^(Omslag|Omslagsbild|Spara omslag)$/.test(t[k].dataset.name));
+  if (!fromTab) scrollTo({top: 0});
+  const on = sub.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
+}
+// while you work on the cover, the big preview shows the cover instead of the video, so you see every change at full size
+const COVER_HOME = {};
+function coverInStage(on) { const c = $('#coverCv'); if (!c) return;
+  if (!COVER_HOME.p) { COVER_HOME.p = c.parentNode; COVER_HOME.n = c.nextSibling; }
+  if (on && innerWidth < 900) { if (c.parentNode !== $('#stage')) { $('#stage').appendChild(c); try { drawCover(); } catch (e) {} } c.classList.add('over'); }
+  else if (c.parentNode !== COVER_HOME.p) { COVER_HOME.p.insertBefore(c, COVER_HOME.n); c.classList.remove('over'); } }
+$('#subnav').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.back) { document.body.classList.remove('sub'); return; }
+  openTool($('#subnav').dataset.tab, +b.dataset.tool); };
+// a tool that something asks for (for example a note it scrolls to) is opened first
+document.querySelectorAll('section.tab').forEach(t => { const k = (S.toolLast || {})[t.id] || 0; toolsOf(t.id).forEach((x, i) => x.classList.toggle('cur', i === k)); });
+function revealTool(el) { const t = el && el.closest && el.closest('.tool'); if (!t || t.classList.contains('cur')) return;
+  const tab = t.parentElement; openTool(tab.id, toolsOf(tab.id).indexOf(t)); }
 $('#navSettings').onclick = () => $('#btnSettings').click();
 $('#btnExpClose').onclick = () => $('#t4').classList.remove('on');
 $('#hdSync').onclick = () => showTab('tS');
@@ -786,6 +889,7 @@ function xrShow() {
   const pg = t => Math.max(0, TIMELINE.indexOf(pageAt(t + 0.3))) + 1;
   $('#xrInfo').textContent = !on ? 'Hela videon exporteras' : `${fmt(xrA())}–${fmt(xrB())} · sida ${pg(xrA())}–${pg(Math.max(xrA(), xrB() - 0.6))}`;
   $('#xrInfo').classList.toggle('on', on); $('#xrX').hidden = !on;
+  $('#xrA').textContent = XR.a != null ? '⟦ ' + fmt(xrA()) : '⟦ Börja här'; $('#xrB').textContent = XR.b != null ? fmt(xrB()) + ' ⟧' : 'Sluta här ⟧';
   $('#xrA').classList.toggle('set', XR.a != null); $('#xrB').classList.toggle('set', XR.b != null);
 }
 $('#xrA').onclick = () => { if (!TIMELINE.length) return toast('Ladda verserna först.'); xrShow();
@@ -1456,7 +1560,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-23';
+const APP_VER = '2026-12-25';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -4480,6 +4584,11 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-25', [
+    'Ny uppställning på telefonen, som i CapCut: varje flik har en rad med verktyg längst ner. Tryck på ett verktyg så visas bara det, och videon ligger kvar i full storlek. ‹ tar dig tillbaka till flikarna. Fliken öppnar det verktyg du använde senast.',
+    'Raden med ▶, ⟦ Börja här och Sluta här ⟧ är samlad på en rad, så verktygen får mer plats. Har du valt början eller slut står tiden på knappen.',
+    'När du arbetar med omslaget visas omslaget i stora förhandsvisningen.',
+  ]],
   ['2026-12-23', [
     'När videon börjar från ⟦ Börja här (eller där du pausade) laddas klippet för den sidan först, så videon börjar med klippet och inte med mörk bakgrund.',
   ]],
