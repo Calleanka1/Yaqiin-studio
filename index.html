@@ -358,7 +358,9 @@ details summary{border-radius:12px}
     
   </div>
   <div id="uploadBox" style="display:none">
-    <label class="f" for="audioFile">Ljudfil (mp3, m4a, wav – eller ett videoklipp)</label>
+    <label class="f" for="readyAudio">Färdig recitation</label>
+    <select id="readyAudio"></select>
+    <label class="f" for="audioFile">Eller egen ljudfil (mp3, m4a, wav – eller ett videoklipp)</label>
     <input type="file" id="audioFile" accept="audio/*,video/*">
     <div id="trimBox" style="display:none">
       <label class="f">Klipp ljudet – start</label>
@@ -1125,10 +1127,11 @@ function buildReciters() {
     (wPin.length ? `<optgroup label="Unga qurra (auto-synk)">${wPin.map(w2qOpt).join('')}</optgroup>` : '') +
     (ea.length ? `<optgroup label="Klassiska (per vers)">${ea.map(r => `<option value="${r[0]}">${esc(r[1])} – ${esc(r[2])}</option>`).join('')}</optgroup>` : '') +
     (rest.length ? `<optgroup label="Fler qurra (mp3quran)">${rest.map(mqOpt).join('')}</optgroup>` : '') +
-    (wFound.length ? `<optgroup label="Fler från Way2Quran (auto-synk)">${wFound.map(w2qOpt).join('')}</optgroup>` : '');
+    (wFound.length ? `<optgroup label="Fler från Way2Quran (auto-synk)">${wFound.map(w2qOpt).join('')}</optgroup>` : '') +
+    (ok('Mohamed Al-Muqit Muqit Mouqit Moqit محمد المقيط') ? `<optgroup label="Mohamed Al-Muqit – محمد المقيط (hel sura, AI-synk)">${readyOpts()}</optgroup>` : '');
   if (q) w2qSearch(q);
   if ([...sel.options].some(o => o.value === S.reciter)) sel.value = S.reciter;
-  else if (q && sel.options.length) { S.reciter = sel.options[0].value; sel.value = S.reciter; save(); AUDIO = []; }
+  else if (q && [...sel.options].some(o => !o.value.startsWith('ready:'))) { S.reciter = [...sel.options].find(o => !o.value.startsWith('ready:')).value; sel.value = S.reciter; save(); AUDIO = []; }
   $('#adjBox').style.display = String(S.reciter).startsWith('w2q:') && W2Q_SYNC ? 'block' : 'none';
   $('#w2qNote').style.display = $('#aiSyncRow').style.display = String(S.reciter).startsWith('w2q:') ? '' : 'none';
   $('#qcNote').style.display = String(S.reciter).startsWith('qc:') ? '' : 'none';
@@ -1168,7 +1171,8 @@ $('#favBtn').onclick = () => {
   save(); buildReciters();
 };
 $('#rq').addEventListener('input', buildReciters);
-$('#reciter').addEventListener('change', () => { S.reciter = $('#reciter').value; save(); AUDIO = []; versesKey = ''; W2Q_SYNC = null; buildReciters(); });
+$('#reciter').addEventListener('change', () => { if ($('#reciter').value.startsWith('ready:')) { const f = $('#reciter').value.slice(6); $('#reciter').value = S.reciter; loadReady(f); return; }
+  S.reciter = $('#reciter').value; save(); AUDIO = []; versesKey = ''; W2Q_SYNC = null; buildReciters(); });
 bindInput('from', 'from', null, invalidate); bindInput('to', 'to', null, invalidate);
 bindInput('reverb', 'reverb'); bindInput('boost', 'boost');
 // The voice: three ready choices, and Justera for the four controls under them. A change is heard at once while it plays.
@@ -1369,6 +1373,7 @@ async function loadSurahs() {
   } catch (e) { toast('Kunde inte hämta listan med suror. Kontrollera internet.'); return; }
   $('#surah').innerHTML = SURAHS.map(s => `<option value="${s.number}">${s.number}. ${esc(s.englishName)} – ${esc(s.name)}</option>`).join('');
   $('#surah').value = S.surah; clampAyat();
+  buildReady(); buildReciters();
   $('#surah').onchange = () => { S.surah = +$('#surah').value; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs); $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); };
 }
 const curSurah = () => SURAHS.find(s => s.number === S.surah) || {numberOfAyahs:286, name:'', englishName:''};
@@ -1743,7 +1748,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25g';
+const APP_VER = '2026-12-25h';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2008,6 +2013,29 @@ function sliceW2Q() {
   W2Q_SYNC.B = B;
   AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1));
 }
+// Whole-surah recitations kept with the app (from Midad), for qurra who are not on the online sites. They play as an own
+// file: the app finds the chosen verses in the recording and syncs the text, just as with a file from the phone.
+var READY = [  // file, surah, first and last verse in the recording
+  ['044', 44, 1, 59], ['056', 56, 1, 96], ['067', 67, 1, 30], ['021', 21, 1, 29], ['023', 23, 49, 80], ['040', 40, 39, 52],
+  ['093', 93, 1, 11], ['099', 99, 1, 8], ['100', 100, 1, 11], ['104', 104, 1, 9], ['105', 105, 1, 5]];
+function readyName(r) { const su = SURAHS.find(x => x.number === r[1]); return (su ? su.englishName + ' – ' + su.name : 'Sura ' + r[1]) + (r[2] > 1 || (su && r[3] < su.numberOfAyahs) ? ` (vers ${r[2]}–${r[3]})` : ''); }
+function readyOpts() { return (READY || []).map(r => `<option value="ready:${r[0]}">${esc(readyName(r))}</option>`).join(''); }
+function buildReady() { $('#readyAudio').innerHTML = `<option value="">Mohamed Al-Muqit – välj sura…</option>` + READY.map(r => `<option value="${r[0]}"${UP_FILE.startsWith('muqit|' + r[0]) ? ' selected' : ''}>${esc(readyName(r))}</option>`).join(''); }
+async function loadReady(f) {
+  const r = READY.find(x => x[0] === f); if (!r) return;
+  if (SYNC_BUSY) return toast('Synken pågår redan – vänta tills den är klar.', 4000);
+  S.audioMode = 'upload'; save(); showAudioMode(); $('#audioMode').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === 'upload'));
+  toast('Hämtar ' + readyName(r) + ' med Mohamed Al-Muqit…', 20000);
+  try { uploadBuf = await decode(await (await fetch('audio/muqit/' + f + '.mp3')).arrayBuffer()); }
+  catch (e) { uploadBuf = null; buildReady(); return toast('Kunde inte hämta recitationen. Kontrollera internet.'); }
+  UP_FILE = 'muqit|' + f; UP_SYNC = null; AUDIO = []; setupTrim();
+  if (S.surah !== r[1] || S.from < r[2] || S.to > r[3] || S.from > S.to) { S.surah = r[1]; S.from = r[2]; S.to = Math.min(r[3], r[2] + 4); }
+  $('#surah').value = S.surah; $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); buildReady();
+  toast(`Inläst. Verserna ${S.from}–${S.to} letas upp i recitationen…`, 6000);
+  await syncOnce(false);
+}
+$('#readyAudio').onchange = () => { const f = $('#readyAudio').value; if (f) loadReady(f); };
+buildReady();
 function setupTrim() {
   const d = uploadBuf.duration; trimA = 0; trimB = d;
   ['trimA', 'trimB'].forEach(id => { const el = $('#' + id); el.max = d.toFixed(1); });
@@ -4807,6 +4835,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Ny qari: Mohamed Al-Muqit (محمد المقيط). Välj honom i qari-listan eller under Egen ljudfil → Färdig recitation. Finns för Ad-Dukhaan, Al-Waqia, Al-Mulk, Al-Anbiya 1–29, Al-Muminun 49–80, Ghafir 39–52, Ad-Duha, Az-Zalzala, Al-Aadiyaat, Al-Humaza och Al-Fil. Välj verser, så hittar appen dem i recitationen och synkar texten.',
     'Qari online: verserna går ihop mjukare. Slutet av varje vers tonas ut och pausen mellan verserna är kortare, så qarin inte låter som han stannar mellan klippen.',
     'Rättad uppställning: rubriken och ▶ ligger mitt på skärmen, Börja här och Sluta här är lika breda på var sin sida, tiden står under ▶ och allt har samma marginal.',
     'Ny, lugnare design: rundade knappar och val, riktiga på/av-reglage, guldfärgade skjutreglage och en genomskinlig knapprad. Allt finns kvar på samma ställe.',
