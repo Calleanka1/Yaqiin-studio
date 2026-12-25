@@ -879,7 +879,8 @@ const save = () => { try { localStorage.setItem('yaqiin-studio', JSON.stringify(
 
 let SURAHS = [];          // {number,name,englishName,numberOfAyahs}
 let VERSES = [];          // {n, ar, tr}
-let AUDIO = [];           // AudioBuffer per verse (online) or [one buffer] (upload)
+let AUDIO = [], AUDIO_CONT = false;   // AUDIO_CONT: the verses are cut from one continuous recording, so they join without a gap
+let AUDIO_DUMMY0 = 0;           // AudioBuffer per verse (online) or [one buffer] (upload)
 let TIMELINE = [];        // pages: {start,end,ar,tr,num,last,idx}
 let TOTAL = 0;
 let uploadBuf = null, trimA = 0, trimB = 0, UP_SYNC = null, UP_FILE = '';
@@ -1415,16 +1416,21 @@ async function loadAudio(progress) {
     AUDIO = [sliceBuf(uploadBuf, trimA, trimB)]; return;
   }
   if (AUDIO.length === VERSES.length && AUDIO.length) return;
+  AUDIO_CONT = false;
   if (String(S.reciter).startsWith('mq:')) return loadMQAudio(progress);
   if (String(S.reciter).startsWith('w2q:')) return loadW2QAudio(progress);
   if (String(S.reciter).startsWith('qc:')) return loadQCAudio(progress);
+  // The per-verse files are cut one by one, so played in a row the qari seemed to stop between verses. When the same
+  // qari's whole-surah recording (with verse times) is on mp3quran, the verses are cut from that instead: one flowing piece.
+  const alt = EA_MQ[S.reciter];
+  if (alt) try { await loadMQAudio(progress, alt); dlog('continuous recording', 'mq:' + alt); return; } catch (e) { dlog('continuous failed, per verse', String(e)); }
   let done = 0;
   AUDIO = await Promise.all(VERSES.map(async v => {
     const url = `https://everyayah.com/data/${S.reciter}/${pad3(S.surah)}${pad3(v.n)}.mp3`;
     let r;
     try { r = await fetch(proxy(url)); } catch (e) { throw new Error(S.worker ? 'Kunde inte hämta ljudet.' : 'Ljudet blockerades av webbläsaren. Lägg in din Worker-adress under ⚙.'); }
     if (!r.ok) throw new Error('Ljudet för vers ' + v.n + ' saknas hos denna qari (' + r.status + ').');
-    const b = await decode(await r.arrayBuffer());
+    const b = trimQuiet(await decode(await r.arrayBuffer()));
     joinFades(b);
     progress && progress(++done / VERSES.length);
     return b;
@@ -1433,6 +1439,15 @@ async function loadAudio(progress) {
 // The verse files end right on the last sound (the room's echo is cut off), and the next file starts on its first sound.
 // Played one after the other with a gap of plain silence, the qari seemed to stop dead between verses. The end of each
 // verse now fades out over 0.12 s and the start fades in over 0.03 s, with a short pause between them, like a breath.
+// A few per-verse files carry long silence at the start or end; keep only 40 ms of it.
+function trimQuiet(buf) {
+  const d = buf.getChannelData(0), sr = buf.sampleRate, w = Math.round(sr * 0.01), thr = 0.003, n = Math.floor(d.length / w);
+  const loud = k => { let s = 0; for (let j = k * w, e = j + w; j < e; j++) s += d[j] * d[j]; return Math.sqrt(s / w) > thr; };
+  let a = 0, b = n - 1; while (a < n && !loud(a)) a++; while (b > a && !loud(b)) b--;
+  if (a >= b) return buf;
+  const t0 = Math.max(0, a * w / sr - 0.04), t1 = Math.min(buf.duration, (b + 1) * w / sr + 0.04);
+  return t0 < 0.06 && buf.duration - t1 < 0.06 ? buf : sliceBuf(buf, t0, t1, false, false);
+}
 function joinFades(buf) {
   const sr = buf.sampleRate, n = buf.length, fo = Math.min(n >> 2, Math.round(sr * 0.12)), fi = Math.min(n >> 3, Math.round(sr * 0.03));
   for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch);
@@ -1498,8 +1513,18 @@ async function fetchRange(map, ms0, ms1) {
   }
   return decode(ab);
 }
-async function loadMQAudio(progress) {
-  const rec = MQ.find(r => 'mq:' + r.id === S.reciter);
+// The same qari at mp3quran (id with verse times), for the per-verse reciters of everyayah.
+const EA_MQ = {Alafasy_128kbps: 123, Abdul_Basit_Murattal_192kbps: 53, Abdul_Basit_Mujawwad_128kbps: 51, Minshawy_Murattal_128kbps: 112,
+  Minshawy_Mujawwad_192kbps: 113, Husary_128kbps: 118, Husary_Muallim_128kbps: 332, 'Abdurrahmaan_As-Sudais_192kbps': 54, 'Saood_ash-Shuraym_128kbps': 31,
+  MaherAlMuaiqly128kbps: 102, 'Yasser_Ad-Dussary_128kbps': 92, Nasser_Alqatami_128kbps: 86, Ghamadi_40kbps: 30, Hudhaify_128kbps: 74,
+  'Abu_Bakr_Ash-Shaatree_128kbps': 4, 'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net': 5, Hani_Rifai_192kbps: 89, Muhammad_Ayyoub_128kbps: 109,
+  Muhammad_Jibreel_128kbps: 111, Mohammad_al_Tablaway_128kbps: 106, Abdullah_Basfar_192kbps: 60, 'Abdullaah_3awwaad_Al-Juhaynee_128kbps': 62,
+  Salah_Al_Budair_128kbps: 43, Salaah_AbdulRahman_Bukhatir_128kbps: 46, 'Khaalid_Abdullaah_al-Qahtaanee_192kbps': 21, Abdullah_Matroud_128kbps: 59,
+  Muhsin_Al_Qasim_192kbps: 67, Fares_Abbad_64kbps: 81, Ali_Jaber_64kbps: 76, Ayman_Sowaid_64kbps: 10925, Ahmed_Neana_128kbps: 9,
+  Mustafa_Ismail_48kbps: 125, Sahl_Yassin_128kbps: 32, Yaser_Salamah_128kbps: 152, Akram_AlAlaqimy_128kbps: 10, Ali_Hajjaj_AlSuesy_128kbps: 77,
+  khalefa_al_tunaiji_64kbps: 24, Muhammad_AbdulKareem_128kbps: 115, Ibrahim_Akhdar_64kbps: 1};
+async function loadMQAudio(progress, id) {
+  const rec = MQ.find(r => id ? r.id === id : 'mq:' + r.id === S.reciter);
   if (!rec) throw new Error('Qarin hittades inte. Välj en annan.');
   const timing = await fetchJSONAny(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${S.surah}&read=${rec.id}`);
   const T = {}; timing.forEach(e => T[e.ayah] = e);
@@ -1510,8 +1535,11 @@ async function loadMQAudio(progress) {
   const s0 = T[S.from].start_time, e0 = T[S.to].end_time, a0 = Math.max(0, s0 - 1500);
   const buf = await fetchRange(map, a0, e0 + 1200);
   progress && progress(0.9);
-  const off = (s0 - a0) / 1000;
-  AUDIO = VERSES.map(v => sliceBuf(buf, off + (T[v.n].start_time - s0) / 1000, off + (T[v.n].end_time - s0) / 1000));
+  // One continuous piece cut where each verse begins (as with Quran.com): the pause the qari takes stays, nothing is added.
+  const off = (s0 - a0) / 1000, n = VERSES.length, B = VERSES.map(v => off + (T[v.n].start_time - s0) / 1000);
+  B.push(Math.min(buf.duration, off + (e0 - s0) / 1000));
+  for (let i = 1; i <= n; i++) B[i] = Math.max(B[i], B[i - 1] + 0.3);
+  AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1)); AUDIO_CONT = true;
   progress && progress(1);
 }
 
@@ -1748,7 +1776,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25h';
+const APP_VER = '2026-12-25i';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2627,7 +2655,7 @@ function splitPages(v, vi) {
     cuts.push(Math.max(cuts[cuts.length - 1] + (tw.length > out.length ? 1 : 0), Math.min(best, tw.length))); });
   return out.map((ar, i) => ({ar, tr: tw.slice(cuts[i], cuts[i + 1]).join(' '), num: v.n, last: i === pages - 1}));
 }
-const GAP0 = 0.15; const gap = () => S.audioMode === 'online' && /^(w2q|qc):/.test(String(S.reciter)) ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
+const GAP0 = 0.15; const gap = () => S.audioMode === 'online' && (AUDIO_CONT || /^(w2q|qc|mq):/.test(String(S.reciter))) ? 0 : GAP0;
 function buildTimeline() {
   TIMELINE = []; TOTAL = 0;
   if (!VERSES.length) return;
@@ -4835,6 +4863,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Qari online utan stopp mellan verserna: de klassiska qarierna hämtas nu från en sammanhängande inspelning av hela suran (samma qari), och mp3quran-qarierna klipps utan tystnad emellan. Qarin läser i ett flöde, med sina egna andningspauser.',
     'Ny qari: Mohamed Al-Muqit (محمد المقيط). Välj honom i qari-listan eller under Egen ljudfil → Färdig recitation. Finns för Ad-Dukhaan, Al-Waqia, Al-Mulk, Al-Anbiya 1–29, Al-Muminun 49–80, Ghafir 39–52, Ad-Duha, Az-Zalzala, Al-Aadiyaat, Al-Humaza och Al-Fil. Välj verser, så hittar appen dem i recitationen och synkar texten.',
     'Qari online: verserna går ihop mjukare. Slutet av varje vers tonas ut och pausen mellan verserna är kortare, så qarin inte låter som han stannar mellan klippen.',
     'Rättad uppställning: rubriken och ▶ ligger mitt på skärmen, Börja här och Sluta här är lika breda på var sin sida, tiden står under ▶ och allt har samma marginal.',
