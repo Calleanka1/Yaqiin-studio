@@ -224,6 +224,56 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   #toast{bottom:190px}
 }
 </style>
+<style>
+/* ---- Design 2026-12: calmer surfaces, pill controls, real switches and sliders. Only looks change; every control is the same. ---- */
+:root{--bg:#09090a;--panel:#141416;--panel2:#1c1c20;--line:#27272c;--ink:#f4efe4;--mute:#9d988d;--acc:#e0b456;--acc2:#f2d58a}
+html,body{background:var(--bg)}
+body{background:radial-gradient(130% 55% at 50% -10%,#1d1810 0%,var(--bg) 60%) fixed}
+label.f{font-size:12px;font-weight:600;letter-spacing:.03em;color:var(--mute);margin:16px 0 6px}
+.note{color:var(--mute)}
+select,input[type=text],input[type=number],input[type=url],input[type=password]{background:var(--panel2);border:1px solid transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px;transition:box-shadow .2s}
+select:focus,input[type=text]:focus,input[type=number]:focus{outline:none;box-shadow:inset 0 0 0 2px var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{background:var(--panel2);border:1px solid transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:16px;font-weight:600;transition:transform .12s,background .2s,box-shadow .2s}
+.btn:active,.chip:active,.iconbtn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(180deg,#ecc66e,#d8ab4a);color:#1a1204;box-shadow:0 8px 22px -8px rgba(224,180,86,.55),inset 0 1px 0 rgba(255,255,255,.35)}
+.iconbtn{background:var(--panel2);border:1px solid transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
+.chip{min-height:40px;padding:6px 14px;border-radius:999px;background:var(--panel2);border:1px solid transparent;box-shadow:inset 0 0 0 1px var(--line);font-weight:500;transition:background .2s,color .2s,box-shadow .2s}
+.chip.on{background:var(--acc);color:#1a1204;box-shadow:0 4px 14px -6px rgba(224,180,86,.6)}
+.seg,.chips.seg{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line);border-radius:16px;padding:4px;gap:4px}
+.seg .chip,.chips.seg .chip{background:transparent;box-shadow:none;border-radius:12px;min-height:40px}
+.seg .chip.on,.chips.seg .chip.on{background:var(--acc);color:#1a1204;box-shadow:0 4px 14px -6px rgba(224,180,86,.6)}
+.card,section.tab .card{background:linear-gradient(180deg,#17171a,#131315);border:1px solid var(--line);border-radius:20px}
+.switch{border-bottom:1px solid var(--line);gap:12px}
+.switch input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:48px;height:28px;border-radius:14px;background:#3a3a40;position:relative;cursor:pointer;transition:background .2s;margin:0}
+.switch input[type=checkbox]::before{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#f4efe4;box-shadow:0 2px 6px rgba(0,0,0,.4);transition:transform .2s}
+.switch input[type=checkbox]:checked{background:var(--acc)}
+.switch input[type=checkbox]:checked::before{transform:translateX(20px)}
+input[type=range]{-webkit-appearance:none;appearance:none;height:28px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--acc) var(--p,50%),#34343a var(--p,50%))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#34343a}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--acc)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#f4efe4;border:3px solid var(--acc);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#f4efe4;border:3px solid var(--acc)}
+.range output{font-variant-numeric:tabular-nums}
+.playbtn{width:52px;height:52px;border-radius:26px;background:#f4efe4;box-shadow:0 0 0 6px rgba(244,239,228,.08),0 8px 24px -6px rgba(0,0,0,.6)}
+#wrap{border-radius:22px;box-shadow:0 18px 50px -12px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.05)}
+#strip{border-radius:14px;background:var(--panel2);border-color:var(--line)}
+.xr .xrb{background:var(--panel2);border:1px solid transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:999px}
+.xr .xrb.set{box-shadow:inset 0 0 0 1.5px var(--acc);color:var(--acc)}
+details summary{border-radius:12px}
+@media (max-width:899px){
+  #left{background:linear-gradient(180deg,rgba(9,9,10,.96),rgba(9,9,10,.92));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom-color:rgba(255,255,255,.05)}
+  nav{background:rgba(18,18,20,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid rgba(255,255,255,.06)}
+  nav button{position:relative;border-radius:14px;transition:color .2s}
+  nav button.on{color:var(--acc)}
+  nav button.on::after{content:'';position:absolute;top:2px;left:50%;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:var(--acc)}
+  #subnav button{border-radius:14px}
+  #subnav button.on{background:rgba(224,180,86,.14);color:var(--acc)}
+  #subnav button.on::after{display:none}
+  #subnav .back{background:rgba(18,18,20,.95)!important}
+}
+</style>
 </head>
 <body>
 <main>
@@ -1019,6 +1069,9 @@ function bindInput(id, key, fmt, cb) {
   el.addEventListener('input', upd); el.addEventListener('change', upd);
 }
 const pct = v => Math.round(v * 100) + '%';
+const rangeFill = el => { const mn = +el.min || 0, mx = +el.max || 100; el.style.setProperty('--p', ((+el.value - mn) / ((mx - mn) || 1) * 100) + '%'); };
+document.addEventListener('input', e => { if (e.target.type === 'range') rangeFill(e.target); }, true);
+setTimeout(() => document.querySelectorAll('input[type=range]').forEach(rangeFill), 0);
 const POPULAR = [20, 92, 123, 217, 221, 245, 259, 273, 219, 86, 12, 54];
 const latin = folder => (folder.split('/audio/')[1] || '').split('/')[0].split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 function reciterName(v, ar) {
@@ -1654,7 +1707,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25d';
+const APP_VER = '2026-12-25e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -4718,6 +4771,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Ny, lugnare design: rundade knappar och val, riktiga på/av-reglage, guldfärgade skjutreglage och en genomskinlig knapprad. Allt finns kvar på samma ställe.',
     'Synk → Tidslinje (egen ljudfil): verserna som block på ljudvågen. Dra de gula strecken, eller välj en vers med ◀ ▶ och flytta början med − / + 0,25 s. ▶ Lyssna spelar från versen, ✕ döljer versens text, ↶ ångrar. Sparas för filen.',
     'Text → Sidor → Sidindelning: Antal ord, En rad eller Andetag. Andetag byter sida där imamen tar paus (egen ljudfil).',
     'Ljud → Röst: välj Ingen, Moské eller Studio. Under Justera finns eko, jämn volym, mörk–ljus och volym. Ändringar hörs direkt medan videon spelar och följer med i exporten.',
