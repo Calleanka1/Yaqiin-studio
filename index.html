@@ -415,10 +415,12 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
     <button class="chip on" data-v="center">Mitten</button>
     <button class="chip" data-v="bottom">Nertill</button>
   </div>
-  <div class="switch"><span>En rad arabiska och en rad översättning</span><input type="checkbox" id="oneLine"></div>
-  <p class="note" style="margin-top:-4px">Högst 4 ord per sida. Översättningen delas där meningen bryts, så att raden hör ihop med arabiskan, och skrivs i en smal stil på en rad.</p>
-  <label class="f">Max ord per sida (långa verser delas upp)</label>
-  <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div>
+  <label class="f">Sidindelning</label>
+  <div class="chips seg" id="split"><button class="chip" data-v="words">Antal ord</button><button class="chip" data-v="line">En rad</button><button class="chip" data-v="breath">Andetag</button></div>
+  <p class="note" id="splitNote"></p>
+  <input type="checkbox" id="oneLine" hidden>
+  <div id="wppBox"><label class="f">Max ord per sida</label>
+  <div class="range"><input type="range" id="wpp" min="4" max="30" step="1" value="12"><output id="wppO">12</output></div></div>
 </div>
 <div class="tool" data-name="Färg">
     <label class="f">Färg på detaljerna</label>
@@ -781,7 +783,7 @@ const FONTS = [
   ['Reem Kufi', 'Reem Kufi (modern)', 1.8, false, false],
 ];
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
-const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6, voice:'none', even:0, tone:0,
+const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6, voice:'none', even:0, tone:0, split:'',
   template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
   favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, trSize:1, trColor:'', oneLine:false, coverBg:'video', coverBlur:0, coverClip:0, coverAt:0.15, coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
@@ -1072,7 +1074,18 @@ $('#trPick').addEventListener('input', () => { S.trColor = $('#trPick').value; s
 trBoxUpd();
 // the narrow translation type is fetched the first time it is needed, then the text is drawn again with it
 const condReady = () => document.fonts && document.fonts.load('600 24px "Roboto Condensed"').then(() => { TXL.clear(); draw0(); }).catch(() => {});
-bindInput('wpp', 'wpp', v => v, rebuildAndDraw); bindInput('oneLine', 'oneLine', null, () => { rebuildAndDraw(); if (S.oneLine) condReady(); });
+bindInput('wpp', 'wpp', v => v, rebuildAndDraw);
+// Sidindelning: by number of words, one line (Arabic + translation), or where the reciter breathes (own file)
+if (!S.split) S.split = S.oneLine ? 'line' : 'words';
+function splitUpd() {
+  document.querySelectorAll('#split .chip').forEach(b => b.classList.toggle('on', b.dataset.v === S.split));
+  $('#wppBox').style.display = S.split === 'words' ? '' : 'none';
+  const own = S.audioMode === 'upload' && UP_SYNC && UP_SYNC.wt;
+  $('#splitNote').textContent = {words: 'Lika många ord på varje sida.', line: 'En rad arabiska (högst 4 ord) och en rad översättning under.',
+    breath: own ? 'Sidan byts där imamen tar paus.' : 'Sidan byts där imamen tar paus. Fungerar med egen ljudfil när den är synkad; annars delas sidorna efter antal ord.'}[S.split];
+}
+$('#split').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; S.split = b.dataset.v; S.oneLine = S.split === 'line'; $('#oneLine').checked = S.oneLine; save(); splitUpd(); rebuildAndDraw(); if (S.oneLine) condReady(); };
+splitUpd(); bindInput('oneLine', 'oneLine', null, () => { rebuildAndDraw(); if (S.oneLine) condReady(); });
 if (S.oneLine) setTimeout(condReady, 500);
 bindInput('showSurah', 'showSurah', null, draw0); bindInput('aiSync', 'aiSync', null, () => { W2Q_SYNC = null; AUDIO = []; }); chips('mark', 'mark', draw0);
 bindInput('showReciter', 'showReciter', null, draw0); bindInput('showLogo', 'showLogo', null, draw0); bindInput('showCredit', 'showCredit', null, draw0); bindInput('wm', 'wm', null, draw0);
@@ -1585,7 +1598,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25b';
+const APP_VER = '2026-12-25c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -1777,7 +1790,7 @@ async function phraseSync(progress) {
   const W = W2Q_SYNC; if (!W || !W.B) return;
   const plain = await plainSurah(S.surah), PK = 'yaqiin-phr';
   let db = {}; try { db = JSON.parse(localStorage.getItem(PK) || '{}'); } catch (e) {}
-  const todo = VERSES.map((v, i) => i).filter(i => splitPages(VERSES[i]).length > 1);
+  const todo = VERSES.map((v, i) => i).filter(i => splitPages(VERSES[i], i).length > 1);
   W.PHR = [];
   for (const [n, i] of todo.entries()) {
     const a = W.B[i], b = W.B[i + 1], vt = plain[VERSES[i].n - 1] || '';
@@ -2406,12 +2419,29 @@ $('#audioFile').onchange = async e => {
 };
 
 // ---------------- timeline ----------------
-function splitPages(v) {
+// Pages where the reciter takes a breath: with your own file the app knows when each word starts, so a page ends where
+// there is a long pause before the next word. A breath with too many words for one page is cut at its longest pause.
+function breathCounts(i, n) {
+  const U = UP_SYNC; if (S.split !== 'breath' || S.audioMode !== 'upload' || !U || U.key !== versesKey || !U.wt || !U.wt[i] || U.wt[i].length !== n) return null;
+  const t = U.wt[i]; if (t.some(x => x == null)) return null;
+  const maxW = S.oneLine ? 4 : Math.min(8, S.wpp), iv = []; for (let j = 0; j < n - 1; j++) iv.push(t[j + 1] - t[j]);
+  const med = iv.length ? iv.slice().sort((a, b) => a - b)[iv.length >> 1] : 0, brk = Math.max(1.1, med * 2.2);
+  const cut = (a, b) => {                       // words a..b-1 → list of page sizes
+    const len = b - a; if (len <= 1) return [len];
+    let best = -1, bv = -1; for (let j = a + 1; j < b; j++) { if (j - a < 2 || b - j < 2) continue; if (iv[j - 1] > bv) { bv = iv[j - 1]; best = j; } }
+    if (best < 0 || (len <= maxW && bv < brk)) return len <= maxW || best < 0 ? [len] : [best - a, b - best];
+    return [...cut(a, best), ...cut(best, b)]; };
+  return cut(0, n);
+}
+function splitPages(v, vi) {
   const w = v.ar.split(/\s+/).filter(Boolean), wpp = S.oneLine ? Math.min(4, S.wpp) : S.wpp;
-  const pages = Math.max(1, Math.ceil(w.length / wpp));
-  const per = Math.ceil(w.length / pages);
-  const out = [];
-  for (let i = 0; i < pages; i++) out.push(w.slice(i * per, (i + 1) * per).join(' '));
+  const bc = breathCounts(vi, w.length);
+  let counts;
+  if (bc) counts = bc;
+  else { const pages = Math.max(1, Math.ceil(w.length / wpp)), per = Math.ceil(w.length / pages); counts = [];
+    for (let k = 0; k * per < w.length; k++) counts.push(Math.min(per, w.length - k * per)); }
+  const pages = counts.length, out = []; let o = 0;
+  for (const c of counts) { out.push(w.slice(o, o + c).join(' ')); o += c; }
   const tw = (v.tr || '').split(/\s+/).filter(Boolean);
   if (tw.length && v.cutA) tw[0] = '…' + tw[0]; if (tw.length && v.cutB) tw[tw.length - 1] += ' …';
   // where each page's translation ends: in step with the Arabic words, moved to the nearest break in the sentence
@@ -2428,7 +2458,7 @@ const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && /^(w2q|qc):/.te
 function buildTimeline() {
   TIMELINE = []; TOTAL = 0;
   if (!VERSES.length) return;
-  const pagesPer = VERSES.map(splitPages);
+  const pagesPer = VERSES.map((v, i) => splitPages(v, i));
   let durs;
   if (S.audioMode === 'upload' && uploadBuf) {
     const B = UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.bounds.length === VERSES.length + 1 ? UP_SYNC.bounds : null;
@@ -3514,7 +3544,7 @@ async function matchClips(prog) {
   if (!VERSES.length) await loadVerses();
   let segs = clipSegs();
   if (!segs.length) {           // no sound loaded yet: the pages as they will be
-    segs = []; VERSES.forEach((v, vi) => splitPages(v).forEach((pg, k) => { if (S.clipEvery !== 'verse' || k === 0) segs.push({k: segs.length, q: Object.assign({vi}, pg, {ar: S.clipEvery === 'verse' ? v.ar : pg.ar, tr: S.clipEvery === 'verse' ? v.tr : pg.tr})}); }));
+    segs = []; VERSES.forEach((v, vi) => splitPages(v, vi).forEach((pg, k) => { if (S.clipEvery !== 'verse' || k === 0) segs.push({k: segs.length, q: Object.assign({vi}, pg, {ar: S.clipEvery === 'verse' ? v.ar : pg.ar, tr: S.clipEvery === 'verse' ? v.tr : pg.tr})}); }));
   }
   const plan = matchQueries(segs), pools = {}, used = new Set(learn().ban), out = [];
   const pool = async q => { if (pools[q]) return pools[q]; pools[q] = {list: [], pg: 0, done: false}; return pools[q]; };
@@ -3794,7 +3824,7 @@ function renderCredits() {
 function clipsNeeded() {
   if (TIMELINE.length) return clipSegs().length;
   if (S.clipEvery === 'verse') return VERSES.length;
-  return VERSES.reduce((a, v) => a + splitPages(v).length, 0);
+  return VERSES.reduce((a, v, i) => a + splitPages(v, i).length, 0);
 }
 let AUTO_TURN = 0;
 $('#btnAuto').onclick = async () => {
@@ -4201,7 +4231,7 @@ function deliver(blob) {
 }
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
-const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'oneLine', 'hlWord', 'hlColor', 'hlGlow', 'trSize', 'trColor', 'showSurah', 'mark', 'showReciter',
+const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'oneLine', 'split', 'hlWord', 'hlColor', 'hlGlow', 'trSize', 'trColor', 'showSurah', 'mark', 'showReciter',
   'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'voice', 'even', 'tone', 'coverTpl', 'coverBg', 'coverBlur', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
@@ -4624,6 +4654,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Text → Sidor → Sidindelning: Antal ord, En rad eller Andetag. Andetag byter sida där imamen tar paus (egen ljudfil).',
     'Ljud → Röst: välj Ingen, Moské eller Studio. Under Justera finns eko, jämn volym, mörk–ljus och volym. Ändringar hörs direkt medan videon spelar och följer med i exporten.',
     'Ny uppställning på telefonen, som i CapCut: varje flik har en rad med verktyg längst ner. Tryck på ett verktyg så visas bara det, och videon ligger kvar i full storlek. ‹ tar dig tillbaka till flikarna. Fliken öppnar det verktyg du använde senast.',
     'Raden med ▶, ⟦ Börja här och Sluta här ⟧ är samlad på en rad, så verktygen får mer plats. Har du valt början eller slut står tiden på knappen.',
