@@ -1420,9 +1420,19 @@ async function loadAudio(progress) {
     try { r = await fetch(proxy(url)); } catch (e) { throw new Error(S.worker ? 'Kunde inte hämta ljudet.' : 'Ljudet blockerades av webbläsaren. Lägg in din Worker-adress under ⚙.'); }
     if (!r.ok) throw new Error('Ljudet för vers ' + v.n + ' saknas hos denna qari (' + r.status + ').');
     const b = await decode(await r.arrayBuffer());
+    joinFades(b);
     progress && progress(++done / VERSES.length);
     return b;
   }));
+}
+// The verse files end right on the last sound (the room's echo is cut off), and the next file starts on its first sound.
+// Played one after the other with a gap of plain silence, the qari seemed to stop dead between verses. The end of each
+// verse now fades out over 0.12 s and the start fades in over 0.03 s, with a short pause between them, like a breath.
+function joinFades(buf) {
+  const sr = buf.sampleRate, n = buf.length, fo = Math.min(n >> 2, Math.round(sr * 0.12)), fi = Math.min(n >> 3, Math.round(sr * 0.03));
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch);
+    for (let i = 0; i < fi; i++) d[i] *= i / fi;
+    for (let i = 0; i < fo; i++) { const k = i / fo; d[n - 1 - i] *= k * k; } }
 }
 function sliceBuf(buf, a, b, fadeIn = true, fadeOut = true) {
   const c = ctx, sr = buf.sampleRate;
@@ -1733,7 +1743,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25f';
+const APP_VER = '2026-12-25g';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2589,7 +2599,7 @@ function splitPages(v, vi) {
     cuts.push(Math.max(cuts[cuts.length - 1] + (tw.length > out.length ? 1 : 0), Math.min(best, tw.length))); });
   return out.map((ar, i) => ({ar, tr: tw.slice(cuts[i], cuts[i + 1]).join(' '), num: v.n, last: i === pages - 1}));
 }
-const GAP0 = 0.25; const gap = () => S.audioMode === 'online' && /^(w2q|qc):/.test(String(S.reciter)) ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
+const GAP0 = 0.15; const gap = () => S.audioMode === 'online' && /^(w2q|qc):/.test(String(S.reciter)) ? 0 : String(S.reciter).startsWith('mq:') ? 0.08 : GAP0;
 function buildTimeline() {
   TIMELINE = []; TOTAL = 0;
   if (!VERSES.length) return;
@@ -4797,6 +4807,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Qari online: verserna går ihop mjukare. Slutet av varje vers tonas ut och pausen mellan verserna är kortare, så qarin inte låter som han stannar mellan klippen.',
     'Rättad uppställning: rubriken och ▶ ligger mitt på skärmen, Börja här och Sluta här är lika breda på var sin sida, tiden står under ▶ och allt har samma marginal.',
     'Ny, lugnare design: rundade knappar och val, riktiga på/av-reglage, guldfärgade skjutreglage och en genomskinlig knapprad. Allt finns kvar på samma ställe.',
     'Synk → Tidslinje (egen ljudfil): verserna som block på ljudvågen. Dra de gula strecken, eller välj en vers med ◀ ▶ och flytta början med − / + 0,25 s. ▶ Lyssna spelar från versen, ✕ döljer versens text, ↶ ångrar. Sparas för filen.',
