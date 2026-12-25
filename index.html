@@ -147,6 +147,10 @@ h2.sec{font-size:17px;margin:6px 0 4px}
 .hlcols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:6px 0 8px}
 .hlcols button,.hlcols label{background:none;border:0;padding:0;color:var(--mute);font:600 11px Inter,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative;min-height:44px}
 .hlcols i{display:block;width:34px;height:34px;border-radius:50%;border:2px solid var(--line)}
+.vt{height:118px;border-radius:12px;background:var(--panel);border:1px solid var(--line);overflow:hidden;touch-action:none}
+.vt canvas{width:100%;height:100%;display:block}
+.vtrow{display:flex;gap:6px;margin-top:8px;align-items:center}.vtrow .btn{flex:1;min-height:44px;padding:0 6px;font-size:13px}
+.vtname{flex:3;text-align:center;font-weight:600}.vtname small{display:block;color:var(--mute);font-weight:400;font-size:12px}
 .hlcols .own i{background:conic-gradient(#ff6b6b,#ffd93d,#6bff95,#6bd5ff,#b06bff,#ff6b6b)}
 .hlcols .own input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .hlcols .on i{outline:2px solid var(--acc);outline-offset:2px}.hlcols .on{color:var(--ink)}
@@ -172,6 +176,7 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
   #strip{height:40px}
   /* one tool at a time, like CapCut: the tab's tools sit in a bar of their own at the bottom */
   section.tab>.tool{display:none}section.tab>.tool.cur{display:block}
+  #tS>h2.sec{display:none}
   #stage{position:relative}
   #coverCv.over{position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:auto!important;max-width:none!important;margin:0!important;z-index:2}
   .tnote{display:none}#transBox[style*="none"]~.tnote{display:block}
@@ -581,6 +586,12 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
 <section class="tab" id="tS">
   <h2 class="sec">Synk</h2>
   <p class="note" id="syncNone"></p>
+  <div id="vtBox" style="display:none">
+    <div class="vt"><canvas id="vtCv" role="img" aria-label="Ljudvåg med verserna som block. Dra de gula strecken för att flytta var en vers börjar."></canvas></div>
+    <div class="vtrow"><button class="btn" id="vtPrev" aria-label="Föregående vers">◀</button><div class="vtname" id="vtName"></div><button class="btn" id="vtNext" aria-label="Nästa vers">▶</button></div>
+    <div class="vtrow"><button class="btn" id="vtMinus" aria-label="Versen börjar 0,25 sekunder tidigare">−0,25</button><button class="btn" id="vtPlus" aria-label="Versen börjar 0,25 sekunder senare">+0,25</button><button class="btn" id="vtPlay" aria-label="Lyssna från versen">▶</button><button class="btn" id="vtHide" aria-label="Dölj versens text">✕</button><button class="btn" id="vtUndo" aria-label="Ångra">↶</button></div>
+    <p class="note" id="vtNote" aria-live="polite" aria-atomic="true">Dra de gula strecken, eller välj en vers och flytta dess början med − / +.</p>
+  </div>
   <div id="upTlBox" style="display:none">
         <div class="chk" id="chkBox" style="display:none">
           <div class="hd"><b id="chkTitle"></b><span id="chkPct"></span></div>
@@ -931,7 +942,52 @@ function updatePill() {
 }
 $('#btnToExport').onclick = () => showTab('t4');
 // The Synk tab: what there is to adjust for the chosen recitation.
+// ---- Synk → Tidslinje: the verses as blocks on the sound wave; drag a line, or pick a verse and move its start
+const VT = {sel: 0, span: 30, drag: -1, undo: []};
+function vtOn() { return S.audioMode === 'upload' && uploadBuf && upBounds(); }
+function vtDraw() {
+  const box = $('#vtBox'), B = vtOn(); box.style.display = B ? '' : 'none'; if (!B) return;
+  const cv = $('#vtCv'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return; const d = devicePixelRatio || 1; cv.width = w * d; cv.height = h * d;
+  const g = cv.getContext('2d'); g.scale(d, d); VT.sel = Math.max(0, Math.min(VERSES.length - 1, VT.sel));
+  const mid = (B[VT.sel] + B[VT.sel + 1]) / 2, span = Math.max(VT.span, Math.min(90, B[VT.sel + 1] - B[VT.sel] + 8));
+  const a0 = Math.max(B[0] - 1, Math.min(mid - span / 2, B[B.length - 1] + 1 - span)), a1 = a0 + span; VT.a0 = a0; VT.a1 = a1;
+  const X = a => (a - a0) / (a1 - a0) * w, hid = upRec().x;
+  VERSES.forEach((v, i) => { const x0 = X(B[i]), x1 = X(B[i + 1]); if (x1 < 0 || x0 > w) return;
+    g.fillStyle = i === VT.sel ? 'rgba(214,169,72,.34)' : 'rgba(255,255,255,.07)'; g.fillRect(x0 + 1, 6, x1 - x0 - 2, 24);
+    g.save(); g.beginPath(); g.rect(x0 + 1, 6, x1 - x0 - 2, 24); g.clip(); g.fillStyle = i === VT.sel ? '#f3ede0' : '#9a958a'; g.font = '600 12px Inter, sans-serif';
+    g.fillText('Vers ' + v.n + (hid.includes(i) ? ' (dold)' : ''), x0 + 6, 22); g.restore(); });
+  const P = sePeaks(); g.fillStyle = '#6b6760';
+  for (let x = 0; x < w; x += 3) { const a = a0 + x / w * (a1 - a0), k = Math.floor(a * P.R); if (k < 0 || k >= P.pk.length) continue;
+    const v = P.pk[k] / P.mx, hh = Math.max(1, v * (h - 52)); g.fillRect(x, 36 + (h - 52 - hh) / 2, 2, hh); }
+  g.fillStyle = '#d6a948'; for (let i = 1; i < B.length - 1; i++) { const x = X(B[i]); if (x < -10 || x > w + 10) continue; g.fillRect(x - 1.5, 0, 3, h); g.beginPath(); g.arc(x, h - 10, 8, 0, 7); g.fill(); }
+  const pt = running && PLAY_T >= 0 ? toAu(PLAY_T) : null; if (pt != null && pt > a0 && pt < a1) { g.fillStyle = '#f3ede0'; g.fillRect(X(pt) - 1, 0, 2, h); }
+  g.fillStyle = '#9a958a'; g.font = '11px Inter, sans-serif'; g.fillText(fmtT(a0), 4, h - 2); const r = fmtT(a1); g.fillText(r, w - g.measureText(r).width - 4, h - 2);
+  $('#vtName').innerHTML = 'Vers ' + VERSES[VT.sel].n + '<small>börjar ' + fmtT(B[VT.sel]) + '</small>';
+}
+function vtSet(i, a, note) { const r = upRec(); VT.undo.push(JSON.stringify({v: r.v, x: r.x})); if (VT.undo.length > 60) VT.undo.shift();
+  r.v[i] = Math.round(a * 100) / 100; upPut(r); buildTimeline(); draw0(); drawStrip(-1); vtDraw(); if (note) $('#vtNote').textContent = note; }
+{ const cv = $('#vtCv'), aAt = e => { const r = cv.getBoundingClientRect(); return VT.a0 + (e.clientX - r.left) / r.width * (VT.a1 - VT.a0); };
+  cv.addEventListener('pointerdown', e => { const B = vtOn(); if (!B) return; const a = aAt(e), tol = (VT.a1 - VT.a0) / cv.clientWidth * 18;
+    VT.drag = -1; for (let i = 1; i < B.length - 1; i++) if (Math.abs(B[i] - a) < tol) VT.drag = i;
+    if (VT.drag > 0) { cv.setPointerCapture(e.pointerId); const r = upRec(); VT.undo.push(JSON.stringify({v: r.v, x: r.x})); VT.dragA = B[VT.drag]; }
+    else { const i = B.findIndex((b, k) => k < B.length - 1 && a >= b && a < B[k + 1]); if (i >= 0) { VT.sel = i; vtDraw(); } } });
+  cv.addEventListener('pointermove', e => { if (VT.drag < 1) return; const B = vtOn(), i = VT.drag; const a = Math.max(B[i - 1] + 0.5, Math.min(B[i + 1] - 0.5, aAt(e)));
+    const r = upRec(); r.v[i] = Math.round(a * 100) / 100; upPut(r); vtDraw();
+    const x = (a - VT.a0) / (VT.a1 - VT.a0) * cv.clientWidth; const g = cv.getContext('2d'); g.fillStyle = '#d6a948'; g.fillRect(x - 1.5, 0, 3, cv.clientHeight); });
+  cv.addEventListener('pointerup', () => { if (VT.drag < 1) return; const i = VT.drag; VT.drag = -1; buildTimeline(); draw0(); drawStrip(-1); vtDraw();
+    $('#vtNote').textContent = 'Vers ' + VERSES[i].n + ' börjar nu ' + fmtT(upBounds()[i]) + '.'; });
+  new ResizeObserver(() => vtDraw()).observe(cv); }
+const vtNudge = dd => { const B = vtOn(); if (!B) return; if (VT.sel === 0) { $('#vtNote').textContent = 'Första versens början flyttas med Klipp ljudet under Ljud → Recitation.'; return; }
+  vtSet(VT.sel, B[VT.sel] + dd, 'Vers ' + VERSES[VT.sel].n + (dd > 0 ? ' börjar 0,25 s senare.' : ' börjar 0,25 s tidigare.')); };
+$('#vtMinus').onclick = () => vtNudge(-0.25); $('#vtPlus').onclick = () => vtNudge(0.25);
+$('#vtPrev').onclick = () => { VT.sel--; vtDraw(); }; $('#vtNext').onclick = () => { VT.sel++; vtDraw(); };
+$('#vtPlay').onclick = () => { const B = vtOn(); if (!B) return; if (running) running.stop(); SEEK_T = Math.max(0, toTl(B[VT.sel]) - 0.3); setTimeout(() => $('#btnPlay').click(), 50); };
+$('#vtHide').onclick = () => { if (!vtOn()) return; const r = upRec(); VT.undo.push(JSON.stringify({v: r.v, x: r.x})); const i = VT.sel, k = r.x.indexOf(i);
+  if (k >= 0) r.x.splice(k, 1); else r.x.push(i); upPut(r); buildTimeline(); draw0(); vtDraw();
+  $('#vtNote').textContent = k >= 0 ? 'Vers ' + VERSES[i].n + ' visas igen.' : 'Vers ' + VERSES[i].n + ' visas utan text. Tryck ✕ igen eller ↶ för att ångra.'; };
+$('#vtUndo').onclick = () => { const u = VT.undo.pop(); if (!u) { $('#vtNote').textContent = 'Inget att ångra.'; return; } const o = JSON.parse(u), r = upRec(); r.v = o.v || {}; r.x = o.x || []; upPut(r); buildTimeline(); draw0(); drawStrip(-1); vtDraw(); $('#vtNote').textContent = 'Ångrat.'; };
 function syncTabInfo() {
+  setTimeout(vtDraw, 30);
   const r = String(S.reciter), up = S.audioMode === 'upload', note = $('#syncNone');
   const has = (up && $('#upTlBox').style.display !== 'none') || (!up && $('#adjBox').style.display !== 'none');
   note.textContent = has ? '' : up ? (uploadBuf ? 'Tryck "Ladda verserna" under Ljud, så synkas varje ord och du kan kolla synken här.' : 'Välj en ljudfil under Ljud först.')
@@ -1598,7 +1654,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25c';
+const APP_VER = '2026-12-25d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2461,13 +2517,13 @@ function buildTimeline() {
   const pagesPer = VERSES.map((v, i) => splitPages(v, i));
   let durs;
   if (S.audioMode === 'upload' && uploadBuf) {
-    const B = UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.bounds.length === VERSES.length + 1 ? UP_SYNC.bounds : null;
+    const B = upBounds();
     if (B) durs = VERSES.map((v, i) => B[i + 1] - B[i]);   // the synced times as they are (moving the trim used to stretch them)
     else { const lens = VERSES.map(v => v.ar.length), sum = lens.reduce((a, b) => a + b, 0);
     durs = lens.map(l => (trimB - trimA) * l / sum); }
   } else if (AUDIO.length === VERSES.length) durs = AUDIO.map(b => b.duration + gap());
   else durs = VERSES.map(v => Math.max(3, v.ar.split(/\s+/).length * 0.55));
-  const B0 = S.audioMode === 'upload' && uploadBuf && UP_SYNC && UP_SYNC.key === versesKey && UP_SYNC.bounds.length === VERSES.length + 1 ? UP_SYNC.bounds[0] : null;
+  const B0 = S.audioMode === 'upload' && uploadBuf && upBounds() ? upBounds()[0] : null;
   let t = B0 != null ? 0.4 + B0 - trimA : 0.4;                       // the first verse where it is in the file
   VERSES.forEach((v, i) => {
     const pages = pagesPer[i], tot = pages.reduce((a, p) => a + p.ar.length, 0);
@@ -2479,7 +2535,7 @@ function buildTimeline() {
     else { let s = t; pages.forEach(p => { const d = durs[i] * p.ar.length / tot; TIMELINE.push(Object.assign({start:s, end:s + d, idx:TIMELINE.length, vi: i, v0: t}, p)); s += d; }); }
     t += durs[i];
   });
-  if (S.audioMode === 'upload' && uploadBuf) { upManApply(); upReplay(); }
+  if (S.audioMode === 'upload' && uploadBuf) { upManApply(); upReplay(); const x = upRec().x || []; TIMELINE.forEach(p => { p.hide = x.includes(p.vi); }); }
   if (B0 != null) {                                                    // pages outside the kept sound are left out
     const end = 0.4 + trimB - trimA;
     TIMELINE = TIMELINE.filter(p => p.end > 0.6 && p.start < end - 0.3).map((p, k) => Object.assign(p, {idx: k, start: Math.max(0.4, p.start), end: Math.min(end, p.end)}));
@@ -2499,9 +2555,17 @@ const UPK = 'yaqiin-upman';
 // the text seconds early, most at the end.
 const upKey = () => [UP_FILE, S.surah, S.from, S.to, S.wpp, S.oneLine ? 1 : 0, VERSES.map(v => v.n + ':' + v.ar.split(/\s+/).filter(Boolean).length).join(',')].join('|');
 function upDB() { try { return JSON.parse(localStorage.getItem(UPK) || '{}'); } catch (e) { return {}; } }
-function upRec() { const r = upDB()[upKey()] || {}; r.p = r.p || {}; r.w = r.w || {}; r.h = r.h || 0; return r; }
+function upRec() { const r = upDB()[upKey()] || {}; r.p = r.p || {}; r.w = r.w || {}; r.h = r.h || 0; r.v = r.v || {}; r.x = r.x || []; return r; }
+// the verse bounds from the sync, with the ones you moved in Synk → Tidslinje (each verse keeps at least half a second)
+function upBounds() {
+  const U = UP_SYNC; if (!U || U.key !== versesKey || !U.bounds || U.bounds.length !== VERSES.length + 1) return null;
+  const B = U.bounds.slice(), v = upRec().v;
+  for (const k in v) { const i = +k; if (i > 0 && i < B.length - 1) B[i] = v[k]; }
+  for (let i = 1; i < B.length - 1; i++) B[i] = Math.max(B[i - 1] + 0.5, Math.min(B[i], B[B.length - 1] - 0.5 * (B.length - 1 - i)));
+  return B;
+}
 function upPut(r) { const db = upDB(), k = upKey();
-  if (Object.keys(r.p).length || Object.keys(r.w).length || r.h || (r.f && r.f.length)) db[k] = Object.assign(r, {t: Date.now()}); else delete db[k];
+  if (Object.keys(r.p).length || Object.keys(r.w).length || r.h || (r.f && r.f.length) || Object.keys(r.v || {}).length || (r.x || []).length) db[k] = Object.assign(r, {t: Date.now()}); else delete db[k];
   Object.keys(db).sort((a, b) => db[b].t - db[a].t).slice(60).forEach(x => delete db[x]);
   try { localStorage.setItem(UPK, JSON.stringify(db)); } catch (e) {} upHl.k = null; }
 const upHl = () => { if (upHl.k !== upKey()) { upHl.k = upKey(); upHl.v = upRec().h || 0; } return upHl.v; };
@@ -3343,7 +3407,7 @@ function render(t, live) {
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
     let hw = -1;
     if (S.hlWord) { if (!p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0); const ho = S.audioMode === 'upload' ? upHl() : 0; for (let j = 0; j < p.wt.length && p.wt[j] <= t + 0.05 - ho; j++) hw = j; }
-    if (a > 0.003) { const L = textLayer(p, TA, hw); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
+    if (a > 0.003 && !p.hide) { const L = textLayer(p, TA, hw); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
   } else if (!TIMELINE.length) {
     g.textAlign = 'center'; g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
     g.fillText('Välj vers och tryck "Ladda verserna"', W / 2, H / 2);
@@ -4055,7 +4119,7 @@ async function run2(record) {
     const t = c.currentTime - t0 - lat + O; PLAY_T = t;
     if (!now || now - lastDraw >= 31) { lastDraw = now || 0; if (coverFrame && t - O < COVER_T) drawCoverFrame(); else render(Math.max(0, t), true); }   // 30 fps is enough and saves the phone
     if (record && (!loop.s || now - loop.s > 250)) { loop.s = now; status('Spelar in… håll skärmen på', (t - O) / Math.max(1, E - O)); }
-    if (!loop.u || now - loop.u > 120) { loop.u = now; drawStrip(t); }
+    if (!loop.u || now - loop.u > 120) { loop.u = now; drawStrip(t); if ($('#tS').classList.contains('on')) vtDraw(); }
     if (t >= E) {                       // a recording runs on a moment after the end, so the last sound reaches the file
       if (record && t < E + 0.8) { raf = requestAnimationFrame(loop); return; }
       finish(true); return; }
@@ -4654,6 +4718,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Synk → Tidslinje (egen ljudfil): verserna som block på ljudvågen. Dra de gula strecken, eller välj en vers med ◀ ▶ och flytta början med − / + 0,25 s. ▶ Lyssna spelar från versen, ✕ döljer versens text, ↶ ångrar. Sparas för filen.',
     'Text → Sidor → Sidindelning: Antal ord, En rad eller Andetag. Andetag byter sida där imamen tar paus (egen ljudfil).',
     'Ljud → Röst: välj Ingen, Moské eller Studio. Under Justera finns eko, jämn volym, mörk–ljus och volym. Ändringar hörs direkt medan videon spelar och följer med i exporten.',
     'Ny uppställning på telefonen, som i CapCut: varje flik har en rad med verktyg längst ner. Tryck på ett verktyg så visas bara det, och videon ligger kvar i full storlek. ‹ tar dig tillbaka till flikarna. Fliken öppnar det verktyg du använde senast.',
