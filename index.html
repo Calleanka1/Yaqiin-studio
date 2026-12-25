@@ -274,6 +274,27 @@ details summary{border-radius:12px}
   #subnav .back{background:rgba(18,18,20,.95)!important}
 }
 </style>
+<style>
+/* ---- Alignment on a phone: one 16 px margin everywhere, the title and the play button on the centre line ---- */
+@media (max-width:899px){
+  header{display:grid;grid-template-columns:1fr auto 1fr;padding:10px 16px;gap:8px}
+  header>#btnSettings{justify-self:start}header>#btnToExport{justify-self:end}header>.ttl{grid-column:2}
+  header>.pill,header>.brand{display:none}
+  #stage{padding:0 16px}
+  .transport{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:8px 16px;position:relative}
+  #xrA{justify-self:end;width:112px}.tpc{grid-column:2}#xrB{justify-self:start;width:112px}
+  #xrX{position:absolute;right:16px;top:50%;margin-top:-19px}
+  #strip{width:calc(100% - 32px);margin:0 16px}
+  section.tab{padding-left:16px;padding-right:16px}
+  .tpc{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .transport{align-items:start}#xrA,#xrB{margin-top:7px}
+  #aspect,#quality,#coverBg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+  #aspect .chip,#quality .chip,#coverBg .chip{padding:6px 8px;font-size:13px;line-height:1.15}
+  .tpov{font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
+  header .t1{font-size:15px;gap:6px}header .t1 img{height:24px}
+  #btnToExport{min-height:40px;padding:0 12px;font-size:13px;border-radius:20px}
+}
+</style>
 </head>
 <body>
 <main>
@@ -1069,6 +1090,11 @@ function bindInput(id, key, fmt, cb) {
   el.addEventListener('input', upd); el.addEventListener('change', upd);
 }
 const pct = v => Math.round(v * 100) + '%';
+// on a phone the time sits under the play button, so the play button can be on the centre line
+function placeTime() { const t = $('#tpTime'), w = $('.tpc'), home = $('.transport'); if (!t || !w || !home) return;
+  if (innerWidth < 900) { if (t.parentNode !== w) w.appendChild(t); t.classList.add('tpov'); }
+  else if (t.parentNode !== home) { home.insertBefore(t, home.firstChild); t.classList.remove('tpov'); } }
+placeTime(); addEventListener('resize', placeTime);
 const rangeFill = el => { const mn = +el.min || 0, mx = +el.max || 100; el.style.setProperty('--p', ((+el.value - mn) / ((mx - mn) || 1) * 100) + '%'); };
 document.addEventListener('input', e => { if (e.target.type === 'range') rangeFill(e.target); }, true);
 setTimeout(() => document.querySelectorAll('input[type=range]').forEach(rangeFill), 0);
@@ -1707,7 +1733,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25e';
+const APP_VER = '2026-12-25f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -4771,6 +4797,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Rättad uppställning: rubriken och ▶ ligger mitt på skärmen, Börja här och Sluta här är lika breda på var sin sida, tiden står under ▶ och allt har samma marginal.',
     'Ny, lugnare design: rundade knappar och val, riktiga på/av-reglage, guldfärgade skjutreglage och en genomskinlig knapprad. Allt finns kvar på samma ställe.',
     'Synk → Tidslinje (egen ljudfil): verserna som block på ljudvågen. Dra de gula strecken, eller välj en vers med ◀ ▶ och flytta början med − / + 0,25 s. ▶ Lyssna spelar från versen, ✕ döljer versens text, ↶ ångrar. Sparas för filen.',
     'Text → Sidor → Sidindelning: Antal ord, En rad eller Andetag. Andetag byter sida där imamen tar paus (egen ljudfil).',
