@@ -150,8 +150,8 @@ h2.sec{font-size:17px;margin:6px 0 4px}
 .hlcols .own i{background:conic-gradient(#ff6b6b,#ffd93d,#6bff95,#6bd5ff,#b06bff,#ff6b6b)}
 .hlcols .own input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .hlcols .on i{outline:2px solid var(--acc);outline-offset:2px}.hlcols .on{color:var(--ink)}
-details#fxBox summary{display:flex;justify-content:space-between;align-items:center;min-height:46px;cursor:pointer;font-size:14px;list-style:none;border-top:1px solid var(--line);margin-top:10px}
-details#fxBox summary span{color:var(--mute);font-size:13px}
+details#voiceAdj summary,details#fxBox summary{display:flex;justify-content:space-between;align-items:center;min-height:46px;cursor:pointer;font-size:14px;list-style:none;border-top:1px solid var(--line);margin-top:10px}
+details#voiceAdj summary span,details#fxBox summary span{color:var(--mute);font-size:13px}
 nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 @media (max-width:899px){
@@ -299,10 +299,16 @@ header .brand,.stagebar,.dsk,.kbdh,.pill{display:none}
   </div>
 </div>
 <div class="tool" data-name="Röst">
-  <div class="switch"><span>Moskéeko (reverb)</span><input type="checkbox" id="reverb"></div>
-  <div class="range"><span class="note" style="width:70px">Styrka</span><input type="range" id="reverbAmt" min="0" max="1" step="0.05" value="0.35"><output id="reverbAmtO">35%</output></div>
-  <div class="switch"><span>Höj volymen</span><input type="checkbox" id="boost"></div>
-  <div class="range"><span class="note" style="width:70px">Nivå</span><input type="range" id="boostAmt" min="1" max="3" step="0.1" value="1.6"><output id="boostAmtO">1.6x</output></div>
+  <label class="f">Röstens ljud</label>
+  <div class="chips seg" id="voice"><button class="chip" data-v="none">Ingen</button><button class="chip" data-v="mosque">Moské</button><button class="chip" data-v="studio">Studio</button></div>
+  <p class="note" id="voiceNote"></p>
+  <details id="voiceAdj"><summary>Justera <span id="voiceSum"></span></summary>
+  <input type="checkbox" id="reverb" hidden><input type="checkbox" id="boost" hidden>
+  <div class="range"><span class="note" style="width:84px">Eko</span><input type="range" id="reverbAmt" min="0" max="1" step="0.05" value="0.35"><output id="reverbAmtO">35%</output></div>
+  <div class="range"><span class="note" style="width:84px">Jämn volym</span><input type="range" id="even" min="0" max="1" step="0.05" value="0"><output id="evenO">0%</output></div>
+  <div class="range"><span class="note" style="width:84px">Mörk – ljus</span><input type="range" id="tone" min="-10" max="10" step="1" value="0"><output id="toneO">0</output></div>
+  <div class="range"><span class="note" style="width:84px">Volym</span><input type="range" id="boostAmt" min="1" max="3" step="0.1" value="1.6"><output id="boostAmtO">1.6x</output></div>
+  </details>
 </div>
   <button class="btn" id="btnLoad" style="width:100%;margin-top:14px">Ladda verserna</button>
   <p class="note" id="verseInfo"></p>
@@ -775,7 +781,7 @@ const FONTS = [
   ['Reem Kufi', 'Reem Kufi (modern)', 1.8, false, false],
 ];
 const fontInfo = () => FONTS.find(f => f[0] === S.font) || FONTS[1];
-const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6,
+const DEF = {surah:10, from:43, to:43, reciter:'Alafasy_128kbps', audioMode:'online', reverb:false, reverbAmt:0.35, boost:false, boostAmt:1.6, voice:'none', even:0, tone:0,
   template:'yaqiin', anim:'voice', bgMode:'builtin', dim:0.45, font:'Uthmanic Hafs', size:1, tr:'sv.bernstrom', pos:'center', wpp:12,
   favs:[], aiSync:true, showCredit:false, showSurah:true, mark:'ring', showReciter:false, showLogo:true, wm:'', hlWord:false, hlColor:'', hlGlow:false, blur:0, zoom:1, kenBurns:true, trans:'auto', transDur:0.8, clipEvery:'page', transPause:true, aspect:'9:16', quality:720, worker:'', coverTpl:'classic', coverTitle:'', coverSeries:'', coverNo:1, coverAuto:true, trSize:1, trColor:'', oneLine:false, coverBg:'video', coverBlur:0, coverClip:0, coverAt:0.15, coverZones:false, coverInVideo:false, ideaQ:'quran recitation', ideaDays:'7', bnTag:'NY SERIE', bnTitle:'Berättelser ur Koranen', bnAr:'', bnSub:'', bnRight:'Varje fredag'};
 let S = Object.assign({}, DEF);
@@ -1027,8 +1033,27 @@ $('#favBtn').onclick = () => {
 $('#rq').addEventListener('input', buildReciters);
 $('#reciter').addEventListener('change', () => { S.reciter = $('#reciter').value; save(); AUDIO = []; versesKey = ''; W2Q_SYNC = null; buildReciters(); });
 bindInput('from', 'from', null, invalidate); bindInput('to', 'to', null, invalidate);
-bindInput('reverb', 'reverb'); bindInput('reverbAmt', 'reverbAmt', pct);
-bindInput('boost', 'boost'); bindInput('boostAmt', 'boostAmt', v => v.toFixed(1) + 'x');
+bindInput('reverb', 'reverb'); bindInput('boost', 'boost');
+// The voice: three ready choices, and Justera for the four controls under them. A change is heard at once while it plays.
+const VOICE = {none: {reverb: false, reverbAmt: 0, boost: false, boostAmt: 1, even: 0, tone: 0, note: 'Rösten som den är inspelad.'},
+  mosque: {reverb: true, reverbAmt: 0.4, boost: true, boostAmt: 1.3, even: 0.25, tone: 0, note: 'Mjukt eko som i en moské, och jämnare volym.'},
+  studio: {reverb: true, reverbAmt: 0.1, boost: true, boostAmt: 1.5, even: 0.45, tone: 2, note: 'Klar och jämn röst med lite eko.'}};
+function voiceUpd() {
+  document.querySelectorAll('#voice .chip').forEach(b => b.classList.toggle('on', b.dataset.v === S.voice));
+  $('#voiceNote').textContent = (VOICE[S.voice] || {}).note || 'Egna inställningar.';
+  $('#voiceSum').textContent = 'eko ' + Math.round((S.reverb ? S.reverbAmt : 0) * 100) + ' % · volym ' + (S.boost ? S.boostAmt : 1).toFixed(1) + 'x';
+  ['reverbAmt', 'even', 'tone', 'boostAmt'].forEach(k => { const e = $('#' + k); if (e && +e.value !== S[k]) e.value = S[k]; });
+  $('#reverbAmtO').textContent = pct(S.reverbAmt); $('#evenO').textContent = pct(S.even); $('#toneO').textContent = String(S.tone); $('#boostAmtO').textContent = S.boostAmt.toFixed(1) + 'x';
+  liveVoice();
+}
+$('#voice').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const v = VOICE[b.dataset.v];
+  Object.keys(v).forEach(k => { if (k !== 'note') S[k] = v[k]; }); S.voice = b.dataset.v; $('#reverb').checked = S.reverb; $('#boost').checked = S.boost; save(); voiceUpd(); };
+// moving a control makes it your own setting
+const voiceOwn = () => { S.reverb = S.reverbAmt > 0; S.boost = S.boostAmt > 1.01; S.voice = 'own'; save(); voiceUpd(); };
+bindInput('reverbAmt', 'reverbAmt', pct, voiceOwn); bindInput('even', 'even', pct, voiceOwn);
+bindInput('tone', 'tone', v => String(v), voiceOwn); bindInput('boostAmt', 'boostAmt', v => v.toFixed(1) + 'x', voiceOwn);
+if (!S.voice || S.voice === 'none' && (S.reverb || S.boost)) S.voice = 'own';    // settings from before the choices keep working
+voiceUpd();
 $('#font').innerHTML = FONTS.map(f => `<option value="${f[0]}">${f[1]}</option>`).join('');
 const fontPrev = () => { $('#fontPreview').style.fontFamily = `"${S.font}", serif`; };
 bindInput('dim', 'dim', pct, draw0); bindInput('font', 'font', null, () => { fontPrev(); loadFont().then(draw0); }); fontPrev();
@@ -1560,7 +1585,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-25';
+const APP_VER = '2026-12-25b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3817,12 +3842,26 @@ function impulse(c, sec, decay) {
   for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
   return b;
 }
+// volume → bass/treble → even-out → (dry + echo) → limiter. The nodes are kept so a change is heard while it plays.
+var VOICE_NODES = null;
+function liveVoice() { const n = VOICE_NODES; if (!n) return; const t = n.c.currentTime;
+  n.inp.gain.setTargetAtTime(S.boost ? S.boostAmt : 1, t, 0.05);
+  n.lo.gain.setTargetAtTime(-S.tone * 0.8, t, 0.05); n.hi.gain.setTargetAtTime(S.tone * 0.8, t, 0.05);
+  n.ev.threshold.setTargetAtTime(-6 - 30 * S.even, t, 0.05); n.ev.ratio.setTargetAtTime(1 + 5 * S.even, t, 0.05);
+  n.mk.gain.setTargetAtTime(1 + 0.8 * S.even, t, 0.05);
+  n.wet.gain.setTargetAtTime(S.reverb ? S.reverbAmt * 0.8 : 0, t, 0.05); }
 function graph(c, toSpeakers) {
   const inp = c.createGain(); inp.gain.value = S.boost ? S.boostAmt : 1;
+  const lo = c.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 220; lo.gain.value = -S.tone * 0.8;
+  const hi = c.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 3800; hi.gain.value = S.tone * 0.8;
+  const ev = c.createDynamicsCompressor(); ev.threshold.value = -6 - 30 * S.even; ev.ratio.value = 1 + 5 * S.even; ev.attack.value = 0.01; ev.release.value = 0.25; ev.knee.value = 12;
+  const mk = c.createGain(); mk.gain.value = 1 + 0.8 * S.even;          // the even-out lowers the loud parts; this brings the level back
   const comp = c.createDynamicsCompressor(); comp.threshold.value = -6; comp.ratio.value = 8;
   const out = c.createGain();
-  inp.connect(out);
-  if (S.reverb) { const conv = c.createConvolver(); conv.buffer = impulse(c, 2.6, 2.4); const wet = c.createGain(); wet.gain.value = S.reverbAmt * 0.8; inp.connect(conv); conv.connect(wet); wet.connect(out); }
+  inp.connect(lo); lo.connect(hi); hi.connect(ev); ev.connect(mk); mk.connect(out);
+  const conv = c.createConvolver(); conv.buffer = impulse(c, 2.6, 2.4); const wet = c.createGain(); wet.gain.value = S.reverb ? S.reverbAmt * 0.8 : 0;
+  mk.connect(conv); conv.connect(wet); wet.connect(out);
+  VOICE_NODES = {c, inp, lo, hi, ev, mk, wet};
   out.connect(comp);
   const dest = c.createMediaStreamDestination(); comp.connect(dest);
   if (toSpeakers) comp.connect(c.destination);
@@ -4163,7 +4202,7 @@ function deliver(blob) {
 
 // ---------------- "Min stil": the look of a video, saved and applied with one tap ----------------
 const STYLE_KEYS = ['template', 'dim', 'blur', 'zoom', 'kenBurns', 'font', 'size', 'tr', 'pos', 'wpp', 'oneLine', 'hlWord', 'hlColor', 'hlGlow', 'trSize', 'trColor', 'showSurah', 'mark', 'showReciter',
-  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'coverTpl', 'coverBg', 'coverBlur', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
+  'showCredit', 'showLogo', 'wm', 'aspect', 'quality', 'reverb', 'reverbAmt', 'boost', 'boostAmt', 'voice', 'even', 'tone', 'coverTpl', 'coverBg', 'coverBlur', 'bgMode', 'anim', 'trans', 'transDur', 'clipEvery', 'transPause'];
 let STYLES = []; try { STYLES = JSON.parse(localStorage.getItem('yaqiin-styles') || '[]'); } catch (e) {}
 const saveStyles = () => { try { localStorage.setItem('yaqiin-styles', JSON.stringify(STYLES)); } catch (e) {} };
 function renderStyles() {
@@ -4585,6 +4624,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-25', [
+    'Ljud → Röst: välj Ingen, Moské eller Studio. Under Justera finns eko, jämn volym, mörk–ljus och volym. Ändringar hörs direkt medan videon spelar och följer med i exporten.',
     'Ny uppställning på telefonen, som i CapCut: varje flik har en rad med verktyg längst ner. Tryck på ett verktyg så visas bara det, och videon ligger kvar i full storlek. ‹ tar dig tillbaka till flikarna. Fliken öppnar det verktyg du använde senast.',
     'Raden med ▶, ⟦ Börja här och Sluta här ⟧ är samlad på en rad, så verktygen får mer plats. Har du valt början eller slut står tiden på knappen.',
     'När du arbetar med omslaget visas omslaget i stora förhandsvisningen.',
