@@ -1794,7 +1794,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-26c';
+const APP_VER = '2026-12-26d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -4892,6 +4892,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-26', [
+    'Appen uppdaterar sig själv: när en ny version finns laddas den in automatiskt nästa gång du öppnar appen, och verserna du hade laddade hämtas igen. Du behöver inte stänga appen. Spelar du, exporterar eller har en egen ljudfil inläst väntar den och visar en knapp i stället.',
     'Mohamed Al-Muqit tar inte längre upp telefonens minne: förut sparades varje hel sura avkodad (upp till 230 MB styck), så att nästa hämtning kunde misslyckas när man bytte qari, sura eller verser.',
     'Mohamed Al-Muqit: när du trycker på en sura väljs hela suran direkt (högst 30 verser åt gången, som för alla qarier).',
     'Mohamed Al-Muqit är nu en vanlig qari online: välj sura och verser och tryck Ladda verserna. Ljudet klipps till exakt de verserna, översättningen följer med och varje ord lyser när han läser det. Surorna han finns i visas som knappar under qari-listan.',
@@ -5031,10 +5032,25 @@ async function checkUpdate() {
   try {
     const r = await fetch('./index.html?check=' + Date.now(), {cache: 'no-store'}); if (!r.ok) return;
     const m = (await r.text()).match(/const APP_VER = '([^']+)'/);
-    if (m && m[1] !== APP_VER) $('#updBar').style.display = 'block';
+    if (m && m[1] !== APP_VER) {
+      // Nothing to lose (no playback, export, sync or own file loaded): load the new version by itself, and the verses
+      // that were loaded come back on their own. Otherwise the bar asks, so no work is lost.
+      const idle = !running && !SYNC_BUSY && !(S.audioMode === 'upload' && uploadBuf) && !document.querySelector('dialog[open]');
+      let tried = ''; try { tried = sessionStorage.getItem('yaqiin-reload-to') || ''; } catch (e) {}
+      if (idle && tried !== m[1]) { try { sessionStorage.setItem('yaqiin-reload-to', m[1]); } catch (e) {} return updNow(); }  // once per version, never a loop
+      $('#updBar').style.display = 'block';
+    }
   } catch (e) {}
 }
-$('#updBar').onclick = () => location.reload();
+function updNow() {
+  try { sessionStorage.setItem('yaqiin-reload', AUDIO.length && S.audioMode === 'online' ? 'load' : '1'); } catch (e) {}
+  location.reload();
+}
+$('#updBar').onclick = updNow;
+try {
+  const how = sessionStorage.getItem('yaqiin-reload'); sessionStorage.removeItem('yaqiin-reload');
+  if (how) setTimeout(() => { toast('Appen är uppdaterad till version ' + APP_VER + '.', 4000); if (how === 'load' && S.audioMode === 'online') $('#btnLoad').click(); }, 1500);
+} catch (e) {}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 window.addEventListener('focus', checkUpdate); window.addEventListener('pageshow', checkUpdate);
 setInterval(checkUpdate, 5 * 60 * 1000); setTimeout(checkUpdate, 5000);
