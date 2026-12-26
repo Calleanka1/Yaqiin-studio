@@ -1794,7 +1794,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-26b';
+const APP_VER = '2026-12-26c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2062,7 +2062,9 @@ function sliceW2Q() {
 // Mohamed Al-Muqit: whole-surah recordings (from Midad) kept with the app, with the time of every verse and word measured
 // once by the app's own aligner (audio/muqit/times.json). He plays like any online qari: pick surah and verses, and the
 // verses are cut from the one recording, so he reads without stops and every word lights up when he says it.
-let MT_TIMES = null; const MT_BUF = {};
+let MT_TIMES = null, MT_RAW = null;   // MT_RAW: the last mp3 as bytes (about 10 MB), never the decoded sound
+// A whole surah decoded at the player's 48 kHz takes up to 230 MB, and keeping several made the phone run out of memory:
+// later loads failed. Now it is decoded at the file's own 22 kHz only while the chosen verses are cut out, then let go.
 async function mtTimes() { if (!MT_TIMES) MT_TIMES = await (await fetch('audio/muqit/times.json')).json(); return MT_TIMES; }
 function mtNote(T) {
   const name = n => (SURAHS.find(x => x.number === n) || {englishName: 'Sura ' + n}).englishName;
@@ -2074,12 +2076,15 @@ async function loadMTAudio(progress) {
   if (!f) throw new Error('Mohamed Al-Muqit finns i: ' + mtNote(T) + '. Välj en av dem.');
   const miss = VERSES.filter(v => !f.v[v.n]);
   if (miss.length) { const ks = Object.keys(f.v).map(Number); throw new Error(`Mohamed Al-Muqit läser vers ${Math.min(...ks)}–${Math.max(...ks)} av den här suran. Välj verser inom det.`); }
-  if (!MT_BUF[key]) { const r = await fetch('audio/muqit/' + key + '.mp3'); if (!r.ok) throw new Error('Kunde inte hämta recitationen.'); MT_BUF[key] = await decode(await r.arrayBuffer()); }
+  if (!MT_RAW || MT_RAW.key !== key) { MT_RAW = null; const r = await fetch('audio/muqit/' + key + '.mp3'); if (!r.ok) throw new Error('Kunde inte hämta recitationen.'); MT_RAW = {key, bytes: await r.arrayBuffer()}; }
+  progress && progress(0.5);
+  await ensureCtx();
+  let buf = await new Promise((res, rej) => new OfflineAudioContext(2, 1, 22050).decodeAudioData(MT_RAW.bytes.slice(0), res, rej));
   progress && progress(0.8);
-  const buf = MT_BUF[key], n = VERSES.length, B = VERSES.map(v => f.v[v.n][0]);
+  const n = VERSES.length, B = VERSES.map(v => f.v[v.n][0]);
   B.push(Math.min(buf.duration, f.v[VERSES[n - 1].n][1]));
   for (let i = 1; i <= n; i++) B[i] = Math.max(B[i], B[i - 1] + 0.3);
-  AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1)); AUDIO_CONT = true;
+  AUDIO = VERSES.map((v, i) => sliceBuf(buf, B[i], B[i + 1], i === 0, i === n - 1)); AUDIO_CONT = true; buf = null;
   // word times in the same form as Quran.com's: [word number, start, end] from the start of the verse
   QC_SYNC = {key: S.reciter + '|' + versesKey, segs: VERSES.map((v, i) => {
     const toks = v.ar.split(/\s+/).filter(Boolean), tt = f.v[v.n][2] || [], out = []; let w = 0;
@@ -4887,6 +4892,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-26', [
+    'Mohamed Al-Muqit tar inte längre upp telefonens minne: förut sparades varje hel sura avkodad (upp till 230 MB styck), så att nästa hämtning kunde misslyckas när man bytte qari, sura eller verser.',
     'Mohamed Al-Muqit: när du trycker på en sura väljs hela suran direkt (högst 30 verser åt gången, som för alla qarier).',
     'Mohamed Al-Muqit är nu en vanlig qari online: välj sura och verser och tryck Ladda verserna. Ljudet klipps till exakt de verserna, översättningen följer med och varje ord lyser när han läser det. Surorna han finns i visas som knappar under qari-listan.',
   ]],
