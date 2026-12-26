@@ -1794,7 +1794,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-26d';
+const APP_VER = '2026-12-26e';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2670,6 +2670,9 @@ function splitPages(v, vi) {
   if (bc) counts = bc;
   else { const pages = Math.max(1, Math.ceil(w.length / wpp)), per = Math.ceil(w.length / pages); counts = [];
     for (let k = 0; k * per < w.length; k++) counts.push(Math.min(per, w.length - k * per)); }
+  // A pause sign (ۚ ۖ ۗ …) belongs to the end of the words before it. Left at the start of the next page it gave that page
+  // the time of the word before, so the page came up while the qari was still on (or repeating) the page before.
+  { let o2 = 0; for (let k = 0; k < counts.length; k++) { if (k > 0) while (counts[k] > 1 && !/[ء-يٱ-ۓ]/.test(w[o2])) { counts[k]--; counts[k - 1]++; o2++; } o2 += counts[k]; } }
   const pages = counts.length, out = []; let o = 0;
   for (const c of counts) { out.push(w.slice(o, o + c).join(' ')); o += c; }
   const tw = (v.tr || '').split(/\s+/).filter(Boolean);
@@ -4892,6 +4895,7 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-26', [
+    'Synk: ett paustecken (ۚ ۖ ۗ) hamnade ibland först på nästa rad och fick då föregående ords tid, så raden kom för tidigt, till exempel i Al-Furqan 26 när qarin upprepar »الملك يومئذ الحق للرحمن«. Tecknet står nu sist på raden det hör till.',
     'Appen uppdaterar sig själv: när en ny version finns laddas den in automatiskt nästa gång du öppnar appen, och verserna du hade laddade hämtas igen. Du behöver inte stänga appen. Spelar du, exporterar eller har en egen ljudfil inläst väntar den och visar en knapp i stället.',
     'Mohamed Al-Muqit tar inte längre upp telefonens minne: förut sparades varje hel sura avkodad (upp till 230 MB styck), så att nästa hämtning kunde misslyckas när man bytte qari, sura eller verser.',
     'Mohamed Al-Muqit: när du trycker på en sura väljs hela suran direkt (högst 30 verser åt gången, som för alla qarier).',
