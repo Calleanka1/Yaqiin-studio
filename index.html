@@ -1756,8 +1756,8 @@ async function showW2QSurahs() {
         Object.values(T).sort((x, y) => x.s - y.s).map(f => { const ks = Object.keys(f.v).map(Number), a = Math.min(...ks), b = Math.max(...ks);
           return `<button class="chip${f.s === S.surah ? ' on' : ''}" data-n="${f.s}" data-a="${a}" data-b="${b}">${f.s}. ${esc(name(f.s))}${a > 1 || b < ((SURAHS.find(x => x.number === f.s) || {}).numberOfAyahs || b) ? ` ${a}–${b}` : ''}</button>`; }).join('') + '</div>';
       box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return;
-        S.surah = +c.dataset.n; $('#surah').value = S.surah; S.from = +c.dataset.a; S.to = Math.min(+c.dataset.b, S.from + 4);
-        $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); toast('Sura ' + S.surah + ' vald. Välj verser och tryck Ladda verserna.'); };
+        S.surah = +c.dataset.n; $('#surah').value = S.surah; S.from = +c.dataset.a; S.to = Math.min(+c.dataset.b, S.from + 29);
+        $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); toast(`Sura ${S.surah} vald: vers ${S.from}–${S.to}${S.to < +c.dataset.b ? ' (högst 30 åt gången)' : ' – hela suran'}. Tryck Ladda verserna.`, 5000); };
     } catch (e) {} return; }
   if (!String(S.reciter).startsWith('w2q:')) return;
   try {
@@ -1794,7 +1794,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-26a';
+const APP_VER = '2026-12-26b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -4887,12 +4887,13 @@ $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-26', [
+    'Mohamed Al-Muqit: när du trycker på en sura väljs hela suran direkt (högst 30 verser åt gången, som för alla qarier).',
     'Mohamed Al-Muqit är nu en vanlig qari online: välj sura och verser och tryck Ladda verserna. Ljudet klipps till exakt de verserna, översättningen följer med och varje ord lyser när han läser det. Surorna han finns i visas som knappar under qari-listan.',
   ]],
   ['2026-12-25', [
     'Sök Mohamed Al-Muqit hur du vill: Al Mouqith, Muqit, Moqit, المقيط eller محمد المقيط. Han hamnar då överst i listan.',
     'Qari online utan stopp mellan verserna: de klassiska qarierna hämtas nu från en sammanhängande inspelning av hela suran (samma qari), och mp3quran-qarierna klipps utan tystnad emellan. Qarin läser i ett flöde, med sina egna andningspauser.',
-    'Ny qari: Mohamed Al-Muqit (محمد المقيط). Välj honom i qari-listan eller under Egen ljudfil → Färdig recitation. Finns för Ad-Dukhaan, Al-Waqia, Al-Mulk, Al-Anbiya 1–29, Al-Muminun 49–80, Ghafir 39–52, Ad-Duha, Az-Zalzala, Al-Aadiyaat, Al-Humaza och Al-Fil. Välj verser, så hittar appen dem i recitationen och synkar texten.',
+    'Ny qari: Mohamed Al-Muqit (محمد المقيط). Välj honom i qari-listan. Finns för Ad-Dukhaan, Al-Waqia, Al-Mulk, Al-Anbiya 1–29, Al-Muminun 49–80, Ghafir 39–52, Ad-Duha, Az-Zalzala, Al-Aadiyaat, Al-Humaza och Al-Fil. Välj verser, så hittar appen dem i recitationen och synkar texten.',
     'Qari online: verserna går ihop mjukare. Slutet av varje vers tonas ut och pausen mellan verserna är kortare, så qarin inte låter som han stannar mellan klippen.',
     'Rättad uppställning: rubriken och ▶ ligger mitt på skärmen, Börja här och Sluta här är lika breda på var sin sida, tiden står under ▶ och allt har samma marginal.',
     'Ny, lugnare design: rundade knappar och val, riktiga på/av-reglage, guldfärgade skjutreglage och en genomskinlig knapprad. Allt finns kvar på samma ställe.',
