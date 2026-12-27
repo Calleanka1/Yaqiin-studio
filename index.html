@@ -1821,7 +1821,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-27b';
+const APP_VER = '2026-12-27c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2711,7 +2711,7 @@ async function hadOpen(id) {
     const books = hadBooks(ar.reference), A = hadWords(arT), B = hadWords(sv.hadeeth);
     const ia = hadWords(sv.hadeeth_intro_ar), ib = hadWords(sv.hadeeth_intro);       // "… said:" is a row of its own, left out at first
     const intro = ia.length && ib.length && ia.length < A.length && ib.length < B.length && ia.join(' ') === A.slice(0, ia.length).join(' ') && ib.join(' ') === B.slice(0, ib.length).join(' ');
-    HAD.id = id; HAD.ok = false; HAD.pics = {}; HAD.v = 0; HAD.d = {A, B, g: sv.grade || '', att: sv.attribution || '', attAr: sv.attribution_ar || '', expl: sv.explanation || '', na: intro ? ia.length : 0, nb: intro ? ib.length : 0};
+    HAD.id = id; HAD.ok = false; HAD.pics = {}; HAD.v = 0; HAD.fig = null; HAD.d = {A, B, g: sv.grade || '', att: sv.attribution || '', attAr: sv.attribution_ar || '', expl: sv.explanation || '', na: intro ? ia.length : 0, nb: intro ? ib.length : 0};
     HAD.short = books[0] || 'HadeethEnc ' + id; HAD.src = books.length ? [...books.slice(0, 2), 'HadeethEnc.com'].join(' · ') : [isAr(sv.attribution) ? '' : sv.attribution, 'HadeethEnc.com ' + id].filter(Boolean).join(' · ');   // no book number in the source: say so with its own id
     hadCut(); invalidate(); box.innerHTML = ''; hadDraw(); draw0(); $('#hadBox').scrollIntoView({block: 'start', behavior: 'smooth'});
   } catch (e) { const m = String(e.message || e); toast(/^Den här/.test(m) ? m : /^404/.test(m) ? 'Den här hadithen finns inte på svenska hos HadeethEnc. Välj en annan.' : 'Kunde inte hämta hadithen. Försök igen.', 7000); }
@@ -2794,8 +2794,8 @@ async function hadSync() {
   btn.disabled = false; btn.textContent = old;
 }
 // ---------------- hadith: a picture of its own for every hadith ----------------
-// Drawn from the words of each row, in code: no AI and no cost. Objects, light and landscapes only: no people, and never
-// prophets, companions or angels. Everything here is used in hadith mode alone.
+// Drawn from the words of each row, in code: no AI and no cost. The only figure is an ordinary man in dua, from behind and
+// without a face (it can be turned off): never a prophet, a companion, an angel or anyone the hadith tells about. Everything here is used in hadith mode alone.
 const HAD_PIX = {      // name, word stems in the Swedish text, landscapes that suit it, colours that suit it
   bok: ['Bok', 'koran|skrift|kunskap|lär(a|er|de|dom|t|d|da)$|läs(a|er|te|t)?$|recit|vers(en|er|erna)?$|sura|bok(en)?$|böcker|memorer|pennan|uppenbara', 'valv natt', 'guld natt smaragd'],
   moske: ['Moské', 'bön(en|er|erna)?$|böne|moské|adhan|knäböj|nedfall|imam(en)?$|fredag|rakah|fajr$|isha$|dyrka|tillbedj|vallfärd|hajj|umrah|mecka|kaba', 'stad valv natt', 'natt lila gryning'],
@@ -2831,11 +2831,12 @@ const HAD_PAL = {     // sky from top to horizon, detail colour
   hav: ['Turkost hav', '#04202c', '#0b5866', '#37a79c', '#ffe3a3'], vinrod: ['Vinröd', '#1d060e', '#5e1628', '#ad4640', '#ffcf8f'], smaragd: ['Smaragd', '#04160f', '#0e4c39', '#46976d', '#f0d183'],
   lila: ['Lila', '#130c2c', '#3d256c', '#9063b6', '#ffd9a0'], guld: ['Guld', '#140e05', '#4c3611', '#b0802f', '#ffe09a'], stal: ['Stål', '#0c131f', '#31455c', '#869db0', '#ffe2ae'],
 };
+const hadPicto = () => HAD.style !== 'stor', hadHz = () => hadPicto() ? 0.585 : 0.8;      // pictograms: the horizon is higher and the text stands on the ground below
 const hadLive = () => HAD.on && S.bgMode === 'builtin' && S.anim === 'had';
 const hadRnd = i => rnd(i * 7.13 + (HAD.id % 9973) * 0.731 + (HAD.v || 0) * 41.7);
 const hadPick = (list, i) => list[Math.floor(hadRnd(i) * list.length) % list.length];
 function hadScore(text) {                                  // [picture, points], best first; a word near the start of the row counts a little more
-  const out = []; for (const [k, L] of hadRx()) { let n = 0; for (const r of L) for (const m of String(text).matchAll(r)) n += k === 'stjarna' ? 0.3 : 1 + 0.2 * (1 - m.index / (text.length + 1)); if (n) out.push([k, n]); }
+  const out = []; for (const [k, L] of hadRx()) { let n = 0, at = 1; for (const r of L) for (const m of String(text).matchAll(r)) { at = Math.min(at, m.index / (text.length + 1)); n += k === 'stjarna' ? 0.3 : 1 + 0.2 * (1 - m.index / (text.length + 1)); } if (n) out.push([k, n, at]); }
   return out.sort((a, b) => b[1] - a[1]);
 }
 let HAD_PC = {key: ''};
@@ -2857,7 +2858,7 @@ function hadSet(pic, i, prev) {
 const hadPicAt = k => { const x = HAD.ca[k]; return (HAD.pics || {})[x] || hadPlan().pic[k] || 'stjarna'; };
 const hadPalette = (k = HAD.pal || hadPlan().pal) => { if (k !== 'egen') return HAD_PAL[k] || HAD_PAL.natt; const [a, b] = HAD.own || ['#2a1050', '#f08a5a']; return ['Egen', hadMix(a, '#000000', 0.55), a, b, '#ffe2ae']; };
 const hadMix = (a, b, k) => { const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
-const hadKey = () => hadLive() ? hadPalette().join() : '';
+const hadKey = () => hadLive() ? hadPalette().join() + hadHz() : '';
 let HAD_TH = {key: ''};
 function hadTheme() {                                      // text colours that can be read on the picture, whatever template is chosen
   const key = hadKey() + S.hlColor + S.template; if (HAD_TH.key === key) return HAD_TH.t; const p = hadPalette(), b = TEMPLATES[S.template] || TEMPLATES.standard;
@@ -2888,7 +2889,7 @@ const HAD_DRAW = {
     x.beginPath(); x.arc(0, -78, 8, 0, 6.3); x.fill(); const px = 76 * Math.cos(a), py = 76 * Math.sin(a); x.beginPath(); x.moveTo(-px, -62 - py); x.lineTo(px, -62 + py); x.stroke();
     for (const q of [1, -1]) { const X = q * px, Y = -62 + q * py; x.lineWidth = 2; x.beginPath(); x.moveTo(X, Y); x.lineTo(X - 28, Y + 66); x.moveTo(X, Y); x.lineTo(X + 28, Y + 66); x.stroke(); x.beginPath(); x.arc(X, Y + 64, 30, 0, 3.1416); x.fill(); x.save(); x.fillStyle = C.lt; x.globalAlpha *= 0.9; x.beginPath(); x.arc(X, Y + 54, 9 + 1.5 * Math.sin(t * 2 + q), 0, 6.3); x.fill(); x.restore(); } },
   port(x, u, t, C) { const arch = k => { x.beginPath(); x.moveTo(-58 * k, 90); x.lineTo(-58 * k, -10); x.bezierCurveTo(-58 * k, -58 * k, -20 * k, -74 * k, 0, -96 * k); x.bezierCurveTo(20 * k, -74 * k, 58 * k, -58 * k, 58 * k, -10); x.lineTo(58 * k, 90); x.closePath(); };
-    const q = x.createRadialGradient(0, 10, 4, 0, 10, 110); q.addColorStop(0, '#fffdf2'); q.addColorStop(0.5, C.lt); q.addColorStop(1, C.hl); arch(1); x.fillStyle = q; x.fill(); x.save(); arch(1); x.clip(); const w = 58 * (1 - 0.82 * u); x.fillStyle = C.gd; x.fillRect(-58, -100, w, 200); x.fillRect(58 - w, -100, w, 200); x.strokeStyle = C.hl; x.lineWidth = 2; x.strokeRect(-58 + 5, -40, Math.max(0, w - 10), 60); x.strokeRect(58 - w + 5, -40, Math.max(0, w - 10), 60); x.restore();
+    const q = x.createRadialGradient(0, 10, 4, 0, 10, 110); q.addColorStop(0, C.dk[0] === '#' ? '#ffffff' : '#fffdf2'); q.addColorStop(0.5, C.dk[0] === '#' ? C.gd : C.lt); q.addColorStop(1, C.hl); arch(1); x.fillStyle = q; x.fill(); x.save(); arch(1); x.clip(); const w = 58 * (1 - 0.82 * u); x.fillStyle = C.gd; x.fillRect(-58, -100, w, 200); x.fillRect(58 - w, -100, w, 200); x.strokeStyle = C.hl; x.lineWidth = 2; x.strokeRect(-58 + 5, -40, Math.max(0, w - 10), 60); x.strokeRect(58 - w + 5, -40, Math.max(0, w - 10), 60); x.restore();
     x.strokeStyle = hadGold(x, C); x.lineWidth = 7; arch(1.06); x.stroke(); x.lineWidth = 2; arch(1.2); x.stroke(); },
   trad(x, u, t, C) { x.strokeStyle = hadGold(x, C); x.lineCap = 'round'; const tip = [];
     const br = (X, Y, a, l, d) => { const k = Math.max(0, Math.min(1, u * 6.5 - d)); if (!k) return; const b = a + Math.sin(t * 0.9 + d + X * 0.02) * 0.018 * d, X2 = X + Math.cos(b) * l * k, Y2 = Y + Math.sin(b) * l * k; x.lineWidth = 9 * Math.pow(0.64, d); x.beginPath(); x.moveTo(X, Y); x.lineTo(X2, Y2); x.stroke();
@@ -2916,18 +2917,18 @@ const HAD_DRAW = {
   timglas(x, u, t, C) { const k = (t * 0.07) % 1; x.fillStyle = x.strokeStyle = hadGold(x, C); x.fillRect(-52, -92, 104, 12); x.fillRect(-52, 80, 104, 12); const g2 = () => { x.beginPath(); x.moveTo(-40, -80); x.bezierCurveTo(-40, -30, -6, -16, -6, 0); x.bezierCurveTo(-6, 16, -40, 30, -40, 80); x.lineTo(40, 80); x.bezierCurveTo(40, 30, 6, 16, 6, 0); x.bezierCurveTo(6, -16, 40, -30, 40, -80); x.closePath(); };
     g2(); x.save(); x.fillStyle = 'rgba(255,255,255,0.12)'; x.fill(); x.clip(); x.fillStyle = C.lt; const a = -66 + 58 * k; x.fillRect(-50, a, 100, -a); x.beginPath(); x.moveTo(-50, 82); x.lineTo(-50, 80 - 20 * k); x.quadraticCurveTo(0, 62 - 74 * k, 50, 80 - 20 * k); x.lineTo(50, 82); x.fill(); x.fillRect(-1.6, 0, 3.2, 78); x.restore(); g2(); x.lineWidth = 4; x.stroke(); },
   ekon(x, u, t, C) { x.lineCap = 'round'; for (const q of [0, 3.1416]) for (let i = 0; i < 5; i++) { const k = (t * 0.32 + i / 5) % 1; x.globalAlpha = u * Math.sin(k * 3.14); x.strokeStyle = C.hl; x.lineWidth = 6 - 4 * k; x.beginPath(); x.arc(0, 0, 18 + 84 * k, q - 0.75, q + 0.75); x.stroke(); } x.globalAlpha = u; x.fillStyle = C.lt; for (let i = -2; i < 3; i++) { const h = 16 + 22 * Math.abs(Math.sin(t * 2.6 + i * 1.3)); x.beginPath(); x.roundRect(i * 9 - 2.6, -h, 5.2, 2 * h, 2.6); x.fill(); } },
-  moln(x, u, t, C) { const d = 26 + 46 * u + 3 * Math.sin(t * 0.6); x.save(); x.globalAlpha = u; HAD_DRAW.sol(x, u, t, C); x.restore(); x.save(); x.fillStyle = hadGold(x, {lt: '#ffffff', hl: C.mid}, -20, 60); hadCloud(x, -d - 4, 26, 1.02); hadCloud(x, d + 8, 38, 0.92); x.restore(); },
+  moln(x, u, t, C) { const d = 26 + 46 * u + 3 * Math.sin(t * 0.6); x.save(); x.globalAlpha = u; HAD_DRAW.sol(x, u, t, C); x.restore(); x.save(); x.fillStyle = C.dk[0] === '#' ? C.mid : hadGold(x, {lt: '#ffffff', hl: C.mid}, -20, 60); hadCloud(x, -d - 4, 26, 1.02); hadCloud(x, d + 8, 38, 0.92); x.restore(); },
   lampa(x, u, t, C) { x.save(); x.translate(0, -100); x.rotate(0.07 * Math.sin(t * 1.3)); x.translate(0, -16 * (1 - u)); x.strokeStyle = C.hl; x.lineWidth = 2.6; x.beginPath(); x.moveTo(0, -40); x.lineTo(0, 34); x.stroke(); x.fillStyle = hadGold(x, C, 30, 190); x.beginPath(); x.moveTo(-34, 74); x.quadraticCurveTo(-8, 62, 0, 32); x.quadraticCurveTo(8, 62, 34, 74); x.fill();
     x.beginPath(); x.moveTo(-36, 78); x.lineTo(36, 78); x.lineTo(46, 134); x.lineTo(28, 170); x.lineTo(-28, 170); x.lineTo(-46, 134); x.closePath(); x.fill(); x.fillRect(-18, 170, 36, 10); const fl = 0.85 + 0.15 * Math.sin(t * 6) * Math.sin(t * 2.3), q = x.createRadialGradient(0, 124, 2, 0, 124, 48); q.addColorStop(0, '#fffbe8'); q.addColorStop(1, C.mid); x.fillStyle = q; x.globalAlpha *= fl; [[-40, -15], [-11, 11], [15, 40]].forEach(([a, b]) => { x.beginPath(); x.moveTo(a * 0.82, 86); x.lineTo(b * 0.82, 86); x.lineTo(b * 0.95, 134); x.lineTo(b * 0.65, 162); x.lineTo(a * 0.65, 162); x.lineTo(a * 0.95, 134); x.fill(); }); x.restore(); },
   hus(x, u, t, C) { x.fillStyle = hadGold(x, C); x.fillRect(-60, -14, 120, 96); x.beginPath(); x.moveTo(-60, -10); x.lineTo(-60, -30); for (let i = 0; i < 6; i++) { x.lineTo(-60 + i * 20 + 10, -42); x.lineTo(-40 + i * 20, -30); } x.lineTo(60, -10); x.fill(); x.beginPath(); x.arc(0, -36, 28, 3.1416, 6.3); x.fill();
     [[-36, 14], [36, 14], [-36, 52], [36, 52]].forEach(([X, Y], i) => { const on = u > 0.3 + i * 0.16; x.fillStyle = on ? '#fff6d2' : C.dk; x.globalAlpha = on ? 0.85 + 0.15 * Math.sin(t * 1.5 + i) : 1; x.beginPath(); x.moveTo(X - 10, Y + 12); x.lineTo(X - 10, Y - 4); x.quadraticCurveTo(X, Y - 18, X + 10, Y - 4); x.lineTo(X + 10, Y + 12); x.fill(); }); x.globalAlpha = u; x.fillStyle = C.gd; x.beginPath(); x.moveTo(-14, 82); x.lineTo(-14, 42); x.quadraticCurveTo(0, 22, 14, 42); x.lineTo(14, 82); x.fill(); },
   hav(x, u, t, C) { for (let k = 0; k < 4; k++) { const Y = -34 + k * 32; x.globalAlpha = u * (1 - k * 0.14); x.fillStyle = k % 2 ? C.lt : C.hl; x.beginPath(); for (let i = 0; i <= 30; i++) { const X = -100 + i * 6.67, e = Math.sin(3.1416 * i / 30); x.lineTo(X, Y + (12 * Math.sin(i * 0.52 + t * (1.2 + k * 0.2) + k * 1.7)) * e * u); } for (let i = 30; i >= 0; i--) { const X = -100 + i * 6.67, e = Math.sin(3.1416 * i / 30); x.lineTo(X, Y + (12 * Math.sin(i * 0.52 + t * (1.2 + k * 0.2) + k * 1.7) + 11) * e * u); } x.fill(); } x.globalAlpha = u; x.fillStyle = C.lt; x.beginPath(); x.arc(0, -70, 17, 0, 6.3); x.fill(); },
-  stjarna(x, u, t, C) { const n = [8, 10, 12, 6][Math.floor(hadRnd(5) * 4)], st = (r, k, a) => { x.beginPath(); for (let i = 0; i < 2 * n; i++) { const b = a + i * Math.PI / n, q = i % 2 ? r * k : r; x.lineTo(Math.cos(b) * q, Math.sin(b) * q); } x.closePath(); };
+  stjarna(x, u, t, C) { const n = [8, 10, 12][Math.floor(hadRnd(5) * 3)], st = (r, k, a) => { x.beginPath(); for (let i = 0; i < 2 * n; i++) { const b = a + i * Math.PI / n, q = i % 2 ? r * k : r; x.lineTo(Math.cos(b) * q, Math.sin(b) * q); } x.closePath(); };
     x.strokeStyle = C.hl; x.lineJoin = 'round'; [[96, 0.62, 0.1, 2.6], [74, 0.7, -0.14, 2], [52, 0.6, 0.2, 2]].forEach(([r, k, v, w]) => { x.lineWidth = w; st(r * (0.4 + 0.6 * u), k + 0.05 * Math.sin(t * 0.7), t * v); x.stroke(); }); x.fillStyle = hadGold(x, C, -30, 30); st(30 * u + 0.1, 0.5, -t * 0.2); x.fill(); },
 };
 // ---- the landscapes (still parts, drawn once)
 function hadLand(y, w, h, land, P) {
-  const s = Math.min(w, h) / 720, z = h * 0.8, dark = k => hadMix(P[1], '#000000', k), R = hadRnd, ridge = (y0, amp, seed, col, f = 1) => { y.beginPath(); y.moveTo(0, h); for (let i = 0; i <= 90; i++) { const u = i / 90; y.lineTo(u * w, y0 - amp * (0.5 * Math.sin(u * 5 * f + R(seed) * 9) + 0.32 * Math.sin(u * 11 * f + R(seed + 1) * 9) + 0.18 * Math.sin(u * 23 * f + R(seed + 2) * 9))); } y.lineTo(w, h); y.closePath(); y.fillStyle = col; y.fill(); };
+  const s = Math.min(w, h) / 720, z = h * hadHz(), dark = k => hadMix(P[1], '#000000', k), R = hadRnd, ridge = (y0, amp, seed, col, f = 1) => { y.beginPath(); y.moveTo(0, h); for (let i = 0; i <= 90; i++) { const u = i / 90; y.lineTo(u * w, y0 - amp * (0.5 * Math.sin(u * 5 * f + R(seed) * 9) + 0.32 * Math.sin(u * 11 * f + R(seed + 1) * 9) + 0.18 * Math.sin(u * 23 * f + R(seed + 2) * 9))); } y.lineTo(w, h); y.closePath(); y.fillStyle = col; y.fill(); };
   const sky = y.createLinearGradient(0, 0, 0, land === 'himmel' ? h : z); sky.addColorStop(0, P[1]); sky.addColorStop(0.55, P[2]); sky.addColorStop(1, P[3]); y.fillStyle = sky; y.fillRect(0, 0, w, h);
   y.globalAlpha = 0.75; y.drawImage(starLayer(w, h * 0.55, 60 + Math.floor(90 * R(8))), R(9) > 0.5 ? 0 : 0, 0); y.globalAlpha = 1;
   glowAt(y, w * (0.25 + 0.5 * R(10)), z, Math.max(w, h) * 0.42, P[3], 0.55);
@@ -2945,6 +2946,70 @@ function hadLand(y, w, h, land, P) {
   else { ridge(z, 34 * s, 90, hadMix(P[1], P[2], 0.35)); const q = y.createLinearGradient(0, z + 6 * s, 0, h); q.addColorStop(0, hadMix(P[3], P[2], 0.35)); q.addColorStop(1, dark(0.35)); y.fillStyle = q; y.fillRect(0, z + 6 * s, w, h); }
 }
 // ---- one frame
+// ---- pictograms: every important word sends a light with a moving picture from the hands up to an arc, joined by threads
+let HAD_EV = {key: ''};
+function hadWordPics(k, max) {                             // the pictures of row k in the order the words come: [picture, how far into the row]
+  const own = (HAD.pics || {})[HAD.ca[k]], sc = hadScore(hadRows()[k].b.join(' ')).filter(q => q[1] >= 1).slice(0, max), out = sc.map(q => [q[0], q[2]]), first = hadPicAt(k);
+  if (own) return [[own, 0], ...out.filter(q => q[0] !== own).slice(1)]; if (!out.length) return [[first, 0]]; return out.sort((a, b) => a[1] - b[1]);
+}
+function hadEvents() {
+  const ks = TIMELINE.length ? TIMELINE.map(p => (VERSES[p.vi] || {}).k) : HAD.d ? hadRows().map((_, k) => k).filter(k => k >= HAD.f && k <= HAD.t) : [], key = [HAD.id, HAD.v, HAD.ca, HAD.cb, HAD.f, HAD.t, JSON.stringify(HAD.pics || {}), TOTAL].join('|');
+  if (HAD_EV.key === key && HAD_EV.tl === TIMELINE) return HAD_EV.S; const E = [];
+  ks.forEach((k, j) => { if (k == null) return; const p = TIMELINE[j] || {start: -20 + j, end: -19 + j}, d = p.end - p.start, W = hadWordPics(k, d > 4.2 ? 3 : d > 2.4 ? 2 : 1); let last = p.start - 1;
+    W.forEach(([pic, at], i) => { const t0 = Math.max(last + 0.75, p.start + 0.1 + (i ? Math.max(at, 0.25 * i) * d * 0.72 : 0)), old = E.slice(-4).find(e => e.pic === pic); if (old) { old.again.push(t0); return; } last = t0; E.push({pic, t: t0, again: []}); }); });
+  if (!E.length) E.push({pic: 'stjarna', t: -9, again: []});
+  const S2 = [], n = Math.ceil(E.length / 7), per = Math.ceil(E.length / n); for (let i = 0; i < E.length; i += per) S2.push(E.slice(i, i + per));      // at most 7 on the arc; then they gather and a new arc begins
+  HAD_EV = {key, S: S2, tl: TIMELINE}; return S2;
+}
+function hadMan(x, X, Y, s, C, lit, lift, t) {             // from behind, no face; the arms rise a little when a light leaves the hands
+  const k = 0.9 * s, br = 1 + 0.012 * Math.sin(t * 1.5); x.save(); x.translate(X, Y); x.scale(k * 0.82, k * 1.08 * br); x.lineJoin = 'round';
+  const arm = q => { x.save(); x.translate(44 * q, -134); x.rotate(-q * 0.16 * lift); x.translate(-44 * q, 134); x.beginPath(); x.moveTo(34 * q, -138); x.bezierCurveTo(66 * q, -132, 84 * q, -112, 88 * q, -100); x.lineTo(70 * q, -176); x.bezierCurveTo(69 * q, -190, 84 * q, -194, 88 * q, -180); x.lineTo(108 * q, -104); x.bezierCurveTo(112 * q, -78, 84 * q, -70, 52 * q, -92); x.closePath(); x.restore(); };
+  const robe = () => { x.beginPath(); x.moveTo(-16, -160); x.bezierCurveTo(-46, -150, -62, -140, -62, -104); x.bezierCurveTo(-62, -70, -70, -48, -88, -20); x.bezierCurveTo(-96, -4, -80, 0, -60, 0); x.lineTo(60, 0); x.bezierCurveTo(80, 0, 96, -4, 88, -20); x.bezierCurveTo(70, -48, 62, -70, 62, -104); x.bezierCurveTo(62, -140, 46, -150, 16, -160); x.closePath(); }, head = () => { x.beginPath(); x.ellipse(0, -186, 28, 31, 0, 0, 6.2832); };
+  const all = [() => arm(1), () => arm(-1), robe, head]; x.strokeStyle = hexA(C.hl, 0.35 + 0.6 * lit); x.lineWidth = 5; all.forEach(d => { d(); x.stroke(); }); x.fillStyle = '#070912'; all.forEach(d => { d(); x.fill(); });
+  x.beginPath(); x.moveTo(-28, -194); x.bezierCurveTo(-27, -230, 27, -230, 28, -194); x.bezierCurveTo(12, -188, -12, -188, -28, -194); x.closePath(); x.fillStyle = '#1b2234'; x.fill(); x.restore();
+}
+// If the rows shown tell about the Prophet, a companion or another prophet, the figure could be taken for them: then there is a light instead, unless the user chooses the man.
+function hadFig() {
+  if (HAD.fig != null) return HAD.fig !== 'ingen'; if (!HAD.d) return true; const t = hadRows().slice(HAD.f, HAD.t + 1).map(q => q.b.join(' ')).join(' ');
+  return !/profet|sändebud|följeslag|gabriel|ängel|änglar|(^|[^\p{L}])(abu|umar|uthman|bakr|bilal|aishah|jesus|moses|musa|abraham|adam|muhammed|hans hustru)(?![\p{L}])/iu.test(t);
+}
+const HAD_ORB = ['#ffd27a', '#8fb8ff', '#62e0cc', '#ff9f8c', '#c7a6ff', '#9be08a', '#ffc0dc'];
+function hadPict(x, w, h, t, P, C, lv) {
+  const u = Math.min(w / 720, h / 1180), z = h * hadHz(), ez = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, back = v => { v = Math.max(0, Math.min(1, v)); const q = v - 1; return 1 + 2.4 * q * q * q + 1.4 * q * q; }, G = hadEvents(), man = hadFig();
+  // the ground darker, so the text is easy to read
+  const gd = x.createLinearGradient(0, z, 0, h); gd.addColorStop(0, hexA(hadMix(P[1], '#000000', 0.55), 0.25)); gd.addColorStop(0.18, hexA(hadMix(P[1], '#000000', 0.55), 0.74)); gd.addColorStop(1, hexA(hadMix(P[1], '#000000', 0.7), 0.92)); x.fillStyle = gd; x.fillRect(0, z, w, h - z);
+  const live = TIMELINE.length > 0; let gi = 0; if (live) G.forEach((g2, i) => { if (t >= g2[0].t - 0.2) gi = i; }); const E = G[gi], n = E.length, off = G.slice(0, gi).reduce((a, q) => a + q.length, 0);
+  const lastT = E[n - 1].t, next = G[gi + 1], end = !live || !TOTAL ? 1e9 : next ? Math.max(lastT + 0.9, next[0].t - 1.5) : Math.max(lastT + 1.4, TOTAL - 4.2), f = ez((t - end) / (next ? 0.9 : 1.5)), lift = Math.max(0, ...E.map(e => { const d = t - e.t; return d > -0.35 && d < 1.3 ? Math.sin(Math.max(0, Math.min(1, (d + 0.35) / 1.65)) * 3.14) : 0; }));
+  const lit = Math.min(1, E.filter(e => t > e.t).length / Math.max(2, n)), spread = Math.min(0.86, 0.23 * (n - 1)), cy = z - 76 * u, rx = Math.min(w * 0.4, 330 * u), ry = Math.min(z - 76 * u - h * 0.185, 430 * u), hub = [w / 2, Math.max(h * 0.3, z - 440 * u)];
+  // the camera: comes closer at the start, then drifts towards the newest light
+  const cur = E.filter(e => t >= e.t).length - 1, sway = 9 * u * Math.sin(t * 0.33), zoom = live ? 0.78 + 0.22 * ez((t - 0.1) / 2.2) + 0.035 * Math.sin(t * 0.4) - 0.05 * f : 1;
+  x.save(); x.translate(w / 2 + sway, z); x.scale(zoom, zoom); x.translate(-w / 2, -z);
+  const slot = i => { const a = Math.PI * (1.5 + spread / 2 - (n > 1 ? spread * i / (n - 1) : 0)); return [w / 2 + rx * Math.cos(a), cy + ry * Math.sin(a)]; };
+  const a0 = Math.PI * (1.5 + spread / 2 + 0.05), prog = Math.max(0, Math.min(1, live ? E.reduce((a, e, i) => a + ez((t - e.t) / 1.1), 0) / n : 1)); x.strokeStyle = hexA(C.lt, 0.3 * (1 - f)); x.lineWidth = 1.5 * u; x.beginPath(); x.ellipse(w / 2, cy, rx, ry, 0, a0, a0 - Math.PI * (spread + 0.1) * prog, true); x.stroke();
+  glowAt(x, w / 2, z - 80 * u, (250 + 40 * lv) * u, C.mid, 0.16 + 0.3 * lit + 0.25 * f); if (f) glowAt(x, hub[0], hub[1], 380 * u, C.mid, 0.6 * f);
+  // light falling from the star on the man at the end
+  if (f > 0.02) { const q = x.createLinearGradient(0, hub[1], 0, z); q.addColorStop(0, hexA(C.lt, 0.3 * f)); q.addColorStop(1, hexA(C.lt, 0)); x.fillStyle = q; x.beginPath(); x.moveTo(hub[0] - 16 * u, hub[1]); x.lineTo(hub[0] + 16 * u, hub[1]); x.lineTo(hub[0] + 150 * u, z); x.lineTo(hub[0] - 150 * u, z); x.fill(); }
+  // arcs that are finished stay as stars in the sky
+  for (let i = 0; i < gi; i++) { const X = w * (0.2 + 0.6 * hadRnd(700 + i)), Y = h * (0.14 + 0.05 * hadRnd(720 + i)), k = i === gi - 1 ? ez((t - E[0].t + 0.2) / 1.2) : 1; const X2 = hub[0] + (X - hub[0]) * k, Y2 = hub[1] + (Y - hub[1]) * k; glowAt(x, X2, Y2, 46 * u, C.lt, 0.8); x.fillStyle = C.lt; star8(x, X2, Y2, (22 - 11 * k) * u + 1.5 * u * Math.sin(t * 2 + i)); x.fill(); }
+  const hy = z - (man ? 172 : 14) * u, orb = [];
+  E.forEach((e, i) => { const d = t - e.t; if (d <= 0) return; const [sx, sy] = slot(i), m = ez(d / 1.15), hx = w / 2 + (man ? (sx >= w / 2 ? 1 : -1) * 59 * u : 0), c = HAD_ORB[(i + off + Math.floor(hadRnd(9) * 7)) % 7];
+    let X = hx + (sx - hx) * m - Math.sin(m * 3.14) * (sx - w / 2) * 0.18, Y = hy + (sy - hy) * m + 6 * u * Math.sin(t * 1.15 + i * 1.9) * m; const nx = E[i + 1], big = i === cur ? 1 - ez((d - 1.9) / 0.9) * (nx || next || n > 1 ? 1 : 0.4) : Math.max(0, 1 - ez((t - nx.t) / 0.6)) * (1 - ez((d - 1.9) / 0.9)); let pulse = 0; e.again.forEach(q => { const v = t - q; if (v > 0 && v < 1.8) pulse = Math.sin(v / 1.8 * 3.14); });
+    let R = (43 + 25 * Math.max(big, pulse)) * u * back(d / 0.9), o = 1;
+    if (f) { const a = -1.5708 + i * 6.2832 / n + 0.16 * (t - end), rr = next ? 0 : (n > 1 ? 122 : 0) * u, tx = hub[0] + Math.cos(a) * rr, ty = hub[1] + Math.sin(a) * rr, g3 = f * 1.4 * (1 - f); X = X + (tx - X) * f + Math.sin(g3 * 3) * 60 * u * (i % 2 ? 1 : -1); Y = Y + (ty - Y) * f; R *= next ? 1 - 0.75 * f : 1 - 0.14 * f; if (next) o = 1 - ez((f - 0.6) / 0.4); }
+    // the thread, with a spark running along it
+    const Bx = [hx, hx + (X - hx) * 0.1, X, X], By = [hy, hy - 110 * u, Y + 150 * u, Y + R * 0.9], at = k => { const v = 1 - k; return [Bx, By].map(b => v * v * v * b[0] + 3 * v * v * k * b[1] + 3 * v * k * k * b[2] + k * k * k * b[3]); };
+    if (f < 1) { x.strokeStyle = hexA(c, 0.5 * (1 - f)); x.lineWidth = 1.7 * u; x.beginPath(); x.moveTo(Bx[0], By[0]); x.bezierCurveTo(Bx[1], By[1], Bx[2], By[2], Bx[3], By[3]); x.stroke(); const [qx, qy] = at((t * 0.45 + i * 0.37) % 1); x.fillStyle = hexA('#ffffff', 0.85 * m * (1 - f)); x.beginPath(); x.arc(qx, qy, 2.6 * u, 0, 6.3); x.fill(); }
+    if (d < 1.3) for (let k = 0; k < 10; k++) { const a = k * 0.628 + i, r2 = R * (0.9 + 1.1 * ez(d / 1.3)); x.fillStyle = hexA(c, 0.8 * (1 - d / 1.3)); x.beginPath(); x.arc(X + Math.cos(a) * r2, Y + Math.sin(a) * r2, 2.6 * u, 0, 6.3); x.fill(); }
+    orb.push([e, X, Y, R, c, d, o, Math.max(big, pulse)]); });
+  if (f && next) { glowAt(x, hub[0], hub[1], 90 * u * f, C.lt, 0.8); x.fillStyle = C.lt; star8(x, hub[0], hub[1], 22 * u * f + 0.1); x.fill(); }
+  if (f && !next) { x.save(); x.translate(hub[0], hub[1]); x.strokeStyle = hexA(C.hl, 0.85 * f); x.lineWidth = 2 * u; x.beginPath(); x.arc(0, 0, 122 * u * f, 0, 6.3); x.stroke(); if (n > 1) { x.scale(u, u); x.globalAlpha = f; HAD_DRAW.stjarna(x, f, t, C); } x.restore(); }
+  orb.sort((a, b) => a[7] - b[7]).forEach(([e, X, Y, R, c, d, o, big]) => { if (o <= 0.01 || R < 1) return; x.save(); x.globalAlpha = o; glowAt(x, X, Y, R * 2.7, c, 0.55 + 0.2 * big);
+    const q = x.createRadialGradient(X, Y - R * 0.3, R * 0.1, X, Y, R); q.addColorStop(0, hadMix(c, '#ffffff', 0.62)); q.addColorStop(0.75, c); q.addColorStop(1, hadMix(c, '#ffffff', 0.25)); x.fillStyle = q; x.beginPath(); x.arc(X, Y, R, 0, 6.3); x.fill(); x.strokeStyle = hexA('#ffffff', 0.7); x.lineWidth = 1.6 * u; x.stroke();
+    x.beginPath(); x.arc(X, Y, R * 0.97, 0, 6.3); x.clip(); x.translate(X, Y); const k = R * 0.62 / 100; x.scale(k, k); x.lineJoin = 'round'; (HAD_DRAW[e.pic] || HAD_DRAW.stjarna)(x, ez((d - 0.25) / 1.1), Math.max(0, d), {hl: '#141a38', lt: '#232c58', mid: '#39457c', gd: hadMix(c, '#ffffff', 0.5), dk: hadMix(c, '#ffffff', 0.55)}); x.restore(); });
+  if (man) { hadMan(x, w / 2, z + 10 * u, u, C, Math.max(0.25, lit, f), lift, t); }
+  else { glowAt(x, w / 2, z - 14 * u, (90 + 30 * lift) * u, C.lt, 0.9); x.fillStyle = C.lt; star8(x, w / 2, z - 14 * u, (22 + 7 * lift) * u); x.fill(); }
+  x.restore();
+}
 let HAD_SG = {key: ''};
 function hadScenes() {                                     // rows in time; neighbours with the same picture are one long scene
   const pics = VERSES.map(v => v.k == null ? '' : hadPicAt(v.k)), key = [HAD.v, HAD.land, HAD.pal, versesKey, TOTAL, pics, TIMELINE.length, TIMELINE.length && TIMELINE[0].start, TIMELINE.length > 1 && TIMELINE[1].start].join('|');
@@ -2955,15 +3020,15 @@ function hadScenes() {                                     // rows in time; neig
 }
 const HAD_BG = new Map();                                  // the last few landscapes, at 3/4 size: little memory on a phone
 function hadBg(w, h, land, P) {
-  const cw = Math.round(w * 0.81), ch = Math.round(h * 0.81), key = [HAD.id, HAD.v, land, P, cw, ch].join('|'); let c = HAD_BG.get(key);
+  const cw = Math.round(w * 0.81), ch = Math.round(h * 0.81), key = [HAD.id, HAD.v, hadHz(), land, P, cw, ch].join('|'); let c = HAD_BG.get(key);
   if (!c) { c = mkCanvas(cw, ch); hadLand(c.getContext('2d'), cw, ch, land, P); if (HAD_BG.size > 4) HAD_BG.delete(HAD_BG.keys().next().value); } else HAD_BG.delete(key);
   HAD_BG.set(key, c); return c;
 }
 const hadCol = P => { const hl = S.hlColor || P[4]; return {hl, lt: hadMix(hl, '#ffffff', 0.6), mid: hadMix(P[3], hl, 0.5), gd: hadMix(P[1], P[2], 0.5), dk: 'rgba(8,8,22,0.82)'}; };
 function hadScape(x, w, h, t, q, i) {                      // one landscape with what moves in it
-  const s = Math.min(w, h) / 720, z = h * 0.8, R = hadRnd, land = q.land, P = hadPalette(q.pal), C = hadCol(P), tt = t - Math.max(0, q.a), dir = i % 2 ? 1 : -1;
+  const s = Math.min(w, h) / 720, z = h * hadHz(), R = hadRnd, land = q.land, P = hadPalette(q.pal), C = hadCol(P), tt = t - Math.max(0, q.a), dir = i % 2 ? 1 : -1;
   const pan = land === 'valv' ? 0.5 : 0.5 + dir * 0.5 * Math.cos(Math.min(3.14, 0.16 * tt + 0.6)); x.drawImage(hadBg(w, h, land, P), -w * 0.08 * pan, -h * 0.05, w * 1.08, h * 1.08);
-  if (land === 'hav' || land === 'natt') { x.save(); x.lineCap = 'round'; for (let n = 0; n < 26; n++) { const k = R(400 + n), Y = z + (12 + k * (h * 0.19 / s)) * s, l = (16 + 70 * k) * s, X = w * R(430 + n) + 18 * s * Math.sin(t * 0.5 + n); x.strokeStyle = hexA(C.lt, 0.10 + 0.22 * (0.5 + 0.5 * Math.sin(t * 1.1 + n * 2))); x.lineWidth = (0.8 + 1.8 * k) * s; x.beginPath(); x.moveTo(X - l, Y); x.quadraticCurveTo(X, Y - (land === 'hav' ? 9 : 2) * s * Math.sin(t * 0.8 + n), X + l, Y); x.stroke(); } x.restore(); }
+  if (land === 'hav' || land === 'natt') { x.save(); x.lineCap = 'round'; for (let n = 0; n < 26; n++) { const k = R(400 + n), Y = z + (12 + k * ((h - z) * 0.95 / s)) * s, l = (16 + 70 * k) * s, X = w * R(430 + n) + 18 * s * Math.sin(t * 0.5 + n); x.strokeStyle = hexA(C.lt, 0.10 + 0.22 * (0.5 + 0.5 * Math.sin(t * 1.1 + n * 2))); x.lineWidth = (0.8 + 1.8 * k) * s; x.beginPath(); x.moveTo(X - l, Y); x.quadraticCurveTo(X, Y - (land === 'hav' ? 9 : 2) * s * Math.sin(t * 0.8 + n), X + l, Y); x.stroke(); } x.restore(); }
   if (land === 'berg' || land === 'himmel') for (let n = 0; n < 4; n++) { const X = ((R(450 + n) + t * 0.012 * (1 + R(n))) % 1.4 - 0.2) * w; glowAt(x, X, z + (n * 30 - 10) * s, (130 + 60 * R(n)) * s, P[3], 0.22); }
   if (land === 'oken') for (let n = 0; n < 12; n++) { const X = ((R(460 + n) + t * (0.05 + 0.05 * R(n))) % 1.2 - 0.1) * w, Y = z + (R(480 + n) * 150) * s; x.fillStyle = hexA(C.lt, 0.12); x.fillRect(X, Y, (50 + 60 * R(n)) * s, 1.4 * s); }
   if (land === 'tradgard') for (let n = 0; n < 12; n++) { const X = (R(460 + n) + 0.03 * Math.sin(t * 0.5 + n)) * w, Y = z + (R(480 + n) * 190 - 40) * s + 12 * s * Math.sin(t * 0.8 + n * 2); glowAt(x, X, Y, 15 * s, C.lt, 0.5 + 0.4 * Math.sin(t * 1.4 + n * 3)); }
@@ -2981,7 +3046,7 @@ function hadPaint(x, w, h, t) {
   else { hadScape(x, w, h, t, q0, Math.max(0, cur)); const nx = L[cur + 1]; if (nx && t > nx.a - 1.6 && w > 200) hadBg(w, h, nx.land, hadPalette(nx.pal)); }   // the next one is made ready beforehand
   const mx = w / 2, my = S.pos === 'top' ? h * 0.66 : h * 0.245, rad = Math.min(100 * s, h * 0.11) / 100, now = act[act.length - 1], pic = now[0].pic, lv = levelAt(t);
   // light and weather that belong to the picture
-  if (['sol', 'port', 'moln', 'lampa', 'bok', 'moske'].includes(pic)) { x.save(); x.globalCompositeOperation = 'lighter'; x.translate(mx, my); for (let i = 0; i < 9; i++) { const a = i * 0.698 + t * 0.03 + R(i), l = h * 0.5, q = x.createRadialGradient(0, 0, 0, 0, 0, l); q.addColorStop(0, hexA(C.mid, 0.16 * now[1])); q.addColorStop(1, hexA(C.mid, 0)); x.fillStyle = q; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, l, a - 0.07 - 0.03 * Math.sin(t + i), a + 0.07); x.fill(); } x.restore(); }
+  if (!hadPicto() && ['sol', 'port', 'moln', 'lampa', 'bok', 'moske'].includes(pic)) { x.save(); x.globalCompositeOperation = 'lighter'; x.translate(mx, my); for (let i = 0; i < 9; i++) { const a = i * 0.698 + t * 0.03 + R(i), l = h * 0.5, q = x.createRadialGradient(0, 0, 0, 0, 0, l); q.addColorStop(0, hexA(C.mid, 0.16 * now[1])); q.addColorStop(1, hexA(C.mid, 0)); x.fillStyle = q; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, l, a - 0.07 - 0.03 * Math.sin(t + i), a + 0.07); x.fill(); } x.restore(); }
   const drift = pic === 'regn' ? 'ned' : pic === 'trad' ? 'blad' : pic === 'eld' ? 'glod' : pic === 'mane' || pic === 'stjarna' ? 'fall' : hadPick(['upp', 'sida', 'glimt'], 12), PN = 34;
   for (let i = 0; i < PN; i++) { const a = R(500 + i), b = R(540 + i), v = 0.02 + 0.03 * R(580 + i); let X, Y, al = 0.55 * now[1], r = (1 + 2.2 * R(620 + i)) * s, c = C.lt;
     if (drift === 'ned') { const k = (b + t * (0.25 + v * 4)) % 1; X = a * w; Y = k * h; const q = x.createLinearGradient(0, Y - 40 * s, 0, Y); q.addColorStop(0, hexA(c, 0)); q.addColorStop(1, hexA(c, 0.42 * al)); x.fillStyle = q; x.fillRect(X, Y - 40 * s, 1.8 * s, 40 * s); continue; }
@@ -2992,6 +3057,7 @@ function hadPaint(x, w, h, t) {
     else { X = a * w; Y = b * h * 0.75; al *= Math.max(0, Math.sin(t * (0.6 + a) + i * 3)); }
     glowAt(x, X, Y, r * 5, c, 0.5 * al); x.fillStyle = hexA(c, al); x.beginPath(); x.arc(X, Y, r, 0, 6.3); x.fill(); }
   if (drift === 'fall') { const k = (t * 0.16 + R(13)) % 1; if (k < 0.22) { const q = k / 0.22, X = w * (0.15 + 0.6 * R(Math.floor(t * 0.16 + R(13)) + 14)) + q * 210 * s, Y = h * 0.05 + q * 120 * s, a = Math.sin(q * 3.14), gr = x.createLinearGradient(X - 90 * s, Y - 51 * s, X, Y); gr.addColorStop(0, hexA(C.lt, 0)); gr.addColorStop(1, hexA(C.lt, a)); x.strokeStyle = gr; x.lineWidth = 2.6 * s; x.beginPath(); x.moveTo(X - 90 * s, Y - 51 * s); x.lineTo(X, Y); x.stroke(); } }
+  if (hadPicto()) return hadPict(x, w, h, t, P, C, lv);
   // the picture itself, on a soft light that breathes with the voice
   const one = (name, X, Y, k, u, tt, a, q) => { if (a <= 0.01) return; x.save(); x.translate(X, Y); x.scale(k, k); x.globalAlpha = a; x.lineJoin = 'round'; (HAD_DRAW[name] || HAD_DRAW.stjarna)(x, u, tt, q ? hadCol(hadPalette(q.pal)) : C); x.restore(); };
   act.forEach(([q, a, on]) => { if (a <= 0) return; glowAt(x, mx, my, (210 + 34 * lv) * s, C.mid, 0.5 * a); one(q.pic, mx, my + (on ? 14 * (1 - a) : -22 * (1 - a)) * s, rad * (on ? 0.86 + 0.14 * a : 1 + 0.25 * (1 - a)), on ? ez((t - q.a + 0.1) / 1.6) : 1, t - Math.max(0, q.a), Math.min(1, a * 1.3), q); });
@@ -3017,11 +3083,15 @@ function hadLookDraw() {
   b.innerHTML = `<b>Animation</b><p class="note" style="margin:4px 0">Appen väljer bild, miljö och färg efter orden i varje rad. Du kan ändra allt.</p><label class="f">Färg</label><div class="hadcols">` +
     [['', 'Växlar', auto], ...Object.entries(HAD_PAL).map(([k, p]) => [k, p[0], g3(p)]), ['egen', 'Egen gradient', `linear-gradient(${own[0]},${own[1]})`]].map(([k, n, c]) => `<button data-pal="${k}" class="${(HAD.pal || '') === k ? 'on' : ''}"><i style="background:${c}"></i>${esc(n)}</button>`).join('') + `</div>` +
     (HAD.pal === 'egen' ? `<div class="hadown">Upptill <input type="color" data-own="0" value="${own[0]}"> Vid horisonten <input type="color" data-own="1" value="${own[1]}"></div>` : '') +
+    `<label class="f">Stil</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip${hadPicto() ? ' on' : ''}" data-st="">Piktogram</button><button class="chip${hadPicto() ? '' : ' on'}" data-st="stor">Stora bilder</button></div>` +
+    (hadPicto() ? `<label class="f">Figur</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip${hadFig() ? ' on' : ''}" data-fig="">Man i dua</button><button class="chip${hadFig() ? '' : ' on'}" data-fig="ingen">Ingen figur</button></div><p class="note">Berättar hadithen om Profeten ﷺ eller följeslagarna väljs Ingen figur, så att mannen inte misstas för dem.</p>` : '') +
     `<label class="f" for="hadLand">Scener</label><select id="hadLand"><option value="">Växlar automatiskt</option>${Object.entries(HAD_LAND).map(([k, n]) => `<option value="${k}"${HAD.land === k ? ' selected' : ''}>Bara ${esc(n.toLowerCase())}</option>`).join('')}</select>
     <button class="btn" id="hadNew" style="width:100%;margin-top:10px">Ny variant</button>`;
 }
 function hadLookDone() { if (running) return; if (!TIMELINE.length) buildTimeline(); render(TIMELINE.length ? Math.max(TIMELINE[0].start + 1.8, SEEK_T) : 2, false); renderAnims(); }
 $('#hadLook').onclick = e => { const p = e.target.closest('[data-pal]'); if (p) { HAD.pal = p.dataset.pal; if (HAD.pal === 'egen' && !HAD.own) HAD.own = ['#2a1050', '#f08a5a']; hadLookDraw(); hadLookDone(); }
+  else if (e.target.closest('[data-st]')) { HAD.style = e.target.closest('[data-st]').dataset.st; hadLookDraw(); hadLookDone(); }
+  else if (e.target.closest('[data-fig]')) { HAD.fig = e.target.closest('[data-fig]').dataset.fig; hadLookDraw(); hadLookDone(); }
   else if (e.target.closest('#hadNew')) { HAD.v = (HAD.v || 0) + 1; hadDraw(); hadLookDone(); } };
 $('#hadLook').oninput = e => { const c = e.target.closest('[data-own]'); if (c) { HAD.own = (HAD.own || ['#2a1050', '#f08a5a']).slice(); HAD.own[+c.dataset.own] = c.value; const i = $('#hadLook [data-pal=egen] i'); if (i) i.style.background = `linear-gradient(${HAD.own})`; hadLookDone(); } };
 $('#hadLook').onchange = e => { if (e.target.id === 'hadLand') { HAD.land = e.target.value; hadLookDone(); } };
@@ -3910,7 +3980,7 @@ function textLayer(p, T, hw = -1) {
   const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
   const wrapW = (text, maxW) => balancedWrap(text, maxW, x => mg.measureText(x).width);
   let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size) * (+S.trSize || 1)), tlh, blockH;
-  const maxH = H * (T.bars ? 0.56 : 0.62);
+  const low = p.had && hadLive() && hadPicto(), maxH = low ? H * 0.255 : H * (T.bars ? 0.56 : 0.62);
   const TRF = S.oneLine ? '600 {}px "Roboto Condensed", Inter, sans-serif' : '{}px Inter, sans-serif', trFont = n => TRF.replace('{}', n);
   if (S.oneLine) {                           // one line of Arabic: smaller type rather than a second line
     mg.direction = 'rtl'; mg.font = `${fs}px "${SF}", "Amiri", serif`; const wa = mg.measureText(ar).width;
@@ -3925,7 +3995,7 @@ function textLayer(p, T, hw = -1) {
     if (blockH <= maxH) break; fs = Math.round(fs * 0.9); tfs = Math.max(Math.round(16 * u), Math.round(tfs * 0.92));
   }
   let y0 = S.pos === 'top' ? H * 0.2 : S.pos === 'bottom' ? H * 0.82 - blockH : (H - blockH) / 2;
-  y0 = Math.max(H * 0.12, Math.min(y0, H * 0.84 - blockH));
+  y0 = low ? H * 0.745 - blockH / 2 : Math.max(H * 0.12, Math.min(y0, H * 0.84 - blockH));
   const pad = Math.round(50 * u), cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = Math.ceil(blockH + pad * 2);
   const g = cv2.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.direction = 'rtl'; g.font = `${fs}px "${SF}", "Amiri", serif`;
