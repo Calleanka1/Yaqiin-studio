@@ -1831,7 +1831,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-27h';
+const APP_VER = '2026-12-27i';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -5989,6 +5989,14 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
+  ['2026-12-27', [
+    'Nytt: Hadith. Tryck Ljud och sedan Hadith längst ner, och välj Hadith högst upp. Sök på svenska eller arabiska. Text och källa hämtas från HadeethEnc.com.',
+    'Nytt: Berättelse. Små scener med människor och platser som följer orden. Välj en hadith och sedan Stil → Berättelse. Du kan byta scen för varje rad.',
+    'Nytt: Eget tal. Tryck Ljud → Hadith → Eget tal. Skriv eller tala själv, och blanda in hadither och koranverser. Varje rad får en egen scen.',
+    'Nytt: arabisk uppläsning av riktiga människor för 67 hadither. Tryck "Visa hadither med arabisk uppläsning". Du kan också spela in din egen röst under Recitation.',
+    'Fyra nya figurer i stilen Piktogram: bakifrån, från sidan, lysande bok och liten man. De byter med texten.',
+    'Uppdateringar syns direkt: telefonen visar inte längre en sparad äldre version efter omladdning.',
+  ]],
   ['2026-12-26', [
     'Synk: ett paustecken (ۚ ۖ ۗ) hamnade ibland först på nästa rad och fick då föregående ords tid, så raden kom för tidigt, till exempel i Al-Furqan 26 när qarin upprepar »الملك يومئذ الحق للرحمن«. Tecknet står nu sist på raden det hör till.',
     'Appen uppdaterar sig själv: när en ny version finns laddas den in automatiskt nästa gång du öppnar appen, och verserna du hade laddade hämtas igen. Du behöver inte stänga appen. Spelar du, exporterar eller har en egen ljudfil inläst väntar den och visar en knapp i stället.',
@@ -6143,7 +6151,9 @@ async function checkUpdate() {
 }
 function updNow() {
   try { sessionStorage.setItem('yaqiin-reload', AUDIO.length && S.audioMode === 'online' ? 'load' : '1'); } catch (e) {}
-  location.reload();
+  // the phone may keep the old page for ten minutes: fetch the new one past that copy first, then load it
+  const go = () => location.reload(), late = setTimeout(go, 6000);
+  Promise.all(['./', './index.html', location.href.split('#')[0]].map(u => fetch(u, {cache: 'reload'}).catch(() => 0))).then(() => { clearTimeout(late); go(); });
 }
 $('#updBar').onclick = updNow;
 try {
