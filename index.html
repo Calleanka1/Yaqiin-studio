@@ -1827,7 +1827,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-27f';
+const APP_VER = '2026-12-27g';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3190,23 +3190,91 @@ function hadEvents() {
   HAD_EV = {key, S: S2, tl: TIMELINE, mark}; return S2;
 }
 const hadMarks = p => { const v = VERSES[p.vi]; if (!hadLive() || !hadPicto() || !v || v.k == null) return null; hadEvents(); return (HAD_EV.mark || {})[v.k] || null; };      // word number → colour of its picture
-function hadMan(x, X, Y, s, C, lit, lift, t) {             // from behind, no face; the arms rise a little when a light leaves the hands
-  const k = 0.9 * s, br = 1 + 0.012 * Math.sin(t * 1.5); x.save(); x.translate(X, Y); x.scale(k * 0.82, k * 1.08 * br); x.lineJoin = 'round';
-  const arm = q => { x.save(); x.translate(44 * q, -134); x.rotate(-q * 0.16 * lift); x.translate(-44 * q, 134); x.beginPath(); x.moveTo(34 * q, -138); x.bezierCurveTo(66 * q, -132, 84 * q, -112, 88 * q, -100); x.lineTo(70 * q, -176); x.bezierCurveTo(69 * q, -190, 84 * q, -194, 88 * q, -180); x.lineTo(108 * q, -104); x.bezierCurveTo(112 * q, -78, 84 * q, -70, 52 * q, -92); x.closePath(); x.restore(); };
-  const robe = () => { x.beginPath(); x.moveTo(-16, -160); x.bezierCurveTo(-46, -150, -62, -140, -62, -104); x.bezierCurveTo(-62, -70, -70, -48, -88, -20); x.bezierCurveTo(-96, -4, -80, 0, -60, 0); x.lineTo(60, 0); x.bezierCurveTo(80, 0, 96, -4, 88, -20); x.bezierCurveTo(70, -48, 62, -70, 62, -104); x.bezierCurveTo(62, -140, 46, -150, 16, -160); x.closePath(); }, head = () => { x.beginPath(); x.ellipse(0, -186, 28, 31, 0, 0, 6.2832); };
-  const all = [() => arm(1), () => arm(-1), robe, head]; x.strokeStyle = hexA(C.hl, 0.35 + 0.6 * lit); x.lineWidth = 5; all.forEach(d => { d(); x.stroke(); }); x.fillStyle = '#070912'; all.forEach(d => { d(); x.fill(); });
-  x.beginPath(); x.moveTo(-28, -194); x.bezierCurveTo(-27, -230, 27, -230, 28, -194); x.bezierCurveTo(12, -188, -12, -188, -28, -194); x.closePath(); x.fillStyle = '#1b2234'; x.fill(); x.restore();
-}
+// The figure at the bottom, no facial features. [draw, x and height of the hands, both threads from the same point, size]
+const HAD_FIGS = {
+rygg(x,X,Y,s,C,lit,lift,t){const br=Math.sin(t*1.5);x.save();x.translate(X,Y);x.scale(s,s);x.lineJoin=x.lineCap='round';
+ const rim=a=>hexA(C.lt,a*(.45+.55*lit));
+ // matta
+ x.fillStyle=hexA('#7a2f3f',.95);x.beginPath();x.moveTo(-96,-7);x.lineTo(96,-7);x.lineTo(116,9);x.lineTo(-116,9);x.closePath();x.fill();x.strokeStyle='#d8b06a';x.lineWidth=1.6;x.beginPath();x.moveTo(-90,-3);x.lineTo(90,-3);x.lineTo(103,5);x.lineTo(-103,5);x.closePath();x.stroke();
+ const G=x.createLinearGradient(-70,0,70,0);G.addColorStop(0,'#46588f');G.addColorStop(.22,'#24305c');G.addColorStop(.5,'#18214a');G.addColorStop(.78,'#24305c');G.addColorStop(1,'#46588f');
+ const arm=q=>{x.save();x.scale(q,1);x.translate(38,-126);x.rotate(-.1*lift);x.translate(-38,126-2*br*.5);
+  // hand
+  x.fillStyle='#b97f56';x.beginPath();x.moveTo(60,-160);x.bezierCurveTo(56,-172,58,-186,63,-194);x.bezierCurveTo(66,-199,71,-198,71,-192);x.bezierCurveTo(75,-196,79,-192,77,-186);x.bezierCurveTo(78,-176,76,-166,72,-158);x.closePath();x.fill();
+  x.fillStyle=G;x.beginPath();x.moveTo(26,-138);x.bezierCurveTo(44,-134,54,-122,58,-112);x.bezierCurveTo(56,-130,55,-148,56,-164);x.quadraticCurveTo(66,-158,77,-163);x.bezierCurveTo(84,-138,90,-112,84,-94);x.bezierCurveTo(78,-78,56,-80,40,-92);x.closePath();x.fill();
+  x.strokeStyle=rim(.8);x.lineWidth=1.8;x.beginPath();x.moveTo(77,-163);x.bezierCurveTo(84,-138,90,-112,84,-94);x.stroke();
+  x.strokeStyle='rgba(8,12,34,.45)';x.lineWidth=2;x.beginPath();x.moveTo(66,-150);x.quadraticCurveTo(70,-120,62,-96);x.stroke();x.restore()};
+ arm(1);arm(-1);
+ // nacke
+ x.fillStyle='#9c6844';x.beginPath();x.roundRect(-11,-160,22,26,8);x.fill();
+ // dräkt
+ x.fillStyle=G;x.beginPath();x.moveTo(-13,-146);x.bezierCurveTo(-34,-142,-50,-134,-53,-112);x.bezierCurveTo(-55,-84,-54,-62,-66,-38);x.bezierCurveTo(-78,-18,-86,-6,-70,0);x.quadraticCurveTo(0,6,70,0);x.bezierCurveTo(86,-6,78,-18,66,-38);x.bezierCurveTo(54,-62,55,-84,53,-112);x.bezierCurveTo(50,-134,34,-142,13,-146);x.quadraticCurveTo(0,-140,-13,-146);x.closePath();x.fill();
+ x.strokeStyle='rgba(8,12,34,.42)';x.lineWidth=2.2;for(const [a,b,c,d,e,f] of [[0,-134,3,-80,0,-40],[-26,-112,-20,-70,-34,-34],[26,-112,20,-70,34,-34],[-52,-30,-20,-20,-6,-32],[52,-30,20,-20,6,-32],[-60,-12,-20,-4,0,-14]]){x.beginPath();x.moveTo(a,b);x.quadraticCurveTo(c,d,e,f);x.stroke()}
+ x.strokeStyle=rim(.75);x.lineWidth=1.8;for(const q of [1,-1]){x.beginPath();x.moveTo(13*q,-146);x.bezierCurveTo(34*q,-142,46*q,-136,51*q,-122);x.stroke();x.beginPath();x.moveTo(54*q,-74);x.bezierCurveTo(56*q,-58,60*q,-50,66*q,-38);x.bezierCurveTo(78*q,-18,86*q,-6,70*q,0);x.stroke()}
+ // huvud
+ x.save();x.translate(0,-br*.6);x.fillStyle='#9c6844';for(const q of [1,-1]){x.beginPath();x.ellipse(21*q,-172,4,7,0,0,6.3);x.fill()}x.beginPath();x.ellipse(0,-174,20.5,23,0,0,6.3);x.fill();x.fillStyle='#1a1512';x.beginPath();x.moveTo(-20,-176);x.bezierCurveTo(-19,-158,-9,-154,0,-154);x.bezierCurveTo(9,-154,19,-158,20,-176);x.closePath();x.fill();
+ const K=x.createLinearGradient(-22,0,22,0);K.addColorStop(0,'#fffaf0');K.addColorStop(.5,'#cfc7bd');K.addColorStop(1,'#fffaf0');x.fillStyle=K;x.beginPath();x.moveTo(-22,-177);x.bezierCurveTo(-23,-196,-15,-204,0,-204);x.bezierCurveTo(15,-204,23,-196,22,-177);x.quadraticCurveTo(0,-171,-22,-177);x.closePath();x.fill();x.strokeStyle='#b08a4a';x.lineWidth=1.3;x.beginPath();x.moveTo(-22,-184);x.quadraticCurveTo(0,-178,22,-184);x.stroke();x.beginPath();for(let i=-4;i<=4;i++){const a=i*4.7;x.moveTo(a-2.2,-187+3.6-Math.abs(i)*.75+1);x.lineTo(a,-192+3.6-Math.abs(i)*.75);x.lineTo(a+2.2,-187+3.6-Math.abs(i)*.75+1)}x.stroke();x.restore();x.restore()},
+sida(x,X,Y,s,C,lit,lift,t){const br=Math.sin(t*1.5);x.save();x.translate(X-6*s,Y);x.scale(s,s);x.lineJoin=x.lineCap='round';const rim=a=>hexA('#ffffff',a*(.5+.5*lit));
+ x.fillStyle=hexA('#1d5a55',.97);x.beginPath();x.moveTo(-104,-6);x.lineTo(118,-6);x.lineTo(134,9);x.lineTo(-120,9);x.closePath();x.fill();x.strokeStyle='#d8b06a';x.lineWidth=1.6;x.beginPath();x.moveTo(-98,-2);x.lineTo(112,-2);x.lineTo(121,5);x.lineTo(-107,5);x.closePath();x.stroke();
+ const G=x.createLinearGradient(-80,0,90,-60);G.addColorStop(0,'#8d93b4');G.addColorStop(.5,'#d9d6da');G.addColorStop(1,'#fff8ea');
+ // fot
+ x.fillStyle='#a8714b';x.beginPath();x.moveTo(-58,-14);x.bezierCurveTo(-84,-18,-98,-12,-96,-5);x.lineTo(-56,-4);x.closePath();x.fill();
+ // bortre handen
+ const hand=(o,c)=>{x.fillStyle=c;x.beginPath();x.moveTo(50+o,-122);x.bezierCurveTo(56+o,-134,66+o,-146,75+o,-152);x.bezierCurveTo(80+o,-154,82+o,-150,79+o,-146);x.bezierCurveTo(76+o,-134,70+o,-122,62+o,-114);x.closePath();x.fill()};
+ x.save();x.translate(-12,-126);x.rotate(-.09*lift);x.translate(12,126);hand(9,'#8f5f3f');x.restore();
+ // nacke, huvud: profil utan ansiktsdrag
+ x.save();x.translate(-14,-140-br*.6);x.rotate(-.10-.05*lift);x.fillStyle='#a8714b';x.beginPath();x.moveTo(-9,8);x.lineTo(-8,-22);x.lineTo(14,-16);x.lineTo(14,8);x.closePath();x.fill();
+ x.beginPath();x.moveTo(-14,-40);x.bezierCurveTo(-14,-62,20,-64,24,-46);x.bezierCurveTo(24,-41,31,-34,31,-31);x.bezierCurveTo(31,-28,26,-28,26,-25);x.bezierCurveTo(27,-14,16,-8,4,-12);x.bezierCurveTo(-8,-16,-14,-26,-14,-40);x.fill();
+ x.fillStyle='#231a16';x.beginPath();x.moveTo(-3,-38);x.bezierCurveTo(2,-30,6,-27,12,-27);x.bezierCurveTo(18,-27,22,-25,27,-24);x.bezierCurveTo(31,-10,24,4,15,6);x.bezierCurveTo(6,2,-4,-8,-7,-20);x.bezierCurveTo(-14,-22,-16,-32,-14,-42);x.closePath();x.fill();
+ x.fillStyle='#a8714b';x.beginPath();x.ellipse(-1,-33,3.6,6,.1,0,6.3);x.fill();
+ x.fillStyle='#f7efe0';x.beginPath();x.moveTo(-17,-40);x.bezierCurveTo(-20,-62,-10,-73,5,-73);x.bezierCurveTo(19,-73,27,-62,26,-49);x.quadraticCurveTo(4,-49,-17,-40);x.closePath();x.fill();x.strokeStyle='#b08a4a';x.lineWidth=1.5;x.beginPath();x.moveTo(-18,-47);x.quadraticCurveTo(4,-56,26,-55);x.stroke();x.restore();
+ // dräkt
+ x.fillStyle=G;x.beginPath();x.moveTo(-26,-140);x.bezierCurveTo(-52,-134,-62,-104,-64,-76);x.bezierCurveTo(-66,-56,-84,-40,-82,-20);x.bezierCurveTo(-81,-4,-70,-3,-50,-3);x.lineTo(84,-3);x.bezierCurveTo(100,-4,102,-22,92,-32);x.bezierCurveTo(76,-46,46,-50,24,-54);x.bezierCurveTo(26,-82,24,-112,8,-136);x.quadraticCurveTo(-8,-130,-26,-140);x.closePath();x.fill();
+ x.strokeStyle='rgba(50,55,95,.38)';x.lineWidth=2;for(const q of [[24,-54,0,-46,-30,-52],[80,-20,30,-34,-20,-26],[88,-10,40,-16,-10,-12],[-58,-70,-50,-50,-62,-30],[-40,-112,-44,-86,-36,-66],[10,-60,40,-44,70,-34]]){x.beginPath();x.moveTo(q[0],q[1]);x.quadraticCurveTo(q[2],q[3],q[4],q[5]);x.stroke()}
+ x.strokeStyle=rim(.85);x.lineWidth=2;x.beginPath();x.moveTo(24,-54);x.bezierCurveTo(46,-50,76,-46,92,-32);x.bezierCurveTo(100,-24,101,-14,95,-7);x.stroke();
+ // närmsta armen
+ x.save();x.translate(-14,-124);x.rotate(-.12*lift);x.translate(14,124);hand(0,'#b97f56');const A=x.createLinearGradient(-20,-60,60,-120);A.addColorStop(0,'#b9bacb');A.addColorStop(1,'#fffaf0');x.fillStyle=A;x.beginPath();x.moveTo(-28,-130);x.bezierCurveTo(-14,-140,2,-134,6,-120);x.bezierCurveTo(10,-106,16,-98,22,-98);x.bezierCurveTo(32,-104,40,-114,48,-126);x.quadraticCurveTo(60,-122,66,-110);x.bezierCurveTo(58,-88,40,-64,18,-62);x.bezierCurveTo(-8,-64,-26,-92,-28,-130);x.closePath();x.fill();x.strokeStyle='rgba(50,55,95,.4)';x.lineWidth=1.8;x.stroke();x.beginPath();x.moveTo(-8,-112);x.quadraticCurveTo(2,-84,22,-80);x.moveTo(24,-88);x.quadraticCurveTo(40,-96,52,-114);x.stroke();x.restore();x.restore()},
+bok(x,X,Y,s,C,lit,lift,t){x.save();x.translate(X,Y);x.scale(s,s);x.lineJoin=x.lineCap='round';const L=.55+.45*Math.max(lit,lift);
+ glowAt(x,0,-112,150+14*Math.sin(t*1.3),C.lt,.55*L);
+ x.save();x.globalCompositeOperation='lighter';for(let i=0;i<7;i++){const a=(i-3)*.2+.03*Math.sin(t*.8+i),l=200+24*Math.sin(t+i*2),g=x.createLinearGradient(0,-96,Math.sin(a)*l,-96-l);g.addColorStop(0,hexA(C.lt,.24*L));g.addColorStop(1,hexA(C.lt,0));x.fillStyle=g;x.beginPath();x.moveTo(-5+i*1.5-5,-96);x.lineTo(Math.sin(a-.06)*l,-96-l);x.lineTo(Math.sin(a+.06)*l,-96-l);x.closePath();x.fill()}x.restore();
+ // ställ (rehal)
+ x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(0,2,96,9,0,0,6.3);x.fill();
+ const W=x.createLinearGradient(0,-96,0,0);W.addColorStop(0,'#a9713c');W.addColorStop(1,'#54301a');
+ for(const q of [-1,1]){x.save();x.scale(q,1);x.fillStyle=W;x.beginPath();x.moveTo(-92,-104);x.lineTo(-78,-110);x.lineTo(66,-8);x.quadraticCurveTo(72,0,60,2);x.lineTo(42,2);x.quadraticCurveTo(28,-22,6,-30);x.closePath();x.fill();x.strokeStyle='#d9a45c';x.lineWidth=1.6;x.stroke();x.restore()}
+ x.fillStyle='#e6bf72';star8(x,0,-44,11);x.fill();
+ // bok
+ for(const q of [-1,1]){x.save();x.scale(q,1);x.fillStyle='#17614f';x.beginPath();x.moveTo(0,-68);x.lineTo(104,-116);x.lineTo(108,-110);x.lineTo(0,-58);x.closePath();x.fill();x.strokeStyle='#d8b06a';x.lineWidth=1.4;x.stroke();
+  for(let k=3;k>=0;k--){x.fillStyle=k?'#d9cba6':'#fffaf0';const d=k*2.2;x.beginPath();x.moveTo(0,-70+d);x.bezierCurveTo(18,-104+d,62,-110+d,100,-124+d);x.lineTo(100,-120+d);x.bezierCurveTo(62,-104+d,20,-96+d,0,-66+d);x.closePath();x.fill()}
+  const P=x.createLinearGradient(0,0,100,0);P.addColorStop(0,'#e3d3aa');P.addColorStop(.25,'#fffdf4');P.addColorStop(1,'#fff3d2');x.fillStyle=P;x.beginPath();x.moveTo(0,-70);x.bezierCurveTo(18,-104,62,-110,100,-124);x.lineTo(88,-142);x.bezierCurveTo(56,-128,16,-124,0,-92);x.closePath();x.fill();
+  x.strokeStyle='#cda75c';x.lineWidth=1.3;x.beginPath();x.moveTo(8,-88);x.bezierCurveTo(24,-108,60,-115,92,-126.5);x.lineTo(85,-137);x.bezierCurveTo(56,-124.5,22,-120,8,-99);x.closePath();x.stroke();x.restore()}
+ for(let i=0;i<14;i++){const k=(hadRnd(800+i)+t*(.09+.06*hadRnd(820+i)))%1;x.fillStyle=hexA(C.lt,.9*Math.sin(k*3.14)*L);x.beginPath();x.arc((hadRnd(840+i)-.5)*150*(.5+k)+8*Math.sin(t+i),-118-k*150,1.4+1.6*hadRnd(860+i),0,6.3);x.fill()}x.restore()}
+};
+const HAD_FIG = {bak: ['Bakifrån', 'rygg', 68, 188, 0, 1], sida: ['Från sidan', 'sida', 66, 152, 1, 1], bok: ['Lysande bok', 'bok', 0, 105, 1, 1], liten: ['Liten man', 'rygg', 41, 113, 0, 0.6]};
 // If the rows shown tell about the Prophet, a companion or another prophet, the figure could be taken for them: then there is a light instead, unless the user chooses the man.
 function hadTells() { if (!HAD.d) return false; const t = hadRows().slice(HAD.f, HAD.t + 1).map(q => q.b.join(' ')).join(' ');
   return /profet|sändebud|följeslag|gabriel|ängel|änglar|(^|[^\p{L}])(abu|umar|uthman|bakr|bilal|aishah|jesus|moses|musa|abraham|adam|muhammed|hans hustru)(?![\p{L}])/iu.test(t); }
-const hadFig = () => HAD.fig != null ? HAD.fig !== 'ingen' : !hadTells();
+// Auto: the figure changes with the scene and suits its picture. Never a man where he could be taken for the Prophet or a companion.
+const HAD_FIGP = {bok: 'bok rehal rulle penna lampa minbar p_laser p_lar p_khutba', bak: 'moske minaret mihrab matta kaba p_salat p_jamaat p_moske p_adhan p_tvag', sida: 'dua tasbih hjarta tarar dadlar medicin p_dua p_tasbih p_fasta p_sjuk', liten: 'berg stig vag fotspar kompass bro trad moln floder hav himmel stjarna mane sol regn vind blixt p_vag p_resa'};
+function hadFigK(pic, i, prev) {
+  if (HAD.fig) return HAD.fig; if (hadTells()) return 'bok'; const all = Object.keys(HAD_FIG), own = all.find(k => HAD_FIGP[k].split(' ').includes(pic)); if (own && own !== prev) return own;
+  const l = all.filter(k => k !== prev); return l[Math.floor(hadRnd(57 + i * 5) * l.length)];
+}
+function hadFig(t) {                                       // [the figure now, the one before, how far the change has come]
+  const L = TIMELINE.length ? hadScenes() : []; if (!L.length) return [HAD_FIG[hadFigK(HAD.d ? hadPicAt(HAD.f) : 'stjarna', 0)] || null, null, 1];
+  const K = []; L.forEach((q, i) => K.push(hadFigK(q.pic, i, K[i - 1]))); let c = 0; L.forEach((q, i) => { if (t >= q.a - 0.25) c = i; });
+  const k = c && K[c] !== K[c - 1] ? Math.max(0, Math.min(1, (t - L[c].a + 0.25) / 0.9)) : 1; return [HAD_FIG[K[c]] || null, k < 1 ? HAD_FIG[K[c - 1]] : null, k * k * (3 - 2 * k)];
+}
+let HAD_FC = null;
+function hadFigDraw(x, X, Y, u, F, a, C, lit, lift, t) {   // fading: drawn whole on its own canvas first, so nothing shows through
+  if (!F || a <= 0.01) return; if (a > 0.99) return HAD_FIGS[F[1]](x, X, Y, u * F[5], C, lit, lift, t);
+  const W = Math.ceil(400 * u), H = Math.ceil(400 * u); if (!HAD_FC) HAD_FC = mkCanvas(W, H); HAD_FC.width = W; HAD_FC.height = H; HAD_FIGS[F[1]](HAD_FC.getContext('2d'), W / 2, H - 30 * u, u * F[5], C, lit, lift, t);
+  x.save(); x.globalAlpha = a; x.drawImage(HAD_FC, X - W / 2, Y - H + 30 * u); x.restore();
+}
 const hadPeople = () => HAD.folk != null ? HAD.folk !== 'nej' : !hadTells();       // pictures with people: the same rule
 const HAD_MOVES = {bage: 'Båge', bana: 'Bana', stig: 'Stig uppåt', stjarnbild: 'Stjärnbild', lyktor: 'Lyktor'};
 const hadMove = gi => HAD.move || Object.keys(HAD_MOVES)[(Math.floor(hadRnd(41) * 5) + gi) % 5];                 // another way for every hadith, and for every new group
 const HAD_ORB = ['#ffd27a', '#8fb8ff', '#62e0cc', '#ff9f8c', '#c7a6ff', '#9be08a', '#ffc0dc'];
 function hadPict(x, w, h, t, P, C, lv) {
-  const u = Math.min(w / 720, h / 1180), z = h * hadHz(), ez = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, back = v => { v = Math.max(0, Math.min(1, v)); const q = v - 1; return 1 + 2.4 * q * q * q + 1.4 * q * q; }, G = hadEvents(), man = hadFig();
+  const u = Math.min(w / 720, h / 1180), z = h * hadHz(), ez = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, back = v => { v = Math.max(0, Math.min(1, v)); const q = v - 1; return 1 + 2.4 * q * q * q + 1.4 * q * q; }, G = hadEvents(), [man, man0, mk] = hadFig(t);
   // the ground darker, so the text is easy to read
   const gd = x.createLinearGradient(0, z, 0, h); gd.addColorStop(0, hexA(hadMix(P[1], '#000000', 0.55), 0.25)); gd.addColorStop(0.18, hexA(hadMix(P[1], '#000000', 0.55), 0.74)); gd.addColorStop(1, hexA(hadMix(P[1], '#000000', 0.7), 0.92)); x.fillStyle = gd; x.fillRect(0, z, w, h - z);
   const live = TIMELINE.length > 0; let gi = 0; if (live) G.forEach((g2, i) => { if (t >= g2[0].t - 0.2) gi = i; }); const E = G[gi], n = E.length, off = G.slice(0, gi).reduce((a, q) => a + q.length, 0);
@@ -3229,8 +3297,8 @@ function hadPict(x, w, h, t, P, C, lv) {
   if (f > 0.02) { const q = x.createLinearGradient(0, hub[1], 0, z); q.addColorStop(0, hexA(C.lt, 0.3 * f)); q.addColorStop(1, hexA(C.lt, 0)); x.fillStyle = q; x.beginPath(); x.moveTo(hub[0] - 16 * u, hub[1]); x.lineTo(hub[0] + 16 * u, hub[1]); x.lineTo(hub[0] + 150 * u, z); x.lineTo(hub[0] - 150 * u, z); x.fill(); }
   // arcs that are finished stay as stars in the sky
   for (let i = 0; i < gi; i++) { const X = w * (0.2 + 0.6 * hadRnd(700 + i)), Y = h * (0.14 + 0.05 * hadRnd(720 + i)), k = i === gi - 1 ? ez((t - E[0].t + 0.2) / 1.2) : 1; const X2 = hub[0] + (X - hub[0]) * k, Y2 = hub[1] + (Y - hub[1]) * k; glowAt(x, X2, Y2, 46 * u, C.lt, 0.8); x.fillStyle = C.lt; star8(x, X2, Y2, (22 - 11 * k) * u + 1.5 * u * Math.sin(t * 2 + i)); x.fill(); }
-  const hy = z - (man ? 172 : 14) * u, orb = [];
-  E.forEach((e, i) => { const d = t - e.t; if (d <= 0) return; const [sx, sy] = slot(i), m = ez(d / 1.15), hx = w / 2 + (man ? (sx >= w / 2 ? 1 : -1) * 59 * u : 0), c = e.c;
+  const hxOf = (F, sx) => (F[4] || sx >= w / 2 ? 1 : -1) * F[2] * u, hy = z - (man ? man[3] * mk + (man0 ? man0[3] * (1 - mk) : 0) : 14) * u, orb = [];
+  E.forEach((e, i) => { const d = t - e.t; if (d <= 0) return; const [sx, sy] = slot(i), m = ez(d / 1.15), hx = w / 2 + (man ? hxOf(man, sx) * mk + (man0 ? hxOf(man0, sx) * (1 - mk) : 0) : 0), c = e.c;
     if (mo === 'lyktor') { const k = ez(d / 0.8) * (1 - f); x.strokeStyle = hexA(C.lt, 0.45 * k); x.lineWidth = 1.6 * u; x.beginPath(); x.moveTo(sx - 5 * u * Math.sin(t * 1.1 + i), h * 0.105 - 40 * u); x.lineTo(sx, sy); x.stroke(); }
     let X = hx + (sx - hx) * m - Math.sin(m * 3.14) * (sx - w / 2) * 0.18, Y = hy + (sy - hy) * m + 6 * u * Math.sin(t * 1.15 + i * 1.9) * m; const nx = E[i + 1], big = i === cur ? 1 - ez((d - 1.9) / 0.9) * (nx || next || n > 1 ? 1 : 0.4) : Math.max(0, 1 - ez((t - nx.t) / 0.6)) * (1 - ez((d - 1.9) / 0.9)); let pulse = 0; e.again.forEach(q => { const v = t - q; if (v > 0 && v < 1.8) pulse = Math.sin(v / 1.8 * 3.14); });
     let R = (57 + 31 * Math.max(big, pulse)) * u * back(d / 0.9), o = 1;
@@ -3248,7 +3316,7 @@ function hadPict(x, w, h, t, P, C, lv) {
   orb.sort((a, b) => a[7] - b[7]).forEach(([e, X, Y, R, c, d, o, big]) => { if (o <= 0.01 || R < 1) return; x.save(); x.globalAlpha = o; glowAt(x, X, Y, R * 2.7, c, 0.55 + 0.2 * big);
     const q = x.createRadialGradient(X, Y - R * 0.3, R * 0.1, X, Y, R); q.addColorStop(0, hadMix(c, '#ffffff', 0.7)); q.addColorStop(1, hadMix(c, '#ffffff', 0.24)); x.fillStyle = q; x.beginPath(); for (let j = 0; j < 16; j++) { const a = j * Math.PI / 8, r2 = R * (j % 2 ? 0.95 : 1.11); x.lineTo(X + Math.cos(a) * r2, Y + Math.sin(a) * r2); } x.closePath(); x.fill(); x.strokeStyle = hexA('#ffffff', 0.8); x.lineWidth = 1.6 * u; x.stroke();
     x.clip(); x.translate(X, Y); const k = R * (e.pic.startsWith('p_') ? 0.72 : 0.62) / 100; x.scale(k, k); x.lineJoin = 'round'; hadIcon(e.pic, x, ez((d - 0.25) / 1.1), Math.max(0, d), {hl: '#141a38', lt: '#232c58', mid: '#39457c', gd: hadMix(c, '#ffffff', 0.5), dk: hadMix(c, '#ffffff', 0.55)}); x.restore(); });
-  if (man) { hadMan(x, w / 2, z + 10 * u, u, C, Math.max(0.25, lit, f), lift, t); }
+  if (man) { const A = [C, Math.max(0.25, lit, f), lift, t]; hadFigDraw(x, w / 2, z + 10 * u, u, man0, 1 - Math.min(1, mk * 1.7), ...A); hadFigDraw(x, w / 2, z + 10 * u, u, man, man0 ? Math.max(0, mk * 1.7 - 0.7) : 1, ...A); }
   else { glowAt(x, w / 2, z - 14 * u, (90 + 30 * lift) * u, C.lt, 0.9); x.fillStyle = C.lt; star8(x, w / 2, z - 14 * u, (22 + 7 * lift) * u); x.fill(); }
   x.restore();
 }
@@ -3327,7 +3395,7 @@ function hadLookDraw() {
     [['', 'Växlar', auto], ...Object.entries(HAD_PAL).map(([k, p]) => [k, p[0], g3(p)]), ['egen', 'Egen gradient', `linear-gradient(${own[0]},${own[1]})`]].map(([k, n, c]) => `<button data-pal="${k}" class="${(HAD.pal || '') === k ? 'on' : ''}"><i style="background:${c}"></i>${esc(n)}</button>`).join('') + `</div>` +
     (HAD.pal === 'egen' ? `<div class="hadown">Upptill <input type="color" data-own="0" value="${own[0]}"> Vid horisonten <input type="color" data-own="1" value="${own[1]}"></div>` : '') +
     `<label class="f">Stil</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip${hadPicto() ? ' on' : ''}" data-st="">Piktogram</button><button class="chip${hadPicto() ? '' : ' on'}" data-st="stor">Stora bilder</button></div>` +
-    (hadPicto() ? `<label class="f">Figur</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip${hadFig() ? ' on' : ''}" data-fig="">Man i dua</button><button class="chip${hadFig() ? '' : ' on'}" data-fig="ingen">Ingen figur</button></div><p class="note">Berättar hadithen om Profeten ﷺ eller följeslagarna väljs Ingen figur och bara föremål, så att ingen misstas för dem.</p>` : '') +
+    (hadPicto() ? `<label class="f">Figur</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['', 'Auto'], ...Object.entries(HAD_FIG).map(([k, q]) => [k, q[0]]), ['ingen', 'Ingen figur']].map(([k, n]) => `<button class="chip${(HAD.fig || '') === k ? ' on' : ''}" data-fig="${k}">${n}</button>`).join('')}</div><p class="note">Auto byter figur med scenerna efter texten. Berättar hadithen om Profeten ﷺ eller följeslagarna väljer Auto boken, så att ingen misstas för dem.</p>` : '') +
     (hadPicto() ? `<label class="f">Människor i piktogrammen</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip${hadPeople() ? ' on' : ''}" data-folk="">Ja</button><button class="chip${hadPeople() ? '' : ' on'}" data-folk="nej">Nej, bara föremål</button></div><label class="f" for="hadMove">Rörelse</label><select id="hadMove"><option value="">Olika för varje hadith</option>${Object.entries(HAD_MOVES).map(([k, n]) => `<option value="${k}"${HAD.move === k ? ' selected' : ''}>${n}</option>`).join('')}</select>` : '') +
     `<label class="f" for="hadLand">Scener</label><select id="hadLand"><option value="">Växlar automatiskt</option>${Object.entries(HAD_LAND).map(([k, n]) => `<option value="${k}"${HAD.land === k ? ' selected' : ''}>Bara ${esc(n.toLowerCase())}</option>`).join('')}</select>
     <button class="btn" id="hadNew" style="width:100%;margin-top:10px">Ny variant</button>`;
