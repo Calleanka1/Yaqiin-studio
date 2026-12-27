@@ -139,6 +139,7 @@ h2.sec{font-size:17px;margin:6px 0 4px}
 .hadcols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 10px}.hadcols button{border:0;background:none;color:var(--mute);font:11px Inter,sans-serif;padding:0;cursor:pointer}.hadcols i{display:block;height:54px;border-radius:10px;border:2px solid var(--line);margin-bottom:4px}.hadcols .on i{border-color:var(--acc)}.hadcols .on{color:var(--acc)}
 .hadown{display:flex;gap:10px;align-items:center;font-size:13px;margin-bottom:10px}.hadown input{width:52px;height:38px;padding:2px;border-radius:8px}
 .hadmv{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;font-size:12px;color:var(--mute);margin-top:8px}.hadmv .mini{min-width:40px;padding:0 10px}
+.hadread{direction:rtl;font:30px/1.9 Amiri,serif;text-align:center;margin:10px 0 4px}.hadread small{display:block;direction:ltr;font:14px/1.5 Inter,sans-serif;color:var(--mute)}.hadrec{background:#c9423a!important;color:#fff!important}
 .hadhit{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:14px/1.45 Inter,sans-serif;padding:10px 12px;margin-top:8px;cursor:pointer}
 .seg .chip{border:0;background:transparent;color:var(--mute);border-radius:10px;min-height:40px;font-weight:600}
 .seg .chip.on{background:var(--acc);color:#1a0f02}
@@ -350,7 +351,10 @@ details summary{border-radius:12px}
     <button class="chip on" data-v="online">Qari online</button>
     <button class="chip" data-v="upload">Egen ljudfil</button>
   </div>
-  <div class="chips" id="hadAudio" style="display:none"><button class="chip" data-v="none">Utan ljud</button><button class="chip" data-v="upload">Egen ljudfil</button></div>
+  <div id="hadAudio" style="display:none"><div class="chips" id="hadSnd"><button class="chip" data-v="reader">Uppläsare</button><button class="chip" data-v="mic">Spela in själv</button><button class="chip" data-v="file">Egen ljudfil</button><button class="chip" data-v="none">Utan ljud</button></div>
+    <div id="hadReader" class="note" style="display:none"></div>
+    <div id="hadMic" class="card" style="display:none"></div>
+  </div>
   <div id="onlineBox">
     <label class="f" for="rq">Qari</label>
     <input type="text" id="rq" placeholder="Sök qari, t.ex. Jalil eller الجليل">
@@ -402,6 +406,7 @@ details summary{border-radius:12px}
   <label class="f" for="hadQ">Sök hadith på svenska eller arabiska</label>
   <div class="row"><input type="text" id="hadQ" placeholder="t.ex. förlåtelse, åkallan, 3596" enterkeyhint="search"><button class="btn" id="hadGo" style="flex:0 0 74px">Sök</button></div>
   <div class="chips" id="hadTips"></div>
+  <button class="btn" id="hadVoBtn" style="width:100%;margin-top:8px">🔊 Visa hadither med arabisk uppläsning</button>
   <div id="hadRes"></div>
   <div id="hadLook" class="card" style="display:none"></div>
   <div id="hadBox" style="display:none"></div>
@@ -1086,7 +1091,7 @@ function syncTabInfo() {
   setTimeout(vtDraw, 30);
   const r = HAD.on ? '' : String(S.reciter), up = S.audioMode === 'upload', note = $('#syncNone');
   const has = (up && $('#upTlBox').style.display !== 'none') || (!up && $('#adjBox').style.display !== 'none');
-  note.textContent = has ? '' : HAD.on && !up ? 'Utan ljud visas varje rad så länge att den hinner läsas. Inget behöver synkas.' : up ? (uploadBuf ? 'Tryck "Ladda verserna" under Ljud, så synkas varje ord och du kan kolla synken här.' : 'Välj en ljudfil under Ljud först.')
+  note.textContent = has ? '' : HAD.on && HAD.snd === 'reader' ? 'Uppläsaren är redan synkad ord för ord.' : HAD.on && !up ? 'Utan ljud visas varje rad så länge att den hinner läsas. Inget behöver synkas.' : up ? (uploadBuf ? 'Tryck "Ladda verserna" under Ljud, så synkas varje ord och du kan kolla synken här.' : 'Välj en ljudfil under Ljud först.')
     : r.startsWith('qc:') ? 'Exakt synk: Quran.com har mätt när qarin börjar varje ord. Inget behöver justeras.'
     : r.startsWith('w2q:') ? 'Tryck "Ladda verserna" under Ljud, så kan du justera versgränserna här.'
     : 'Varje vers har sin egen ljudfil, så verserna byts alltid rätt. Välj en qari under "Exakt synk ord för ord" om orden också ska följa qarin exakt.';
@@ -1377,7 +1382,7 @@ function delOwn(i) { const [o] = OWN.splice(i, 1); if (!o) return; if (o.type ==
 chips('pos', 'pos', draw0); chips('aspect', 'aspect', resize); chips('quality', 'quality', resize);
 bgBoxes();
 $('#noWorker').style.display = S.worker ? 'none' : 'block';
-function showAudioMode() { $('#onlineBox').style.display = S.audioMode === 'online' ? 'block' : 'none'; $('#uploadBox').style.display = S.audioMode === 'upload' ? 'block' : 'none'; }
+function showAudioMode() { $('#onlineBox').style.display = S.audioMode === 'online' ? 'block' : 'none'; $('#uploadBox').style.display = (HAD.on ? HAD.snd === 'file' : S.audioMode === 'upload') ? 'block' : 'none'; }
 showAudioMode();
 
 $('#templates').innerHTML = Object.entries(TEMPLATES).map(([k, t]) =>
@@ -1445,6 +1450,7 @@ async function ensureCtx() {
 }
 async function decode(buf) { const c = await ensureCtx(); return await new Promise((res, rej) => c.decodeAudioData(buf, res, rej)); }
 async function loadAudio(progress) {
+  if (HAD.on && HAD.snd === 'reader') await hadReaderLoad(progress);
   if (HAD.on && S.audioMode !== 'upload') { AUDIO = []; return; }
   if (S.audioMode === 'upload') {
     if (!uploadBuf) throw new Error('Välj en ljudfil först (fliken Vers & ljud).');
@@ -1821,7 +1827,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-27e';
+const APP_VER = '2026-12-27f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2671,7 +2677,7 @@ $('#btnTrimPlay').onclick = async () => {
 };
 $('#audioFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { uploadBuf = await decode(await f.arrayBuffer()); UP_FILE = f.name + '|' + f.size; UP_SYNC = null; setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
+  try { uploadBuf = await decode(await f.arrayBuffer()); UP_FILE = f.name + '|' + f.size; UP_SYNC = null; if (HAD.on) { HAD.snd = 'file'; HAD.tm = null; } setupTrim(); AUDIO = []; toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).'); buildTimeline(); draw0(); }
   catch (err) { uploadBuf = null; toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); return; }
   // a short clip: the AI works out the surah and verses itself, then finds them in the audio
   if (S.autoDetect !== false && uploadBuf.duration <= 900) await syncOnce(true);
@@ -2698,7 +2704,7 @@ async function hadSearch(q) {
     const r = await fetch(`${HAD_API}search/?language=${isAr(q) ? 'ar' : 'sv'}&phrase=${encodeURIComponent(q)}`), j = r.ok ? await r.json() : [];
     if (!r.ok && r.status !== 404) throw new Error(r.status);
     const L = (Array.isArray(j) ? j : j.data || []).filter(h => isAr(q) || !isAr(h.title)).slice(0, 20);
-    box.innerHTML = L.length ? L.map(h => `<button class="hadhit" data-id="${esc(h.id)}" dir="auto">${esc(h.title)}</button>`).join('') : '<p class="note">Inga träffar. Prova ett annat eller kortare ord.</p>';
+    await hadVo(); box.innerHTML = L.length ? L.map(h => `<button class="hadhit" data-id="${esc(h.id)}" dir="auto">${hadHas(h.id) ? '🔊 ' : ''}${esc(h.title)}</button>`).join('') : '<p class="note">Inga träffar. Prova ett annat eller kortare ord.</p>';
   } catch (e) { box.innerHTML = '<p class="note">Kunde inte söka just nu. Kontrollera internet.</p>'; }
 }
 async function hadOpen(id) {
@@ -2713,7 +2719,7 @@ async function hadOpen(id) {
     const intro = ia.length && ib.length && ia.length < A.length && ib.length < B.length && ia.join(' ') === A.slice(0, ia.length).join(' ') && ib.join(' ') === B.slice(0, ib.length).join(' ');
     HAD.id = id; HAD.ok = false; HAD.pics = {}; HAD.v = 0; HAD.fig = null; HAD.folk = null; HAD.d = {A, B, g: sv.grade || '', att: sv.attribution || '', attAr: sv.attribution_ar || '', expl: sv.explanation || '', na: intro ? ia.length : 0, nb: intro ? ib.length : 0};
     HAD.short = books[0] || 'HadeethEnc ' + id; HAD.src = books.length ? [...books.slice(0, 2), 'HadeethEnc.com'].join(' · ') : [isAr(sv.attribution) ? '' : sv.attribution, 'HadeethEnc.com ' + id].filter(Boolean).join(' · ');   // no book number in the source: say so with its own id
-    hadCut(); invalidate(); box.innerHTML = ''; hadDraw(); draw0(); $('#hadBox').scrollIntoView({block: 'start', behavior: 'smooth'});
+    hadRecStop(true); await hadVo(); HAD.snd = hadHas(id) ? 'reader' : HAD.snd === 'reader' ? 'none' : HAD.snd; HAD.tm = null; UP_SYNC = null; uploadBuf = null; UP_FILE = ''; S.audioMode = 'none'; hadCut(); invalidate(); hadAud(); showAudioMode(); box.innerHTML = ''; hadDraw(); draw0(); $('#hadBox').scrollIntoView({block: 'start', behavior: 'smooth'});
   } catch (e) { const m = String(e.message || e); toast(/^Den här/.test(m) ? m : /^404/.test(m) ? 'Den här hadithen finns inte på svenska hos HadeethEnc. Välj en annan.' : 'Kunde inte hämta hadithen. Försök igen.', 7000); }
 }
 // First suggestion: the Arabic at its punctuation (at most 6 words), the Swedish in step with it at the nearest break in the sentence.
@@ -2762,7 +2768,7 @@ async function hadVerses() {
   const key = ['had', HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t].join('|'); if (key === versesKey && VERSES.length) return;
   const R = hadRows(), lead = HAD.f > 0 && HAD.ca[HAD.f] !== HAD.d.na, tail = HAD.t < R.length - 1;      // "…" where the hadith is shortened
   VERSES = R.slice(HAD.f, HAD.t + 1).map((r, i, L) => ({n: i + 1, had: 1, k: HAD.f + i, en: '', ar: r.a.join(' '), tr: (lead && !i ? '… ' : '') + r.b.join(' ') + (tail && i === L.length - 1 ? ' …' : '')}));
-  versesKey = key; AUDIO = [];
+  versesKey = key; AUDIO = []; hadTimes();
 }
 // Own recording: the same word alignment as for the Quran; if it cannot follow, the rows are placed at the pauses.
 async function hadSync() {
@@ -3305,8 +3311,9 @@ function hadPaint(x, w, h, t) {
 
 function hadMode(on) {
   if (on === HAD.on || running) return; if (on) Object.assign(HAD, {prev: S.audioMode, pAnim: S.anim, pBg: S.bgMode});
-  HAD.on = on; S.audioMode = on ? (uploadBuf ? 'upload' : 'none') : HAD.prev; S.anim = on ? 'had' : HAD.pAnim; S.bgMode = on ? 'builtin' : HAD.pBg;
-  $('#bgMode').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === S.bgMode)); bgBoxes(); curClip = -1; renderAnims(); UP_SYNC = null;
+  if (on) { HAD.keep = [uploadBuf, trimA, trimB, UP_FILE, UP_SYNC]; uploadBuf = null; HAD.snd = HAD.snd || 'none'; if (HAD.snd !== 'reader') HAD.snd = 'none'; } else hadRecStop(true);
+  HAD.on = on; S.audioMode = on ? 'none' : HAD.prev; S.anim = on ? 'had' : HAD.pAnim; S.bgMode = on ? 'builtin' : HAD.pBg; if (!on && HAD.keep) { const k = HAD.keep; uploadBuf = k[0]; UP_FILE = k[3]; if (uploadBuf) setupTrim(); else $('#trimBox').style.display = 'none'; trimA = k[1]; trimB = k[2]; if (uploadBuf) { $('#trimA').value = trimA; $('#trimB').value = trimB; $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s'; } }
+  $('#bgMode').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === S.bgMode)); bgBoxes(); curClip = -1; renderAnims(); UP_SYNC = on ? null : HAD.keep ? HAD.keep[4] : null; HAD.tm = null;
   $('#srcMode').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', (c.dataset.v === 'hadith') === on));
   $('#hadUi').style.display = $('#hadAudio').style.display = on ? '' : 'none'; $('#audioMode').style.display = $('#btnDetect').style.display = on ? 'none' : '';
   $('#btnUpSync').textContent = on ? '✨ Synka raderna med ljudet' : '✨ Hitta verserna automatiskt'; $('#btnLoad').textContent = on ? 'Ladda hadithen' : 'Ladda verserna';
@@ -3333,12 +3340,84 @@ $('#hadLook').onclick = e => { const p = e.target.closest('[data-pal]'); if (p) 
   else if (e.target.closest('#hadNew')) { HAD.v = (HAD.v || 0) + 1; hadDraw(); hadLookDone(); } };
 $('#hadLook').oninput = e => { const c = e.target.closest('[data-own]'); if (c) { HAD.own = (HAD.own || ['#2a1050', '#f08a5a']).slice(); HAD.own[+c.dataset.own] = c.value; const i = $('#hadLook [data-pal=egen] i'); if (i) i.style.background = `linear-gradient(${HAD.own})`; hadLookDone(); } };
 $('#hadLook').onchange = e => { if (e.target.id === 'hadMove') { HAD.move = e.target.value; hadLookDone(); } if (e.target.id === 'hadLand') { HAD.land = e.target.value; hadLookDone(); } };
-const hadAud = () => $('#hadAudio').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === S.audioMode));
+// ---- the voice: a real person, never a made-up one. Either a reader (Riyad as-Salihin, read by Hamad al-Duraihim) or the user's own voice.
+// voice/riyad.json says where in the reader's recording each hadith is, and when every word begins.
+let HAD_VO = null; const hadVo = async () => { if (!HAD_VO) { try { HAD_VO = await getJSON('voice/riyad.json?v=' + APP_VER); } catch (e) { HAD_VO = {h: {}, fail: 1}; } } return HAD_VO; };
+const hadHas = id => !!(HAD_VO && HAD_VO.h[id]);
+const hadAud = () => { $('#hadSnd').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === HAD.snd)); hadSndDraw(); };
+async function hadReaderLoad(progress) {
+  const V = await hadVo(), q = V.h[HAD.id]; if (!q) { HAD.snd = 'none'; S.audioMode = 'none'; hadAud(); return; }
+  const key = 'riyad|' + HAD.id; if (UP_FILE !== key || !uploadBuf) {
+    const url = V.base + q.f + '.mp3'; let ab = null, st = null; const ck = url + '?yq-range=' + q.b.join('-');
+    try { st = await caches.open('yaqiin-audio2'); const hit = await st.match(ck); if (hit) ab = await hit.arrayBuffer(); } catch (e) {}
+    if (!ab) { let res; try { res = await fetch(url, {headers: {Range: `bytes=${q.b[0]}-${q.b[1]}`}}); } catch (e) { throw new Error('Uppläsningen gick inte att hämta just nu. Försök igen, eller välj Utan ljud.'); }
+      if (res.status !== 206) throw new Error('Uppläsningen gick inte att hämta just nu. Försök igen, eller välj Utan ljud.'); ab = await res.arrayBuffer(); try { st && await st.put(ck, new Response(ab.slice(0))); } catch (e) {} }
+    progress && progress(0.8); uploadBuf = await decode(ab); UP_FILE = key; setupTrim(); }
+  S.audioMode = 'upload'; HAD.tm = {w: q.w.map(v => v < 0 ? null : v / 100), e: q.e / 100}; hadTimes(true);
+}
+// The rows' times, from the known time of every word (reader) or of every row (tapped while recording).
+function hadTimes(force) {
+  if (!HAD.on || !HAD.tm || !uploadBuf || !HAD.d || !versesKey) return; if (UP_SYNC && UP_SYNC.key === versesKey && !force) return;
+  const R = hadRows(), n = VERSES.length, W = HAD.tm.w, bounds = [], wt = []; let ok = true;
+  for (let i = 0; i < n; i++) { const r2 = R[HAD.f + i], t = r2.a.map((_, j) => W[r2.x + j]), f = t.find(v => v != null); if (f == null) { ok = false; break; } let p = f; wt.push(t.map(v => p = v == null ? p : v)); bounds.push(Math.max(0, f - (i ? 0.12 : 0.06))); }
+  if (!ok) { UP_SYNC = null; return; }
+  const nx = R[HAD.t + 1]; let end = HAD.tm.e; if (nx) { const v = nx.a.map((_, j) => W[nx.x + j]).find(q => q != null); if (v != null) end = v - 0.05; }
+  bounds.push(Math.min(uploadBuf.duration, Math.max(end, bounds[n - 1] + 0.4)));
+  UP_SYNC = {key: versesKey, bounds, wt}; trimA = bounds[0]; trimB = bounds[n];
+  $('#trimA').value = trimA; $('#trimB').value = trimB; $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
+}
+function hadSndDraw() {
+  const a = $('#hadReader'), m = $('#hadMic'); a.style.display = HAD.snd === 'reader' ? '' : 'none'; m.style.display = HAD.snd === 'mic' ? '' : 'none';
+  a.textContent = !HAD.d ? 'Välj en hadith först.' : hadHas(HAD.id) ? 'Arabisk uppläsning av Hamad al-Duraihim (Riyad as-Salihin, IslamHouse). Orden följer hans röst. Namnet visas i videon.' : 'Den här hadithen finns inte i uppläsningen. Spela in själv eller välj egen ljudfil.';
+  if (HAD.snd === 'mic') hadMicDraw();
+}
+async function hadSnd(v) {
+  if (running) return toast('Stoppa uppspelningen först.'); hadRecStop(true); await hadVo();
+  if (v === 'reader' && HAD.d && !hadHas(HAD.id)) { toast('Den här hadithen finns inte i uppläsningen. Hadither med 🔊 i sökningen har arabiskt ljud.', 6000); return; }
+  HAD.snd = v; HAD.tm = null; UP_SYNC = null; uploadBuf = null; UP_FILE = ''; AUDIO = []; S.audioMode = 'none';
+  if (v === 'mic' && HAD.rec && HAD.rec.id === HAD.id) hadUseRec();
+  hadAud(); showAudioMode();
+  if (v === 'reader' && HAD.d) { $('#hadReader').textContent = 'Hämtar uppläsningen…'; try { await loadVerses(); await hadReaderLoad(); } catch (e) { toast(e.message || String(e), 6000); } hadSndDraw(); }
+  buildTimeline(); draw0(); syncTabInfo();
+}
+// Own voice: the row to read is shown in large type; a tap on "Nästa rad" while reading gives the exact time of each row.
+let REC = null;
+function hadMicDraw() {
+  const m = $('#hadMic'); if (!HAD.d) { m.innerHTML = '<p class="note" style="margin:0">Välj en hadith under Hadith först.</p>'; return; }
+  const R = hadRows().slice(HAD.f, HAD.t + 1), i = REC ? REC.i : 0, q = R[Math.min(i, R.length - 1)], done = HAD.rec && HAD.rec.id === HAD.id && !REC;
+  m.innerHTML = `<b>${REC ? '● Spelar in' : done ? '✓ Din inspelning är klar' : 'Läs på arabiska'}</b><p class="note" style="margin:4px 0">${REC ? `Rad ${i + 1} av ${R.length}. Tryck Nästa rad precis när du börjar på nästa rad.` : done ? 'Lyssna med ▶ eller gör om. Inspelningen stannar i din telefon.' : 'Tryck Spela in och läs raden. Tryck Nästa rad när du börjar på nästa, så följer texten din röst.'}</p>
+    <div class="hadread">${esc(q.a.join(' '))}<small>${esc(q.b.join(' '))}</small></div>` +
+    (REC ? `<div class="row">${i < R.length - 1 ? '<button class="btn primary" id="recNext">Nästa rad</button>' : ''}<button class="btn hadrec" id="recStop">■ Klar</button></div>` : `<button class="btn${done ? '' : ' hadrec'}" id="recGo" style="width:100%">${done ? 'Gör om' : '● Spela in'}</button>`);
+}
+async function hadRecGo() {
+  if (running) return toast('Stoppa uppspelningen först.'); let st; await loadVerses();
+  try { st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: true, autoGainControl: true}}); } catch (e) { return toast('Appen får inte använda mikrofonen. Tillåt mikrofonen för sidan i webbläsarens inställningar och försök igen.', 7000); }
+  const mr = new MediaRecorder(st), ch = []; REC = {mr, st, i: 0, t0: 0, tm: [0], n: VERSES.length, id: HAD.id, key: versesKey};
+  mr.ondataavailable = e => e.data.size && ch.push(e.data); mr.onstart = () => { if (REC) REC.t0 = performance.now(); };
+  mr.onstop = async () => { const q = REC; st.getTracks().forEach(t => t.stop()); REC = null; if (!q || q.drop) return hadSndDraw();
+    try { const buf = await decode(await new Blob(ch, {type: mr.mimeType}).arrayBuffer()); if (buf.duration < 0.8) throw 0; HAD.rec = {id: q.id, key: q.key, buf, tm: q.tm, n: q.n}; hadUseRec(); hadSndDraw(); if (!UP_SYNC) await hadSync(); buildTimeline(); draw0(); syncTabInfo(); toast('Klart! Tryck ▶ för att lyssna.'); }
+    catch (e) { toast('Inspelningen blev för kort eller gick inte att läsa. Försök igen.', 5000); hadSndDraw(); } };
+  mr.start(); hadMicDraw();
+}
+function hadRecStop(drop) { if (!REC) return; REC.drop = drop; try { REC.mr.stop(); } catch (e) { REC.st.getTracks().forEach(t => t.stop()); REC = null; } }
+function hadUseRec() {                                     // tapped rows → times; without taps the sound itself is used
+  const q = HAD.rec; uploadBuf = q.buf; UP_FILE = 'mic|' + HAD.id + '|' + q.buf.length; UP_SYNC = null; HAD.tm = null; S.audioMode = 'upload'; setupTrim(); AUDIO = [];
+  if (q.key !== versesKey || q.tm.length !== q.n) return;
+  const P = pauseList(q.buf), D2 = q.buf.duration, l = P[P.length - 1], a = P.length && P[0].s < 0.1 ? P[0].e : 0, b = l && l.e > D2 - 0.1 ? l.s + 0.35 : D2;
+  const B = q.tm.map((t, i) => { if (!i) return Math.max(0, a - 0.12); let best = t, bd = 0.9; P.forEach(p => { const d = Math.abs(p.e - t); if (d < bd) { bd = d; best = p.e - 0.1; } }); return best; }); B.push(Math.min(D2, b));
+  for (let i = 1; i < B.length; i++) B[i] = Math.max(B[i], B[i - 1] + 0.3); UP_SYNC = {key: versesKey, bounds: B}; trimA = B[0]; trimB = Math.min(D2, B[B.length - 1]);
+}
+$('#hadMic').onclick = e => { const q = s => e.target.closest(s); if (q('#recGo')) hadRecGo(); else if (q('#recStop')) hadRecStop(); else if (q('#recNext') && REC && REC.i < REC.n - 1) { REC.i++; REC.tm.push((performance.now() - REC.t0) / 1000); hadMicDraw(); } };
 $('#srcMode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; if (running) return toast('Stoppa uppspelningen först.'); hadMode(c.dataset.v === 'hadith'); };
-$('#hadAudio').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; S.audioMode = c.dataset.v; AUDIO = []; hadAud(); showAudioMode(); buildTimeline(); draw0(); syncTabInfo(); };
+$('#hadSnd').onclick = e => { const c = e.target.closest('.chip'); if (c) hadSnd(c.dataset.v); };
 $('#hadGo').onclick = () => hadSearch($('#hadQ').value); $('#hadQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); hadSearch($('#hadQ').value); e.target.blur(); } };
 $('#hadTips').innerHTML = ['åkallan', 'förlåtelse', 'barmhärtighet', 'tålamod', 'paradiset', 'bönen'].map(t => `<button class="chip" data-q="${t}">${t}</button>`).join('');
 $('#hadTips').onclick = e => { const c = e.target.closest('[data-q]'); if (c) { $('#hadQ').value = c.dataset.q; hadSearch(c.dataset.q); } };
+let HAD_VP = 0;
+async function hadVoList(more) { const V = await hadVo(), K = Object.keys(V.h), box = $('#hadRes'); HAD_VP = more ? HAD_VP + 20 : 20; if (!K.length) { box.innerHTML = '<p class="note">Listan gick inte att hämta. Kontrollera internet.</p>'; HAD_VO = null; return; }
+  box.innerHTML = `<p class="note">${K.length} hadither har arabisk uppläsning.</p>` + K.slice(0, HAD_VP).map(id => `<button class="hadhit" data-id="${id}">🔊 ${esc(V.h[id].t)}</button>`).join('') + (HAD_VP < K.length ? '<button class="btn" id="hadVoMore" style="width:100%;margin-top:10px">Visa fler</button>' : ''); }
+$('#hadVoBtn').onclick = () => hadVoList();
+$('#hadRes').addEventListener('click', e => { if (e.target.closest('#hadVoMore')) hadVoList(true); });
 $('#hadRes').onclick = e => { const c = e.target.closest('[data-id]'); if (c) hadOpen(+c.dataset.id); };
 
 // ---------------- timeline ----------------
@@ -4176,7 +4255,7 @@ let lastV = null;
 
 let OVL = {key: '', cv: null}; const TXL = new Map();
 function overlayLayer(T) {
-  const key = [HAD.on ? HAD.src + hadKey() : '', W, H, S.template, S.hlColor, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
+  const key = [HAD.on ? HAD.src + hadKey() + HAD.snd : '', W, H, S.template, S.hlColor, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
   if (OVL.key === key) return OVL.cv;
   const cv2 = OVL.cv && OVL.cv.width === W && OVL.cv.height === H ? OVL.cv : document.createElement('canvas'); cv2.width = W; cv2.height = H;
   const g = cv2.getContext('2d'), u = Math.min(W, H) / 720; g.clearRect(0, 0, W, H);
@@ -4187,6 +4266,7 @@ function overlayLayer(T) {
   const topY = H * (T.bars ? 0.13 : 0.08);
   if (S.showSurah) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(curSurah().name || '', W / 2, topY); }
   if (HAD.on && HAD.src) { g.direction = 'ltr'; g.font = `500 ${Math.round(19 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.9); g.fillText(HAD.src, W / 2, topY + 36 * u); g.direction = 'rtl'; }   // the source is always shown
+  if (HAD.on && HAD.snd === 'reader' && HAD.src) { g.direction = 'ltr'; g.font = `400 ${Math.round(15 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.7); g.fillText('Uppläsning: Hamad al-Duraihim', W / 2, H - (T.bars ? H * 0.1 : H * 0.022)); g.direction = 'rtl'; }
   if (S.showReciter && S.audioMode === 'online') { g.font = `${Math.round(24 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.tr, 0.8); g.fillText(reciterName(S.reciter, true) || '', W / 2, topY + 40 * u); }
   const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
   if (S.showCredit && String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
