@@ -1833,7 +1833,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28a';
+const APP_VER = '2026-12-28b';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3414,13 +3414,14 @@ function hadLookDraw() {
     [['', 'Växlar', auto], ...Object.entries(HAD_PAL).map(([k, p]) => [k, p[0], g3(p)]), ['egen', 'Egen gradient', `linear-gradient(${own[0]},${own[1]})`]].map(([k, n, c]) => `<button data-pal="${k}" class="${(HAD.pal || '') === k ? 'on' : ''}"><i style="background:${c}"></i>${esc(n)}</button>`).join('') + `</div>` +
     (HAD.pal === 'egen' ? `<div class="hadown">Upptill <input type="color" data-own="0" value="${own[0]}"> Vid horisonten <input type="color" data-own="1" value="${own[1]}"></div>` : '') +
     `<label class="f">Stil</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['', 'Piktogram'], ['saga', 'Berättelse'], ['stor', 'Stora bilder']].map(([k, n]) => `<button class="chip${(HAD.style || '') === k ? ' on' : ''}" data-st="${k}">${n}</button>`).join('')}</div>` +
-    (HAD.style === 'saga' ? `<p class="note">Små scener med människor och platser som följer orden. Du kan byta scen för varje rad längre ner. Texten står ${S.pos === 'bottom' ? 'nertill' : 'upptill'}, det ändras under Text.</p><label class="f">Rörelseeffekter</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[[1, 'Tydliga'], [0.5, 'Lugna'], [0, 'Av']].map(([k, n]) => `<button class="chip${sagaFx() === k ? ' on' : ''}" data-fx="${k}">${n}</button>`).join('')}</div><p class="note">Studs, mjuk form, formbyten, delar som kommer en efter en och ord som rör sig med rösten. Bön och koranverser är alltid lugna.</p><label class="f">Människor i scenerna</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['', 'Ja'], ['nej', 'Nej']].map(([k, n]) => `<button class="chip${(HAD.folk == null ? 'auto' : HAD.folk) === k ? ' on' : ''}" data-folk="${k}">${n}</button>`).join('')}</div><p class="note">Auto visar inga människor när texten berättar om Profeten ﷺ, följeslagarna eller änglarna, så att ingen misstas för dem.</p>` : '') +
+    (HAD.style === 'saga' ? `<p class="note">Små scener med människor och platser som följer orden. Du kan byta scen för varje rad längre ner. Texten står ${S.pos === 'bottom' ? 'nertill' : 'upptill'}, det ändras under Text.</p><label class="f">Rörelseeffekter</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[[1, 'Tydliga'], [0.5, 'Lugna'], [0, 'Av']].map(([k, n]) => `<button class="chip${sagaFx() === k ? ' on' : ''}" data-fx="${k}">${n}</button>`).join('')}</div><p class="note">Studs, mjuk form, delar som kommer en efter en och ord som rör sig med rösten. Bön och koranverser är alltid lugna.</p>${window.SAGA ? `<label class="f" for="sagaTr">Byte mellan scener</label><select id="sagaTr">${Object.entries(SAGA.TR).map(([k, q]) => `<option value="${k}"${(HAD.tr || 'mjuk') === k ? ' selected' : ''}>${q[0]}</option>`).join('')}</select>` : ''}<label class="f">Människor i scenerna</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['', 'Ja'], ['nej', 'Nej']].map(([k, n]) => `<button class="chip${(HAD.folk == null ? 'auto' : HAD.folk) === k ? ' on' : ''}" data-folk="${k}">${n}</button>`).join('')}</div><p class="note">Auto visar inga människor när texten berättar om Profeten ﷺ, följeslagarna eller änglarna, så att ingen misstas för dem.</p>` : '') +
     (hadPicto() ? `<label class="f">Figur</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['', 'Auto'], ...Object.entries(HAD_FIG).map(([k, q]) => [k, q[0]]), ['ingen', 'Ingen figur']].map(([k, n]) => `<button class="chip${(HAD.fig || '') === k ? ' on' : ''}" data-fig="${k}">${n}</button>`).join('')}</div><p class="note">Auto byter figur med scenerna efter texten. Berättar hadithen om Profeten ﷺ eller följeslagarna väljer Auto boken, så att ingen misstas för dem.</p>` : '') +
     (hadPicto() ? `<label class="f">Människor i piktogrammen</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip${hadPeople() ? ' on' : ''}" data-folk="">Ja</button><button class="chip${hadPeople() ? '' : ' on'}" data-folk="nej">Nej, bara föremål</button></div><label class="f" for="hadMove">Rörelse</label><select id="hadMove"><option value="">Olika för varje hadith</option>${Object.entries(HAD_MOVES).map(([k, n]) => `<option value="${k}"${HAD.move === k ? ' selected' : ''}>${n}</option>`).join('')}</select>` : '') +
     (HAD.style === 'saga' ? '' : `<label class="f" for="hadLand">Scener</label><select id="hadLand"><option value="">Växlar automatiskt</option>${Object.entries(HAD_LAND).map(([k, n]) => `<option value="${k}"${HAD.land === k ? ' selected' : ''}>Bara ${esc(n.toLowerCase())}</option>`).join('')}</select>`) +
     `<button class="btn" id="hadNew" style="width:100%;margin-top:10px">Ny variant</button>`;
 }
 function hadLookDone() { if (running) return; if (!TIMELINE.length) buildTimeline(); render(TIMELINE.length ? Math.max(TIMELINE[0].start + 1.8, SEEK_T) : 2, false); renderAnims(); }
+$('#hadLook').addEventListener('change', e => { if (e.target.id !== 'sagaTr') return; HAD.tr = e.target.value; const q = window.SAGA && TIMELINE.length ? sagaBoard().B.find((z, i, L) => i && L[i - 1].v !== z.v) : null; if (q && !running) { let i = 0; const go = () => { render(q.a - 0.2 + i / 30, false); if (++i < 36 && !running) requestAnimationFrame(go); }; go(); } });      // shows the change once
 $('#hadLook').onclick = e => { const p = e.target.closest('[data-pal]'); if (p) { HAD.pal = p.dataset.pal; if (HAD.pal === 'egen' && !HAD.own) HAD.own = ['#2a1050', '#f08a5a']; hadLookDraw(); hadLookDone(); }
   else if (e.target.closest('[data-fx]')) { HAD.fx = +e.target.closest('[data-fx]').dataset.fx; hadLookDraw(); hadLookDone(); }
   else if (e.target.closest('[data-st]')) { HAD.style = e.target.closest('[data-st]').dataset.st; (HAD.style === 'saga' ? sagaLoad() : Promise.resolve()).then(() => { hadDraw(); hadLookDone(); }); }
@@ -3547,7 +3548,7 @@ const sagaFx = () => HAD.fx ?? 1;
 const sagaTop = () => S.pos === 'top' || S.pos !== 'bottom' && H > W;      // square and wide: the text at the bottom, clear of the faces
 function sagaPaint(x, w, h, t) {
   if (!HAD.d) { x.fillStyle = '#0c0f2a'; x.fillRect(0, 0, w, h); return; }
-  SAGA.draw(x, w, h, t, sagaBoard().B, {people: true, fx: sagaFx(), top: sagaTop(), pal: HAD.pal ? hadPalette(HAD.pal) : null});
+  SAGA.draw(x, w, h, t, sagaBoard().B, {people: true, fx: sagaFx(), tr: HAD.tr || 'mjuk', top: sagaTop(), pal: HAD.pal ? hadPalette(HAD.pal) : null});
 }
 function sagaText(t, p, T) {
   const v = VERSES[p.vi]; if (!v || !HAD.d) return; const up = S.audioMode === 'upload' && uploadBuf, m = HAD.kind === 'egen' ? egMeta(v.k) : {}; if (up && !p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0);
@@ -6047,7 +6048,8 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 const NEWS = [
   ['2026-12-28', [
     'Berättelse: den viktigaste rörelsen i varje scen kommer nu när ordet sägs. Det gäller uppläsare, din egen röst och uppladdat ljud.',
-    'Berättelse: nya rörelser som grund i varje scen. Studs, mjuk form, formbyten, delar som kommer en efter en och ord som rör sig med rösten. Välj Tydliga, Lugna eller Av under Stil.',
+    'Berättelse: nya rörelser som grund i varje scen. Studs, mjuk form, delar som kommer en efter en och ord som rör sig med rösten. Välj Tydliga, Lugna eller Av under Stil.',
+    'Berättelse: välj hur scenerna byts under Stil → Byte mellan scener. Mjuk toning är standard.',
     'Eget tal: skriv din text och tryck Ladda upp ljud eller Spela in. Tryck sedan "Synka ord för ord", så följer scenerna din röst.',
   ]],
   ['2026-12-27', [
