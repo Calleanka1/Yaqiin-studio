@@ -1833,7 +1833,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28b';
+const APP_VER = '2026-12-28c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2728,7 +2728,7 @@ async function hadOpen(id) {
   const box = $('#hadRes');
   try {
     const q = await hadGet(id), {sv, A, B} = q;
-    HAD.scn = {}; HAD.id = id; HAD.ok = false; HAD.pics = {}; HAD.v = 0; HAD.fig = null; HAD.folk = null; HAD.d = {A, B, g: sv.grade || '', att: sv.attribution || '', attAr: sv.attribution_ar || '', expl: sv.explanation || '', na: q.na, nb: q.nb};
+    HAD.scn = {}; HAD.trs = {}; HAD.id = id; HAD.ok = false; HAD.pics = {}; HAD.v = 0; HAD.fig = null; HAD.folk = null; HAD.d = {A, B, g: sv.grade || '', att: sv.attribution || '', attAr: sv.attribution_ar || '', expl: sv.explanation || '', na: q.na, nb: q.nb};
     HAD.short = q.short; HAD.src = q.src;
     hadRecStop(true); await hadVo(); HAD.snd = hadHas(id) ? 'reader' : HAD.snd === 'reader' ? 'none' : HAD.snd; HAD.tm = null; HAD.d.vk = !!(q.na && hadHas(id) && HAD_VO.h[id].i); UP_SYNC = null; uploadBuf = null; UP_FILE = ''; S.audioMode = 'none'; hadCut(); invalidate(); hadAud(); showAudioMode(); box.innerHTML = ''; hadDraw(); draw0(); $('#hadBox').scrollIntoView({block: 'start', behavior: 'smooth'});
   } catch (e) { const m = String(e.message || e); toast(/^Den här/.test(m) ? m : /^404/.test(m) ? 'Den här hadithen finns inte på svenska hos HadeethEnc. Välj en annan.' : 'Kunde inte hämta hadithen. Försök igen.', 7000); }
@@ -3421,9 +3421,9 @@ function hadLookDraw() {
     `<button class="btn" id="hadNew" style="width:100%;margin-top:10px">Ny variant</button>`;
 }
 function hadLookDone() { if (running) return; if (!TIMELINE.length) buildTimeline(); render(TIMELINE.length ? Math.max(TIMELINE[0].start + 1.8, SEEK_T) : 2, false); renderAnims(); }
-$('#hadLook').addEventListener('change', e => { if (e.target.id !== 'sagaTr') return; HAD.tr = e.target.value; const q = window.SAGA && TIMELINE.length ? sagaBoard().B.find((z, i, L) => i && L[i - 1].v !== z.v) : null; if (q && !running) { let i = 0; const go = () => { render(q.a - 0.2 + i / 30, false); if (++i < 36 && !running) requestAnimationFrame(go); }; go(); } });      // shows the change once
+$('#hadLook').addEventListener('change', e => { if (e.target.id !== 'sagaTr') return; HAD.tr = e.target.value; sagaKeep(); if (HAD.d) { hadDraw(); if (TIMELINE.length && window.SAGA) sagaPlayTr(sagaBoard().B.find((z, i, L) => i && L[i - 1].v !== z.v)); } });
 $('#hadLook').onclick = e => { const p = e.target.closest('[data-pal]'); if (p) { HAD.pal = p.dataset.pal; if (HAD.pal === 'egen' && !HAD.own) HAD.own = ['#2a1050', '#f08a5a']; hadLookDraw(); hadLookDone(); }
-  else if (e.target.closest('[data-fx]')) { HAD.fx = +e.target.closest('[data-fx]').dataset.fx; hadLookDraw(); hadLookDone(); }
+  else if (e.target.closest('[data-fx]')) { HAD.fx = +e.target.closest('[data-fx]').dataset.fx; sagaKeep(); hadLookDraw(); hadLookDone(); }
   else if (e.target.closest('[data-st]')) { HAD.style = e.target.closest('[data-st]').dataset.st; (HAD.style === 'saga' ? sagaLoad() : Promise.resolve()).then(() => { hadDraw(); hadLookDone(); }); }
   else if (e.target.closest('[data-folk]')) { HAD.folk = e.target.closest('[data-folk]').dataset.folk; if (HAD.folk === 'auto') HAD.folk = null; hadDraw(); hadLookDone(); }
   else if (e.target.closest('[data-fig]')) { HAD.fig = e.target.closest('[data-fig]').dataset.fig; hadLookDraw(); hadLookDone(); }
@@ -3536,14 +3536,16 @@ const SAGA_OWN = {4195: {31: 'bro_b', 37: 'skuld', 43: 'bro_h'}, 4196: {14: 'mat
 function sagaScene(x) { if (HAD.scn && HAD.scn[x]) return HAD.scn[x]; const q = SAGA_OWN[HAD.id]; return HAD.kind !== 'egen' && !HAD.v && q ? q[x] : ''; }
 let SAGA_B = {key: ''};
 function sagaBoard() {
-  const key = [HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t, HAD.v, HAD.folk, JSON.stringify(HAD.scn || {}), versesKey, TOTAL].join('|'); if (SAGA_B.key === key && SAGA_B.tl === TIMELINE) return SAGA_B;
+  const key = [HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t, HAD.v, HAD.folk, JSON.stringify([HAD.scn || {}, HAD.trs || {}]), versesKey, TOTAL].join('|'); if (SAGA_B.key === key && SAGA_B.tl === TIMELINE) return SAGA_B;
   const R = hadRows(), all = hadPeople(), eg = HAD.kind === 'egen', up = S.audioMode === 'upload' && uploadBuf, T = TIMELINE.length ? TIMELINE.map(p => [VERSES[p.vi].k, p]) : [[HAD.f, {start: 0, end: 7}]], hot = {};
-  const rows = T.map(([k, p], i) => { const q = R[k], sc = hadScore(q.b.join(' ')), n = T[i + 1]; hot[k] = new Set(sc.slice(0, 2).map(z => z[3])); return {a: i ? p.start : 0, b: n ? n[1].start : Math.max(p.end, TOTAL), text: (q.b.length ? q.b : q.a).join(' '), pics: sc.filter(z => z[1] >= 0.9), own: sagaScene(q.x), ...sagaWords(p, k, up), ppl: eg && HAD.folk == null ? !hadTellsRow(q) : HAD.folk == null && hadIntro(q) ? false : all}; });
+  const rows = T.map(([k, p], i) => { const q = R[k], sc = hadScore(q.b.join(' ')), n = T[i + 1]; hot[k] = new Set(sc.slice(0, 2).map(z => z[3])); return {a: i ? p.start : 0, b: n ? n[1].start : Math.max(p.end, TOTAL), text: (q.b.length ? q.b : q.a).join(' '), pics: sc.filter(z => z[1] >= 0.9), own: sagaScene(q.x), tr: (HAD.trs || {})[q.x] || '', ...sagaWords(p, k, up), ppl: eg && HAD.folk == null ? !hadTellsRow(q) : HAD.folk == null && hadIntro(q) ? false : all}; });
   SAGA_B = {key, tl: TIMELINE, hot, B: SAGA.board(rows, {people: eg && HAD.folk == null ? true : all, seed: (HAD.id % 9973) + (HAD.v || 0) * 17})}; return SAGA_B;
 }
 // the words that are spoken in a row and when: this is what the main movement lands on
 function sagaWords(p, k, up) { if (!p.ar) return {}; const v = VERSES[p.vi], m = HAD.kind === 'egen' ? egMeta(k) : {}, still = !up || !!m.quiet, toks = p.ar.split(/\s+/).filter(Boolean); if (up && !m.quiet && !p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0);
   return {toks, still, wt: !still && (p.wt || []).length === toks.length ? p.wt : null, sv: v && v.no ? [] : String(p.tr || '').split(/\s+/).filter(Boolean)}; }
+const sagaKeep = () => { try { localStorage.setItem('yaqiin-saga', JSON.stringify({tr: HAD.tr, fx: HAD.fx})); } catch (e) {} };
+try { const q = JSON.parse(localStorage.getItem('yaqiin-saga') || '{}'); if (q.tr) HAD.tr = q.tr; if (q.fx != null) HAD.fx = q.fx; } catch (e) {}
 const sagaFx = () => HAD.fx ?? 1;
 const sagaTop = () => S.pos === 'top' || S.pos !== 'bottom' && H > W;      // square and wide: the text at the bottom, clear of the faces
 function sagaPaint(x, w, h, t) {
@@ -3556,22 +3558,24 @@ function sagaText(t, p, T) {
     {fx: sagaFx(), top: sagaTop(), mid: sagaOn() ? 0 : hadLive() && hadPicto() ? H * 0.745 : H * 0.5, size: S.size, trSize: +S.trSize || 1, hl: S.hlColor || '#ffcb63', quran: m.ty === 'q'});
 }
 function sagaPick(k, x) { const cur = window.SAGA && TIMELINE.length ? [...new Set(sagaBoard().B.filter(q => VERSES[TIMELINE[q.row].vi].k === k).map(q => SAGA.names[q.v]))].join(', ') : ''; if (!window.SAGA) return '';
-  return `<label class="hadpic">Scen <select data-scn="${x}"><option value="">Automatisk${cur && !(HAD.scn || {})[x] ? ' (' + esc(cur.toLowerCase()) + ')' : ''}</option>${Object.entries(SAGA.names).map(([q, n]) => `<option value="${q}"${(HAD.scn || {})[x] === q ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`; }
-function sagaPicked(e) { const c = e.target.closest('[data-scn]'); if (!c) return false; HAD.scn = HAD.scn || {}; const x = +c.dataset.scn; if (c.value) HAD.scn[x] = c.value; else delete HAD.scn[x]; const p = TIMELINE.find(q => HAD.ca[VERSES[q.vi].k] === x); if (p) SEEK_T = Math.max(0, p.start + (p.end - p.start) * 0.55); if (HAD.kind === 'egen') egSave(); hadLookDone(); return true; }
+  return `<label class="hadpic">Scen <select data-scn="${x}"><option value="">Automatisk${cur && !(HAD.scn || {})[x] ? ' (' + esc(cur.toLowerCase()) + ')' : ''}</option>${Object.entries(SAGA.names).map(([q, n]) => `<option value="${q}"${(HAD.scn || {})[x] === q ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` + (k > HAD.f ? `<label class="hadpic">Övergång hit <select data-trs="${x}"><option value="">Som i hela videon (${esc(SAGA.TR[HAD.tr || 'mjuk'][0].toLowerCase())})</option>${Object.entries(SAGA.TR).map(([q, n]) => `<option value="${q}"${(HAD.trs || {})[x] === q ? ' selected' : ''}>${esc(n[0])}</option>`).join('')}</select></label>` : ''); }
+function sagaPlayTr(q) { if (!q || running) return; let i = 0; const go = () => { render(Math.max(0, q.a - 0.5 + i / 30), false); if (++i < 54 && !running) requestAnimationFrame(go); }; go(); }      // shows the change once
+function sagaPicked(e) { const tc = e.target.closest('[data-trs]'); if (tc) { HAD.trs = HAD.trs || {}; const x = +tc.dataset.trs; if (tc.value) HAD.trs[x] = tc.value; else delete HAD.trs[x]; if (HAD.kind === 'egen') egSave(); if (!TIMELINE.length) buildTimeline(); sagaPlayTr(sagaBoard().B.find(z => HAD.ca[VERSES[TIMELINE[z.row].vi].k] === x)); return true; }
+  const c = e.target.closest('[data-scn]'); if (!c) return false; HAD.scn = HAD.scn || {}; const x = +c.dataset.scn; if (c.value) HAD.scn[x] = c.value; else delete HAD.scn[x]; const p = TIMELINE.find(q => HAD.ca[VERSES[q.vi].k] === x); if (p) SEEK_T = Math.max(0, p.start + (p.end - p.start) * 0.55); if (HAD.kind === 'egen') egSave(); hadLookDone(); return true; }
 
 // ---------------- own speech and text, alone or together with hadiths and Quran verses ----------------
 // EG: the parts in order. {ty: 't', text} own words · {ty: 'h', …} a hadith from HadeethEnc · {ty: 'q', …} verses with Bernström.
 // Own words are never labelled as hadith; a hadith or a verse keeps its exact words and its source is always drawn.
 let EG = {parts: [], title: '', reader: true}, EG_N = 0, EG_ADD = '';
 try { const q = JSON.parse(localStorage.getItem('yaqiin-egen') || 'null'); if (q && Array.isArray(q.parts)) EG = Object.assign(EG, q); } catch (e) {}
-const egSave = () => { EG.scn = HAD.kind === 'egen' ? HAD.scn : EG.scn; try { localStorage.setItem('yaqiin-egen', JSON.stringify(EG)); } catch (e) {} };
+const egSave = () => { if (HAD.kind === 'egen') { EG.scn = HAD.scn; EG.trs = HAD.trs; } try { localStorage.setItem('yaqiin-egen', JSON.stringify(EG)); } catch (e) {} };
 const egMeta = k => HAD.d && HAD.d.R && HAD.d.R[k] || {ty: 't'};
 function egHead() { const m = egMeta(HAD.cur ?? 0); return m.ty === 'h' ? {name: 'حديث شريف', src: m.src, cred: m.cred} : m.ty === 'q' ? {name: 'قرآن كريم', src: m.src, cred: m.cred} : {name: '', title: EG.title || '', src: '', cred: ''}; }
-const HAD_KEEP = ['id', 'd', 'ok', 'src', 'short', 'ca', 'cb', 'f', 't', 'v', 'pics', 'scn', 'fig', 'folk', 'style', 'rec', 'snd'];
+const HAD_KEEP = ['id', 'd', 'ok', 'src', 'short', 'ca', 'cb', 'f', 't', 'v', 'pics', 'scn', 'trs', 'fig', 'folk', 'style', 'rec', 'snd'];
 function hadKind(v) {
   const now = HAD.on ? HAD.kind || 'hadith' : 'quran'; if (v === now) return; if (HAD.on) { HAD['s_' + now] = Object.fromEntries(HAD_KEEP.map(k => [k, HAD[k]])); hadMode(false); } if (v === 'quran') return;
   HAD.kind = v; const q = HAD['s_' + v] || {id: 0, d: null, ok: false, src: '', short: '', scn: {}, style: v === 'egen' ? 'saga' : ''}; HAD_KEEP.forEach(k => { HAD[k] = q[k]; }); const sn = q.snd; if (v === 'egen' && !EG.parts.length) EG.parts.push({ty: 't', text: ''}); hadMode(true);
-  if (v === 'egen') { if (!q.d) HAD.scn = EG.scn || {}; sagaLoad().then(() => { egBuild(); if (HAD.on && HAD.kind === 'egen') { hadLookDone(); hadDraw(); } }); if (sn === 'mic' && HAD.rec) egSnd('mic'); else if (sn === 'reader') egSnd('reader'); } else { if (sn && sn !== 'file' && HAD.d) hadSnd(sn); hadDraw(); if (HAD.style === 'saga') sagaLoad(); }
+  if (v === 'egen') { if (!q.d) { HAD.scn = EG.scn || {}; HAD.trs = EG.trs || {}; } sagaLoad().then(() => { egBuild(); if (HAD.on && HAD.kind === 'egen') { hadLookDone(); hadDraw(); } }); if (sn === 'mic' && HAD.rec) egSnd('mic'); else if (sn === 'reader') egSnd('reader'); } else { if (sn && sn !== 'file' && HAD.d) hadSnd(sn); hadDraw(); if (HAD.style === 'saga') sagaLoad(); }
 }
 function egShow() { const eg = HAD.on && HAD.kind === 'egen'; $('#egUi').style.display = eg ? '' : 'none'; $('#hadFind').style.display = eg && EG_ADD !== 'h' ? 'none' : ''; $('#hadNote').style.display = eg ? 'none' : ''; const c = $('#hadSnd [data-v=reader]'); if (c) c.textContent = eg ? 'Bara uppläsare' : 'Uppläsare'; if (eg) egDraw(); else if (HAD.on && !HAD.d) hadDraw(); }
 function egDraw() {
@@ -3602,7 +3606,7 @@ function egBuild(keepTimes) {                              // parts → the same
     const c = q.ca ? q : hadCutOf(q); c.ca.forEach((x, k) => { if (q.na && !k) return; push(q.A.slice(x, c.ca[k + 1] ?? q.A.length), q.B.slice(c.cb[k], c.cb[k + 1] ?? q.B.length), {ty: q.ty, src: q.src, i, id: q.id, x, ay: q.w ? q.w[x] : 0, cred: ''}); }); });
   const sig = JSON.stringify([A, B, ca, cb]), n = R.length; if (!n) { HAD.d = null; HAD.src = ''; HAD.short = EG.title || 'Eget tal'; VERSES = []; TIMELINE = []; versesKey = ''; hadDraw(); return; }
   HAD.short = EG.title || 'Eget tal'; HAD.src = ''; if (sig === old) { HAD.d.R = R; if (/^egmix/.test(UP_FILE)) UP_FILE = ''; return; }
-  const n0 = HAD.ca ? HAD.ca.length : -1, id0 = HAD.id, key0 = versesKey; HAD.d = {A, B, na: 0, nb: 0, g: '', att: '', attAr: '', expl: '', R, sig}; HAD.ca = ca; HAD.cb = cb; HAD.f = 0; HAD.t = n - 1; HAD.id = 5000 + ++EG_N; HAD.ok = false; HAD.pics = {}; if (old && n0 !== n) HAD.scn = {};
+  const n0 = HAD.ca ? HAD.ca.length : -1, id0 = HAD.id, key0 = versesKey; HAD.d = {A, B, na: 0, nb: 0, g: '', att: '', attAr: '', expl: '', R, sig}; HAD.ca = ca; HAD.cb = cb; HAD.f = 0; HAD.t = n - 1; HAD.id = 5000 + ++EG_N; HAD.ok = false; HAD.pics = {}; if (old && n0 !== n) { HAD.scn = {}; HAD.trs = {}; }
   const key = ['had', HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t].join('|'); if (n0 === n || keepTimes) { if (HAD.rec && HAD.rec.id === id0) { HAD.rec.id = HAD.id; HAD.rec.key = key; } if (UP_SYNC && UP_SYNC.key === key0) UP_SYNC = {key, bounds: UP_SYNC.bounds}; } else if (HAD.rec) HAD.rec = {...HAD.rec, id: HAD.id};
   invalidate(); egSave(); hadDraw();
 }
@@ -6049,7 +6053,7 @@ const NEWS = [
   ['2026-12-28', [
     'Berättelse: den viktigaste rörelsen i varje scen kommer nu när ordet sägs. Det gäller uppläsare, din egen röst och uppladdat ljud.',
     'Berättelse: nya rörelser som grund i varje scen. Studs, mjuk form, delar som kommer en efter en och ord som rör sig med rösten. Välj Tydliga, Lugna eller Av under Stil.',
-    'Berättelse: välj hur scenerna byts under Stil → Byte mellan scener. Mjuk toning är standard.',
+    'Berättelse: välj hur scenerna byts under Stil → Byte mellan scener. Du kan också välja en egen övergång till varje rad. Stjärnan är nu en islamisk åttauddig stjärna.',
     'Eget tal: skriv din text och tryck Ladda upp ljud eller Spela in. Tryck sedan "Synka ord för ord", så följer scenerna din röst.',
   ]],
   ['2026-12-27', [
