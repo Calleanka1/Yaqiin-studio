@@ -3149,6 +3149,7 @@ const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 const ANIMS = [
   ['voice', 'Följer rösten'], ['rain', 'Regn på fönster'], ['clouds', 'Moln'], ['night', 'Natthimmel'],
   ['mosque', 'Moské i natten'], ['lanterns', 'Lyktor'], ['pattern', 'Islamiskt mönster'], ['flow', 'Färgvåg'],
+  ['ljus', 'Bönens ljus'],
 ];
 const rnd = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -3204,6 +3205,57 @@ function moon(x, cx, cy, r, T) {
   x.drawImage(m, cx - m.width / 2, cy - m.height / 2);
 }
 const ANIM_DRAW = {
+  // a man in dua by still water: every text page lights a lamp in the sky, at the end they gather into a star
+  ljus(x, w, h, t, T) {
+    const s = Math.min(w, h) / 720, TAU = 6.2832, hz = h * 0.8, cx = w / 2, ez = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    const P = TIMELINE.length ? TIMELINE : null, n = P ? Math.max(1, Math.min(8, P.length)) : 6;
+    const at = i => P ? P[Math.floor(i * P.length / n)].start : -9;
+    const end = P && TOTAL ? Math.max(at(n - 1) + 1.5, TOTAL - 3.8) : 1e9, f = ez((t - end) / 1.4), star = ez((t - end - 0.9) / 1);
+    const L = levelAt(t), cols = [T.hl, '#a9c4ff', '#6fe3d4', '#ffab9a', '#c9b6ff'], hub = [cx, h * 0.24];
+    let lit = 0; for (let i = 0; i < n; i++) lit += ez((t - at(i)) / 0.9) / n;
+    x.drawImage(layer('ljus' + T.top + T.bot + T.glow, w, h, (y, cw, ch) => {        // sky, hills and water
+      const z = ch * 0.8, gr = y.createLinearGradient(0, 0, 0, z); gr.addColorStop(0, T.bot); gr.addColorStop(1, T.top); y.fillStyle = gr; y.fillRect(0, 0, cw, z);
+      if (!T.lightBg) y.drawImage(starLayer(cw, z * 0.94, 150), 0, 0);
+      y.save(); y.beginPath(); y.rect(0, 0, cw, z); y.clip(); glowAt(y, cw / 2, z, Math.max(cw, ch) * 0.5, T.glow, 0.16); y.restore();
+      y.beginPath(); y.moveTo(0, z);
+      for (let i = 0; i <= 60; i++) { const u = i / 60; y.lineTo(u * cw, z - ch * (0.02 + 0.012 * Math.sin(u * 8 + 1) + 0.006 * Math.sin(u * 19))); }
+      y.lineTo(cw, z); y.closePath(); y.fillStyle = T.lightBg ? hexA(T.tr, 0.55) : 'rgba(0,0,0,0.55)'; y.fill();
+      y.save(); y.translate(0, 2 * z); y.scale(1, -1); y.drawImage(y.canvas, 0, z - (ch - z), cw, ch - z, 0, z - (ch - z), cw, ch - z); y.restore();
+      const d = y.createLinearGradient(0, z, 0, ch); d.addColorStop(0, hexA(T.bot, 0.35)); d.addColorStop(1, hexA(T.bot, 0.95)); y.fillStyle = d; y.fillRect(0, z, cw, ch - z);
+    }), 0, 0);
+    if (f) glowAt(x, hub[0], hub[1], Math.max(w, h) * 0.42, T.hl, 0.3 * f);
+    glowAt(x, cx, hz - 60 * s, 230 * s, T.hl, 0.08 + 0.2 * lit + 0.08 * L);
+    const hand = 45 * s, hy = hz - 135 * s;
+    for (let i = 0; i < n; i++) {
+      const u = ez((t - at(i)) / 1.2); if (!u) continue;
+      const a = Math.PI * (n === 1 ? 1.5 : 1.94 - 0.88 * i / (n - 1)), sx = cx + w * 0.39 * Math.cos(a), sy = h * 0.31 + h * 0.17 * Math.sin(a);   // right to left, as the text is read
+      const hx = cx + (sx > cx ? hand : -hand), c = cols[i % cols.length];
+      let X = hx + (sx - hx) * u, Y = hy + (sy - hy) * u + 5 * s * Math.sin(t * 1.1 + i * 1.7) * u;
+      if (f) { const g2 = f * 2.4, dx = (X - hub[0]) * (1 - f), dy = (Y - hub[1]) * (1 - f); X = hub[0] + dx * Math.cos(g2) - dy * Math.sin(g2); Y = hub[1] + dx * Math.sin(g2) + dy * Math.cos(g2); }
+      const o = u * (1 - ez((f - 0.75) / 0.25)); if (o <= 0) continue;
+      x.beginPath(); x.moveTo(hx, hy); x.bezierCurveTo(hx, hy - 90 * s, X, Y + 150 * s, X, Y + 22 * s); x.strokeStyle = hexA(c, 0.22 * o * (1 - f)); x.lineWidth = 1.3 * s; x.stroke();
+      glowAt(x, X, Y, (78 + 14 * L) * s, c, 0.6 * o);
+      x.beginPath(); x.arc(X, Y, 19 * s, 0, TAU); x.fillStyle = hexA(c, 0.95 * o); x.fill();
+      x.beginPath(); for (let k = 0; k < 16; k++) { const q = (k % 2 ? 6.5 : 11) * s, b = k * Math.PI / 8; x.lineTo(X + q * Math.cos(b), Y + q * Math.sin(b)); } x.closePath(); x.fillStyle = `rgba(12,14,30,${0.85 * o})`; x.fill();
+    }
+    if (star) {
+      glowAt(x, hub[0], hub[1], 150 * s, T.hl, 0.5 * star); x.save(); x.translate(hub[0], hub[1]); x.rotate(t * 0.05); x.strokeStyle = hexA(T.hl, 0.9 * star);
+      [[74, 2.2], [54, 1.4], [34, 1.4]].forEach(([r, lw]) => { const q = r * s * (0.6 + 0.4 * star); x.lineWidth = lw * s; for (let k = 0; k < 2; k++) { x.strokeRect(-q, -q, 2 * q, 2 * q); x.rotate(Math.PI / 4); } });
+      x.restore(); glowAt(x, hub[0], hub[1], 48 * s, '#ffffff', 0.85 * star);
+    }
+    const man = layer('ljusman' + T.hl + T.lightBg, 190 * s, 190 * s, (y, cw) => {      // seen from behind, no face
+      const k = cw / 260; y.translate(cw / 2, cw - 4 * k); y.scale(k * 0.95, k * 1.1); y.lineJoin = 'round';
+      const arm = q => { y.beginPath(); y.moveTo(34 * q, -138); y.bezierCurveTo(66 * q, -132, 84 * q, -112, 88 * q, -100); y.lineTo(70 * q, -176); y.bezierCurveTo(69 * q, -190, 84 * q, -194, 88 * q, -180); y.lineTo(108 * q, -104); y.bezierCurveTo(112 * q, -78, 84 * q, -70, 52 * q, -92); y.closePath(); };
+      const robe = () => { y.beginPath(); y.moveTo(-16, -160); y.bezierCurveTo(-46, -150, -62, -140, -62, -104); y.bezierCurveTo(-62, -70, -70, -48, -88, -20); y.bezierCurveTo(-96, -4, -80, 0, -60, 0); y.lineTo(60, 0); y.bezierCurveTo(80, 0, 96, -4, 88, -20); y.bezierCurveTo(70, -48, 62, -70, 62, -104); y.bezierCurveTo(62, -140, 46, -150, 16, -160); y.closePath(); };
+      const head = () => { y.beginPath(); y.ellipse(0, -186, 28, 31, 0, 0, TAU); };
+      const all = [() => arm(1), () => arm(-1), robe, head]; y.strokeStyle = hexA(T.hl, 0.8); y.lineWidth = 4; all.forEach(d => { d(); y.stroke(); });
+      y.fillStyle = '#07090f'; all.forEach(d => { d(); y.fill(); });
+      y.beginPath(); y.moveTo(-28, -194); y.bezierCurveTo(-27, -230, 27, -230, 28, -194); y.bezierCurveTo(12, -188, -12, -188, -28, -194); y.closePath(); y.fillStyle = '#1d2433'; y.fill();
+    });
+    const mw = man.width, mh = man.height, my = hz + 8 * s;
+    x.save(); x.translate(cx, my); x.scale(1, -0.7); x.globalAlpha *= 0.28; x.drawImage(man, -mw / 2, -mh); x.restore();
+    x.drawImage(man, cx - mw / 2, my - mh);
+  },
   // light and sound waves that swell when the reciter recites and settle in his pauses
   voice(x, w, h, t, T) {
     skyFill(x, w, h, T); const s = Math.min(w, h) / 720, L = levelAt(t);
@@ -3575,7 +3627,8 @@ function render(t, live) {
   }
   if (!drawn) drawBuiltin(t, T);
   // dim, then the cached layers (drawing text with shadows every frame is what made phones stutter)
-  g.fillStyle = T.lightBg ? hexA('#ffffff', S.dim * 0.6) : `rgba(0,0,0,${S.dim})`; g.fillRect(0, 0, W, H);
+  const dimK = S.bgMode === 'builtin' && S.anim === 'ljus' ? S.dim * 0.3 : S.dim;      // the lamps are the point of this one: darken it less
+  g.fillStyle = T.lightBg ? hexA('#ffffff', dimK * 0.6) : `rgba(0,0,0,${dimK})`; g.fillRect(0, 0, W, H);
   const TA = accentT(); g.drawImage(overlayLayer(TA), 0, 0);
   const u = Math.min(W, H) / 720;
   if (p) {
