@@ -798,6 +798,7 @@ details summary{border-radius:12px}
   <div class="row" style="margin-top:8px"><button class="btn" id="btnOpenChrome">Öppna i Chrome</button><button class="btn" id="btnOpenDebug">Öppna med felsökning</button></div>
   <p class="note">Felsökning visar en logg längst ner på sidan, med en knapp som kopierar den så att du kan skicka den.</p>
   <button class="btn" id="btnForget" style="width:100%;margin-top:6px">Glöm det appen lärt sig om klipp</button>
+  <p class="note" id="appVer2" style="text-align:center;margin:14px 0 0"></p>
 </dialog>
 <dialog id="dlgNews">
   <h3 style="margin-top:0">Nytt i Yaqiin Studio</h3>
@@ -1831,7 +1832,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-27i';
+const APP_VER = '2026-12-27j';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -5986,7 +5987,7 @@ $('#ideaGo').onclick = ideaSearch;
 document.querySelector('nav button[data-tab="t5"]').addEventListener('click', () => { ideaQuick(); tagPacks(ideaLive); });
 
 // ---------------- start ----------------
-$('#appVer').textContent = 'Version ' + APP_VER;
+$('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-27', [
