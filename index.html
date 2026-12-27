@@ -132,6 +132,11 @@ h2.sec{font-size:17px;margin:6px 0 4px}
 .cardhd{display:flex;justify-content:space-between;align-items:center;gap:8px}.cardhd b{font-size:15px}
 .mini{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:transparent;color:var(--acc);font:600 13px Inter,sans-serif;cursor:pointer}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--bg);border-radius:12px;padding:3px}
+.hadrow{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}.hadrow.off{opacity:.45}
+.hadrow .a{direction:rtl;font:24px/1.9 Amiri,serif;margin:0}.hadrow .a span{cursor:pointer;padding:2px 3px;border-radius:6px}.hadrow .a span:hover{background:var(--line)}
+.hadrow .b{margin:4px 0 0;font-size:14px;line-height:1.5}.hadrow .hd{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute)}
+.hadmv{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;font-size:12px;color:var(--mute);margin-top:8px}.hadmv .mini{min-width:40px;padding:0 10px}
+.hadhit{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:14px/1.45 Inter,sans-serif;padding:10px 12px;margin-top:8px;cursor:pointer}
 .seg .chip{border:0;background:transparent;color:var(--mute);border-radius:10px;min-height:40px;font-weight:600}
 .seg .chip.on{background:var(--acc);color:#1a0f02}
 .anims{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -342,6 +347,7 @@ details summary{border-radius:12px}
     <button class="chip on" data-v="online">Qari online</button>
     <button class="chip" data-v="upload">Egen ljudfil</button>
   </div>
+  <div class="chips" id="hadAudio" style="display:none"><button class="chip" data-v="none">Utan ljud</button><button class="chip" data-v="upload">Egen ljudfil</button></div>
   <div id="onlineBox">
     <label class="f" for="rq">Qari</label>
     <input type="text" id="rq" placeholder="Sök qari, t.ex. Jalil eller الجليل">
@@ -385,6 +391,18 @@ details summary{border-radius:12px}
   <div class="range"><span class="note" style="width:84px">Mörk – ljus</span><input type="range" id="tone" min="-10" max="10" step="1" value="0"><output id="toneO">0</output></div>
   <div class="range"><span class="note" style="width:84px">Volym</span><input type="range" id="boostAmt" min="1" max="3" step="0.1" value="1.6"><output id="boostAmtO">1.6x</output></div>
   </details>
+</div>
+<div class="tool" data-name="Hadith" id="hadTool">
+  <label class="f">Textkälla</label>
+  <div class="chips seg" id="srcMode" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip on" data-v="quran">Koranen</button><button class="chip" data-v="hadith">Hadith</button></div>
+  <div id="hadUi" style="display:none">
+  <label class="f" for="hadQ">Sök hadith på svenska eller arabiska</label>
+  <div class="row"><input type="text" id="hadQ" placeholder="t.ex. förlåtelse, åkallan, 3596" enterkeyhint="search"><button class="btn" id="hadGo" style="flex:0 0 74px">Sök</button></div>
+  <div class="chips" id="hadTips"></div>
+  <div id="hadRes"></div>
+  <div id="hadBox" style="display:none"></div>
+  <p class="note">Text, översättning, gradering och nummer hämtas gratis från HadeethEnc.com. Orden går inte att ändra, och svaga hadither stoppas.</p>
+  </div>
 </div>
   <button class="btn" id="btnLoad" style="width:100%;margin-top:14px">Ladda verserna</button>
   <p class="note" id="verseInfo"></p>
@@ -873,10 +891,12 @@ try { Object.assign(S, JSON.parse(localStorage.getItem('yaqiin-studio') || local
 if (!S.fontV2) { if (S.font === 'Amiri Quran') S.font = 'Uthmanic Hafs'; if (S.showNum === false) S.mark = 'none'; S.fontV2 = true; }
 if (String(S.reciter || '').startsWith('w2q:ahmed-shaaban-ghazal')) S.reciter = DEF.reciter;
 S.favs = (S.favs || []).filter(v => !v.startsWith('w2q:ahmed-shaaban-ghazal'));
-const save = () => { try { localStorage.setItem('yaqiin-studio', JSON.stringify(S)); } catch (e) {} };
+var HAD = {on: false, id: 0, d: null, ok: false};         // hadith mode; always off when the app opens, and never stored in the Quran settings
+const save = () => { try { localStorage.setItem('yaqiin-studio', JSON.stringify(HAD.on ? Object.assign({}, S, {audioMode: HAD.prev}) : S)); } catch (e) {} };
 
 let SURAHS = [];          // {number,name,englishName,numberOfAyahs}
 let VERSES = [];          // {n, ar, tr}
+const vWord = () => HAD.on ? 'Rad ' : 'Vers ';
 let AUDIO = [], AUDIO_CONT = false;   // AUDIO_CONT: the verses are cut from one continuous recording, so they join without a gap
 let AUDIO_DUMMY0 = 0;           // AudioBuffer per verse (online) or [one buffer] (upload)
 let TIMELINE = [];        // pages: {start,end,ar,tr,num,last,idx}
@@ -1034,7 +1054,7 @@ function vtDraw() {
   g.fillStyle = '#d6a948'; for (let i = 1; i < B.length - 1; i++) { const x = X(B[i]); if (x < -10 || x > w + 10) continue; g.fillRect(x - 1.5, 0, 3, h); g.beginPath(); g.arc(x, h - 10, 8, 0, 7); g.fill(); }
   const pt = running && PLAY_T >= 0 ? toAu(PLAY_T) : null; if (pt != null && pt > a0 && pt < a1) { g.fillStyle = '#f3ede0'; g.fillRect(X(pt) - 1, 0, 2, h); }
   g.fillStyle = '#9a958a'; g.font = '11px Inter, sans-serif'; g.fillText(fmtT(a0), 4, h - 2); const r = fmtT(a1); g.fillText(r, w - g.measureText(r).width - 4, h - 2);
-  $('#vtName').innerHTML = 'Vers ' + VERSES[VT.sel].n + '<small>börjar ' + fmtT(B[VT.sel]) + '</small>';
+  $('#vtName').innerHTML = vWord() + VERSES[VT.sel].n + '<small>börjar ' + fmtT(B[VT.sel]) + '</small>';
 }
 function vtSet(i, a, note) { const r = upRec(); VT.undo.push(JSON.stringify({v: r.v, x: r.x})); if (VT.undo.length > 60) VT.undo.shift();
   r.v[i] = Math.round(a * 100) / 100; upPut(r); buildTimeline(); draw0(); drawStrip(-1); vtDraw(); if (note) $('#vtNote').textContent = note; }
@@ -1047,22 +1067,22 @@ function vtSet(i, a, note) { const r = upRec(); VT.undo.push(JSON.stringify({v: 
     const r = upRec(); r.v[i] = Math.round(a * 100) / 100; upPut(r); vtDraw();
     const x = (a - VT.a0) / (VT.a1 - VT.a0) * cv.clientWidth; const g = cv.getContext('2d'); g.fillStyle = '#d6a948'; g.fillRect(x - 1.5, 0, 3, cv.clientHeight); });
   cv.addEventListener('pointerup', () => { if (VT.drag < 1) return; const i = VT.drag; VT.drag = -1; buildTimeline(); draw0(); drawStrip(-1); vtDraw();
-    $('#vtNote').textContent = 'Vers ' + VERSES[i].n + ' börjar nu ' + fmtT(upBounds()[i]) + '.'; });
+    $('#vtNote').textContent = vWord() + VERSES[i].n + ' börjar nu ' + fmtT(upBounds()[i]) + '.'; });
   new ResizeObserver(() => vtDraw()).observe(cv); }
 const vtNudge = dd => { const B = vtOn(); if (!B) return; if (VT.sel === 0) { $('#vtNote').textContent = 'Första versens början flyttas med Klipp ljudet under Ljud → Recitation.'; return; }
-  vtSet(VT.sel, B[VT.sel] + dd, 'Vers ' + VERSES[VT.sel].n + (dd > 0 ? ' börjar 0,25 s senare.' : ' börjar 0,25 s tidigare.')); };
+  vtSet(VT.sel, B[VT.sel] + dd, vWord() + VERSES[VT.sel].n + (dd > 0 ? ' börjar 0,25 s senare.' : ' börjar 0,25 s tidigare.')); };
 $('#vtMinus').onclick = () => vtNudge(-0.25); $('#vtPlus').onclick = () => vtNudge(0.25);
 $('#vtPrev').onclick = () => { VT.sel--; vtDraw(); }; $('#vtNext').onclick = () => { VT.sel++; vtDraw(); };
 $('#vtPlay').onclick = () => { const B = vtOn(); if (!B) return; if (running) running.stop(); SEEK_T = Math.max(0, toTl(B[VT.sel]) - 0.3); setTimeout(() => $('#btnPlay').click(), 50); };
 $('#vtHide').onclick = () => { if (!vtOn()) return; const r = upRec(); VT.undo.push(JSON.stringify({v: r.v, x: r.x})); const i = VT.sel, k = r.x.indexOf(i);
   if (k >= 0) r.x.splice(k, 1); else r.x.push(i); upPut(r); buildTimeline(); draw0(); vtDraw();
-  $('#vtNote').textContent = k >= 0 ? 'Vers ' + VERSES[i].n + ' visas igen.' : 'Vers ' + VERSES[i].n + ' visas utan text. Tryck ✕ igen eller ↶ för att ångra.'; };
+  $('#vtNote').textContent = k >= 0 ? vWord() + VERSES[i].n + ' visas igen.' : vWord() + VERSES[i].n + ' visas utan text. Tryck ✕ igen eller ↶ för att ångra.'; };
 $('#vtUndo').onclick = () => { const u = VT.undo.pop(); if (!u) { $('#vtNote').textContent = 'Inget att ångra.'; return; } const o = JSON.parse(u), r = upRec(); r.v = o.v || {}; r.x = o.x || []; upPut(r); buildTimeline(); draw0(); drawStrip(-1); vtDraw(); $('#vtNote').textContent = 'Ångrat.'; };
 function syncTabInfo() {
   setTimeout(vtDraw, 30);
-  const r = String(S.reciter), up = S.audioMode === 'upload', note = $('#syncNone');
+  const r = HAD.on ? '' : String(S.reciter), up = S.audioMode === 'upload', note = $('#syncNone');
   const has = (up && $('#upTlBox').style.display !== 'none') || (!up && $('#adjBox').style.display !== 'none');
-  note.textContent = has ? '' : up ? (uploadBuf ? 'Tryck "Ladda verserna" under Ljud, så synkas varje ord och du kan kolla synken här.' : 'Välj en ljudfil under Ljud först.')
+  note.textContent = has ? '' : HAD.on && !up ? 'Utan ljud visas varje rad så länge att den hinner läsas. Inget behöver synkas.' : up ? (uploadBuf ? 'Tryck "Ladda verserna" under Ljud, så synkas varje ord och du kan kolla synken här.' : 'Välj en ljudfil under Ljud först.')
     : r.startsWith('qc:') ? 'Exakt synk: Quran.com har mätt när qarin börjar varje ord. Inget behöver justeras.'
     : r.startsWith('w2q:') ? 'Tryck "Ladda verserna" under Ljud, så kan du justera versgränserna här.'
     : 'Varje vers har sin egen ljudfil, så verserna byts alltid rätt. Välj en qari under "Exakt synk ord för ord" om orden också ska följa qarin exakt.';
@@ -1072,7 +1092,7 @@ function syncTabInfo() {
 function updateHeader() {
   document.querySelectorAll('#qAspect .chip').forEach(c => c.classList.toggle('on', c.dataset.v === S.aspect)); updatePill();
   if (!VERSES.length) { $('#hdTitle').innerHTML = 'Yaqiin <b>Studio</b>'; $('#hdSub').textContent = ''; return; }
-  $('#hdTitle').textContent = `${curSurah().englishName} ${S.from}${S.to > S.from ? '–' + S.to : ''}`;
+  $('#hdTitle').textContent = HAD.on ? HAD.short : `${curSurah().englishName} ${S.from}${S.to > S.from ? '–' + S.to : ''}`;
   $('#hdSub').textContent = `${S.aspect} · ${S.quality}p · ${Math.round(TOTAL)} s`;
 }
 function chips(id, key, cb) {
@@ -1385,10 +1405,11 @@ async function loadSurahs() {
   buildReciters();
   $('#surah').onchange = () => { S.surah = +$('#surah').value; S.from = 1; S.to = Math.min(3, curSurah().numberOfAyahs); $('#from').value = S.from; $('#to').value = S.to; save(); invalidate(); clampAyat(); showW2QSurahs(); };
 }
-const curSurah = () => SURAHS.find(s => s.number === S.surah) || {numberOfAyahs:286, name:'', englishName:''};
+const curSurah = () => HAD.on ? {number: 0, numberOfAyahs: 1, name: 'حديث شريف', englishName: 'Hadith'} : SURAHS.find(s => s.number === S.surah) || {numberOfAyahs:286, name:'', englishName:''};
 function clampAyat() { const m = curSurah().numberOfAyahs; $('#from').max = $('#to').max = m; }
 
 async function loadVerses() {
+  if (HAD.on) return hadVerses();
   const n = curSurah().numberOfAyahs;
   S.from = Math.max(1, Math.min(n, S.from | 0)); S.to = Math.max(S.from, Math.min(n, S.to | 0, S.from + 29));
   $('#from').value = S.from; $('#to').value = S.to; save();
@@ -1419,6 +1440,7 @@ async function ensureCtx() {
 }
 async function decode(buf) { const c = await ensureCtx(); return await new Promise((res, rej) => c.decodeAudioData(buf, res, rej)); }
 async function loadAudio(progress) {
+  if (HAD.on && S.audioMode !== 'upload') { AUDIO = []; return; }
   if (S.audioMode === 'upload') {
     if (!uploadBuf) throw new Error('Välj en ljudfil först (fliken Vers & ljud).');
     AUDIO = [sliceBuf(uploadBuf, trimA, trimB)]; return;
@@ -1794,7 +1816,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-26e';
+const APP_VER = '2026-12-27a';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2455,11 +2477,13 @@ function trCut(tr, f0, f1) {
 // used to start a second run on top of it; the two changed the verses under each other and the last one to finish won.
 let SYNC_BUSY = false;
 async function syncOnce(detect) {
+  if (HAD.on) detect = false;
   if (SYNC_BUSY) { toast('Synken pågår redan – vänta tills den är klar.', 4000); return; }
   SYNC_BUSY = true;
   try { if (!detect || await detectVerses()) await upSync(); } finally { SYNC_BUSY = false; }
 }
 async function upSync() {
+  if (HAD.on) return hadSync();
   if (!uploadBuf) return toast('Välj en ljudfil först.');
   const btn = $('#btnUpSync'), old = btn.textContent; btn.disabled = true; btn.textContent = 'Letar efter verserna…';
   try {
@@ -2648,6 +2672,136 @@ $('#audioFile').onchange = async e => {
   if (S.autoDetect !== false && uploadBuf.duration <= 900) await syncOnce(true);
 };
 
+// ---------------- hadith ----------------
+// Free and without a key: HadeethEnc.com. Its terms: the text may not be changed and the source must be shown. So the words
+// are only ever cut into rows, never typed or edited, and the source line is always drawn on the video.
+const HAD_API = 'https://hadeethenc.com/api/v1/hadeeths/', isAr = t => /[\u0621-\u064A]{2}/.test(t || '');
+const HAD_BOOKS = [['صحيح البخاري', 'Sahih al-Bukhari'], ['صحيح مسلم', 'Sahih Muslim'], ['سنن أبي داود', 'Sunan Abi Dawud'], ['سنن الترمذي', 'Sunan at-Tirmidhi'], ['جامع الترمذي', 'Sunan at-Tirmidhi'],
+  ['سنن النسائي', 'Sunan an-Nasa’i'], ['سنن ابن ماجه', 'Sunan Ibn Majah'], ['مسند أحمد', 'Musnad Ahmad'], ['سنن الدارقطني', 'Sunan ad-Daraqutni']];
+function hadBooks(ref) {                                   // "صحيح مسلم (4/ 2087) (2721)." → Sahih Muslim 2721
+  const out = [], t = '\n' + String(ref || '');
+  for (const [ar, sv] of HAD_BOOKS) { const m = t.match(new RegExp('[\\n،,.]\\s*' + ar + '\\s*((?:\\([^)]*\\)\\s*)+)')); if (!m) continue;
+    const n = [...m[1].matchAll(/\(\s*(\d+)\s*\)/g)].pop(); if (n) out.push(sv + ' ' + n[1]); }
+  return out;
+}
+const hadWords = t => String(t || '').trim().split(/\s+/).filter(Boolean);
+async function hadSearch(q) {
+  const box = $('#hadRes'); q = q.trim(); if (!q) return;
+  const id = (q.match(/hadith\/(\d+)/) || q.match(/^(\d+)$/) || [])[1]; if (id) return hadOpen(+id);
+  box.innerHTML = '<p class="note">Söker…</p>';
+  try {
+    const r = await fetch(`${HAD_API}search/?language=${isAr(q) ? 'ar' : 'sv'}&phrase=${encodeURIComponent(q)}`), j = r.ok ? await r.json() : [];
+    if (!r.ok && r.status !== 404) throw new Error(r.status);
+    const L = (Array.isArray(j) ? j : j.data || []).filter(h => isAr(q) || !isAr(h.title)).slice(0, 20);
+    box.innerHTML = L.length ? L.map(h => `<button class="hadhit" data-id="${esc(h.id)}" dir="auto">${esc(h.title)}</button>`).join('') : '<p class="note">Inga träffar. Prova ett annat eller kortare ord.</p>';
+  } catch (e) { box.innerHTML = '<p class="note">Kunde inte söka just nu. Kontrollera internet.</p>'; }
+}
+async function hadOpen(id) {
+  const box = $('#hadRes');
+  try {
+    const [sv, ar] = await Promise.all(['sv', 'ar'].map(l => getJSON(`${HAD_API}one/?language=${l}&id=${id}`)));
+    const arT = sv.hadeeth_ar || ar.hadeeth, g = sv.grade_ar || ar.grade || '';
+    if (!sv.hadeeth || isAr(sv.hadeeth)) throw new Error('Den här hadithen finns inte på svenska hos HadeethEnc. Välj en annan.');
+    if (!/^\s*(إسناده\s+)?(صحيح|حسن)/.test(g)) throw new Error(`Den här hadithen är graderad "${sv.grade || g}" och används därför inte.`);
+    const books = hadBooks(ar.reference), A = hadWords(arT), B = hadWords(sv.hadeeth);
+    const ia = hadWords(sv.hadeeth_intro_ar), ib = hadWords(sv.hadeeth_intro);       // "… said:" is a row of its own, left out at first
+    const intro = ia.length && ib.length && ia.length < A.length && ib.length < B.length && ia.join(' ') === A.slice(0, ia.length).join(' ') && ib.join(' ') === B.slice(0, ib.length).join(' ');
+    HAD.id = id; HAD.ok = false; HAD.d = {A, B, g: sv.grade || '', att: sv.attribution || '', attAr: sv.attribution_ar || '', expl: sv.explanation || '', na: intro ? ia.length : 0, nb: intro ? ib.length : 0};
+    HAD.short = books[0] || 'HadeethEnc ' + id; HAD.src = books.length ? [...books.slice(0, 2), 'HadeethEnc.com'].join(' · ') : [isAr(sv.attribution) ? '' : sv.attribution, 'HadeethEnc.com ' + id].filter(Boolean).join(' · ');   // no book number in the source: say so with its own id
+    hadCut(); invalidate(); box.innerHTML = ''; hadDraw(); draw0(); $('#hadBox').scrollIntoView({block: 'start', behavior: 'smooth'});
+  } catch (e) { const m = String(e.message || e); toast(/^Den här/.test(m) ? m : /^404/.test(m) ? 'Den här hadithen finns inte på svenska hos HadeethEnc. Välj en annan.' : 'Kunde inte hämta hadithen. Försök igen.', 7000); }
+}
+// First suggestion: the Arabic at its punctuation (at most 6 words), the Swedish in step with it at the nearest break in the sentence.
+function hadCut() {
+  const {A, B, na, nb} = HAD.d, ca = na ? [0, na] : [0], cb = nb ? [0, nb] : [0], a = A.slice(na), b = B.slice(nb), ends = [];
+  let n = 0; a.forEach((w, i) => { n++; const left = a.length - i - 1; if (!left) return;
+    if ((/[،؛:.!؟»]$/.test(w) && n >= 2 && left >= 2) || (n >= 6 && left >= 2)) { ends.push(i + 1); n = 0; } });
+  while (ends.length > b.length - 1) ends.pop();
+  let last = 0; ends.forEach((e, k) => { const c = Math.round(b.length * e / a.length), room = ends.length - k; let best = Math.max(last + 1, Math.min(c, b.length - room)), bs = 99;
+    for (let d = -3; d <= 3; d++) { const x = c + d; if (x <= last || x > b.length - room) continue; const sc = (/[,.;:!?»”")\]]$/.test(b[x - 1]) ? 0 : 4) + Math.abs(d); if (sc < bs) { bs = sc; best = x; } }
+    ca.push(na + e); cb.push(nb + best); last = best; });
+  HAD.ca = ca; HAD.cb = cb; HAD.f = na ? 1 : 0; HAD.t = ca.length - 1;
+}
+function hadRows() { const {A, B} = HAD.d; return HAD.ca.map((x, k) => ({a: A.slice(x, HAD.ca[k + 1] ?? A.length), b: B.slice(HAD.cb[k], HAD.cb[k + 1] ?? B.length), x})); }
+function hadDraw() {
+  const box = $('#hadBox'), D = HAD.d; box.style.display = D ? '' : 'none'; if (!D) return;
+  const R = hadRows(), mv = (k, w, d, l) => `<button class="mini" data-mv="${w}" data-k="${k}" data-d="${d}" aria-label="${w === 'a' ? 'Arabiska' : 'Svenska'}: flytta ett ord ${d > 0 ? 'upp' : 'ner'}">${l}</button>`;
+  box.innerHTML = `<div class="card"><b>${esc(HAD.src)}</b><p class="note" style="margin:4px 0">${esc(D.g)} · ${esc(D.att)} · <a href="https://hadeethenc.com/sv/browse/hadith/${HAD.id}" target="_blank" rel="noopener">Öppna källan ↗</a></p>
+    ${D.expl ? `<details><summary>Förklaring</summary><p class="note">${esc(D.expl)}</p></details>` : ''}</div>
+    <p class="note">Kontrollera att svenskan hör ihop med arabiskan i varje rad. Tryck på ett arabiskt ord för att börja en ny rad där.</p>` +
+    R.map((r, k) => { const on = k >= HAD.f && k <= HAD.t; return `<div class="hadrow${on ? '' : ' off'}"><div class="hd"><span>Rad ${k + 1}</span><label>Visa <input type="checkbox" data-on="${k}"${on ? ' checked' : ''}></label></div>
+      <p class="a">${r.a.map((w, i) => `<span data-w="${r.x + i}">${esc(w)}</span>`).join(' ')}</p><p class="b">${esc(r.b.join(' '))}</p></div>` +
+      (k < R.length - 1 ? `<div class="hadmv">Arabiska ${mv(k, 'a', 1, '↑')}${mv(k, 'a', -1, '↓')} Svenska ${mv(k, 'b', 1, '↑')}${mv(k, 'b', -1, '↓')}<button class="mini" data-join="${k}">Slå ihop</button></div>` : ''); }).join('') +
+    `<button class="btn" id="hadOk" style="width:100%;margin-top:14px">${HAD.ok ? '✓ Texten är kontrollerad' : 'Jag har kontrollerat texten'}</button>`;
+}
+function hadChanged() { HAD.ok = false; invalidate(); hadDraw(); loadVerses().then(() => { buildTimeline(); draw0(); }); }
+$('#hadBox').onclick = e => {
+  const q = s => e.target.closest(s), w = q('[data-w]'), m = q('[data-mv]'), j = q('[data-join]'), D = HAD.d; let ca = HAD.ca, cb = HAD.cb;
+  if (q('#hadOk')) { HAD.ok = true; hadDraw(); return toast('Bra. Tryck "Ladda hadithen" längst ner.'); }
+  if (w) { const x = +w.dataset.w; if (ca.includes(x)) return; let k = ca.findIndex(v => v > x); if (k < 0) k = ca.length;
+    const b0 = cb[k - 1], b1 = cb[k] ?? D.B.length, a0 = ca[k - 1], a1 = ca[k] ?? D.A.length; if (b1 - b0 < 2) return toast('Den svenska raden har bara ett ord och kan inte delas.');
+    ca.splice(k, 0, x); cb.splice(k, 0, Math.max(b0 + 1, Math.min(b1 - 1, b0 + Math.round((b1 - b0) * (x - a0) / (a1 - a0))))); if (HAD.f >= k) HAD.f++; if (HAD.t >= k - 1) HAD.t++; hadChanged(); }
+  else if (m) { const c = m.dataset.mv === 'a' ? ca : cb, k = +m.dataset.k + 1, v = c[k] + +m.dataset.d, end = c[k + 1] ?? (c === ca ? D.A : D.B).length;
+    if (v <= c[k - 1] || v >= end) return toast('Varje rad måste ha minst ett ord.'); c[k] = v; hadChanged(); }
+  else if (j) { const k = +j.dataset.join + 1; ca.splice(k, 1); cb.splice(k, 1); if (HAD.f >= k) HAD.f--; if (HAD.t >= k) HAD.t--; hadChanged(); }
+};
+// Only the beginning and the end can be left out, never something in the middle: that could change the meaning.
+$('#hadBox').onchange = e => { const c = e.target.closest('[data-on]'); if (!c) return; const k = +c.dataset.on, f = HAD.f, t = HAD.t;
+  if (c.checked) { HAD.f = Math.min(f, k); HAD.t = Math.max(t, k); }
+  else if (f === t) toast('Minst en rad måste visas.'); else if (k - f < t - k) HAD.f = k + 1; else HAD.t = k - 1;
+  hadChanged(); };
+async function hadVerses() {
+  if (!HAD.d) throw new Error('Sök och välj en hadith först.');
+  const key = ['had', HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t].join('|'); if (key === versesKey && VERSES.length) return;
+  const R = hadRows(), lead = HAD.f > 0 && HAD.ca[HAD.f] !== HAD.d.na, tail = HAD.t < R.length - 1;      // "…" where the hadith is shortened
+  VERSES = R.slice(HAD.f, HAD.t + 1).map((r, i, L) => ({n: i + 1, had: 1, en: '', ar: r.a.join(' '), tr: (lead && !i ? '… ' : '') + r.b.join(' ') + (tail && i === L.length - 1 ? ' …' : '')}));
+  versesKey = key; AUDIO = [];
+}
+// Own recording: the same word alignment as for the Quran; if it cannot follow, the rows are placed at the pauses.
+async function hadSync() {
+  if (!uploadBuf) return toast('Välj en ljudfil först.');
+  if (!HAD.d) return toast('Välj en hadith först, så synkas ljudet sedan.');
+  const btn = $('#btnUpSync'), old = btn.textContent; btn.disabled = true; btn.textContent = 'Synkar raderna…';
+  try {
+    await loadVerses(); const dur = uploadBuf.duration, n = VERSES.length, toks = VERSES.map(v => v.ar.split(/\s+/).filter(Boolean)); let U = null;
+    if (S.aiSync !== false && dur <= 900) try {
+      const d = await ctcRun('align', uploadBuf, 0, dur, [['أَعُوذُ', 'بِاللَّهِ', 'مِنَ', 'الشَّيْطَانِ', 'الرَّجِيمِ']].concat(toks), t => { btn.textContent = t; }, 1, true), W = d.words.slice(1);
+      const all = W.flat(), hit = all.filter(Boolean).length; if (W.some(r => !r.some(Boolean)) || hit < all.length * 0.8) throw new Error('only ' + hit + '/' + all.length);
+      const first = r => r.find(Boolean), lastW = W[n - 1].filter(Boolean).pop(), wt = W.map(r => { let p = first(r)[0]; return r.map(w => p = w ? w[0] : p); });
+      const bounds = W.map(r => Math.max(0, first(r)[0] - 0.15)); bounds.push(Math.min(dur, lastW[1] + 1));
+      U = {bounds, wt, conf: W.map(r => r.map(w => w ? w[2] : 0)), flag: W.map(r => r.map(w => !w ? 1 : w[4] || w[3] > 0.8 ? 2 : 0))};
+    } catch (e) { dlog('hadith align failed', String(e)); }
+    const exact = !!U;
+    if (!U) {
+      const P = pauseList(uploadBuf), l = P[P.length - 1], a = P.length && P[0].s < 0.1 ? P[0].e : 0, b = l && l.e > dur - 0.1 ? l.s : dur, len = toks.map(t => arNorm(t.join('')).length || 1), sum = len.reduce((x, y) => x + y, 0);
+      const bounds = [Math.max(0, a - 0.1)]; let o = 0;
+      for (let i = 0; i < n - 1; i++) { o += len[i]; const t = a + (b - a) * o / sum; let best = t, bd = 1.5; P.forEach(p => { const d = Math.abs(p.e - t); if (p.s > a && p.e < b && d < bd) { bd = d; best = p.e - 0.1; } }); bounds.push(best); }
+      bounds.push(Math.min(dur, b + 0.4)); U = {bounds};
+    }
+    for (let i = 1; i < U.bounds.length; i++) U.bounds[i] = Math.max(U.bounds[i], U.bounds[i - 1] + 0.3);
+    UP_SYNC = Object.assign({key: versesKey}, U); trimA = Math.max(0, U.bounds[0]); trimB = Math.min(dur, U.bounds[n]);
+    $('#trimA').value = trimA; $('#trimB').value = trimB; $('#trimAO').textContent = trimA.toFixed(1) + ' s'; $('#trimBO').textContent = trimB.toFixed(1) + ' s';
+    AUDIO = []; buildTimeline(); draw0(); syncTabInfo();
+    toast(exact ? 'Klart! Varje ord är synkat. Lyssna igenom före export.' : 'Raderna är placerade efter pauserna. Lyssna och finjustera under Synk.', 7000);
+  } catch (e) { toast('Kunde inte synka: ' + (e.message || e), 6000); }
+  btn.disabled = false; btn.textContent = old;
+}
+function hadMode(on) {
+  if (on === HAD.on || running) return; if (on) HAD.prev = S.audioMode;
+  HAD.on = on; S.audioMode = on ? (uploadBuf ? 'upload' : 'none') : HAD.prev; UP_SYNC = null;
+  $('#srcMode').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', (c.dataset.v === 'hadith') === on));
+  $('#hadUi').style.display = $('#hadAudio').style.display = on ? '' : 'none'; $('#audioMode').style.display = $('#btnDetect').style.display = on ? 'none' : '';
+  $('#btnUpSync').textContent = on ? '✨ Synka raderna med ljudet' : '✨ Hitta verserna automatiskt'; $('#btnLoad').textContent = on ? 'Ladda hadithen' : 'Ladda verserna';
+  $('#upSyncNote').style.display = on ? 'none' : ''; hadAud(); showAudioMode(); invalidate(); clampAyat(); TOTAL = 0; SEEK_T = 0; syncTabInfo(); draw0();
+}
+const hadAud = () => $('#hadAudio').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === S.audioMode));
+$('#srcMode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; if (running) return toast('Stoppa uppspelningen först.'); hadMode(c.dataset.v === 'hadith'); };
+$('#hadAudio').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; S.audioMode = c.dataset.v; AUDIO = []; hadAud(); showAudioMode(); buildTimeline(); draw0(); syncTabInfo(); };
+$('#hadGo').onclick = () => hadSearch($('#hadQ').value); $('#hadQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); hadSearch($('#hadQ').value); e.target.blur(); } };
+$('#hadTips').innerHTML = ['åkallan', 'förlåtelse', 'barmhärtighet', 'tålamod', 'paradiset', 'bönen'].map(t => `<button class="chip" data-q="${t}">${t}</button>`).join('');
+$('#hadTips').onclick = e => { const c = e.target.closest('[data-q]'); if (c) { $('#hadQ').value = c.dataset.q; hadSearch(c.dataset.q); } };
+$('#hadRes').onclick = e => { const c = e.target.closest('[data-id]'); if (c) hadOpen(+c.dataset.id); };
+
 // ---------------- timeline ----------------
 // Pages where the reciter takes a breath: with your own file the app knows when each word starts, so a page ends where
 // there is a long pause before the next word. A breath with too many words for one page is cut at its longest pause.
@@ -2664,6 +2818,7 @@ function breathCounts(i, n) {
   return cut(0, n);
 }
 function splitPages(v, vi) {
+  if (v.had) return [{ar: v.ar, tr: v.tr, num: v.n, last: false, had: 1}];      // the rows are the ones the user has read and approved
   const w = v.ar.split(/\s+/).filter(Boolean), wpp = S.oneLine ? Math.min(4, S.wpp) : S.wpp;
   const bc = breathCounts(vi, w.length);
   let counts;
@@ -2699,6 +2854,7 @@ function buildTimeline() {
     else { const lens = VERSES.map(v => v.ar.length), sum = lens.reduce((a, b) => a + b, 0);
     durs = lens.map(l => (trimB - trimA) * l / sum); }
   } else if (AUDIO.length === VERSES.length) durs = AUDIO.map(b => b.duration + gap());
+  else if (HAD.on) durs = VERSES.map(v => Math.max(2.8, 0.8 + v.ar.split(/\s+/).length * 0.55, 0.8 + v.tr.split(/\s+/).length * 0.38));   // no sound: time to read
   else durs = VERSES.map(v => Math.max(3, v.ar.split(/\s+/).length * 0.55));
   const B0 = S.audioMode === 'upload' && uploadBuf && upBounds() ? upBounds()[0] : null;
   let t = B0 != null ? 0.4 + B0 - trimA : 0.4;                       // the first verse where it is in the file
@@ -3149,6 +3305,7 @@ const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 const ANIMS = [
   ['voice', 'Följer rösten'], ['rain', 'Regn på fönster'], ['clouds', 'Moln'], ['night', 'Natthimmel'],
   ['mosque', 'Moské i natten'], ['lanterns', 'Lyktor'], ['pattern', 'Islamiskt mönster'], ['flow', 'Färgvåg'],
+  ['ljus', 'Bönens ljus'],
 ];
 const rnd = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -3204,6 +3361,57 @@ function moon(x, cx, cy, r, T) {
   x.drawImage(m, cx - m.width / 2, cy - m.height / 2);
 }
 const ANIM_DRAW = {
+  // a man in dua by still water: every text page lights a lamp in the sky, at the end they gather into a star
+  ljus(x, w, h, t, T) {
+    const s = Math.min(w, h) / 720, TAU = 6.2832, hz = h * 0.8, cx = w / 2, ez = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    const P = TIMELINE.length ? TIMELINE : null, n = P ? Math.max(1, Math.min(8, P.length)) : 6;
+    const at = i => P ? P[Math.floor(i * P.length / n)].start : -9;
+    const end = P && TOTAL ? Math.max(at(n - 1) + 1.5, TOTAL - 3.8) : 1e9, f = ez((t - end) / 1.4), star = ez((t - end - 0.9) / 1);
+    const L = levelAt(t), cols = [T.hl, '#a9c4ff', '#6fe3d4', '#ffab9a', '#c9b6ff'], hub = [cx, h * 0.24];
+    let lit = 0; for (let i = 0; i < n; i++) lit += ez((t - at(i)) / 0.9) / n;
+    x.drawImage(layer('ljus' + T.top + T.bot + T.glow, w, h, (y, cw, ch) => {        // sky, hills and water
+      const z = ch * 0.8, gr = y.createLinearGradient(0, 0, 0, z); gr.addColorStop(0, T.bot); gr.addColorStop(1, T.top); y.fillStyle = gr; y.fillRect(0, 0, cw, z);
+      if (!T.lightBg) y.drawImage(starLayer(cw, z * 0.94, 150), 0, 0);
+      y.save(); y.beginPath(); y.rect(0, 0, cw, z); y.clip(); glowAt(y, cw / 2, z, Math.max(cw, ch) * 0.5, T.glow, 0.16); y.restore();
+      y.beginPath(); y.moveTo(0, z);
+      for (let i = 0; i <= 60; i++) { const u = i / 60; y.lineTo(u * cw, z - ch * (0.02 + 0.012 * Math.sin(u * 8 + 1) + 0.006 * Math.sin(u * 19))); }
+      y.lineTo(cw, z); y.closePath(); y.fillStyle = T.lightBg ? hexA(T.tr, 0.55) : 'rgba(0,0,0,0.55)'; y.fill();
+      y.save(); y.translate(0, 2 * z); y.scale(1, -1); y.drawImage(y.canvas, 0, z - (ch - z), cw, ch - z, 0, z - (ch - z), cw, ch - z); y.restore();
+      const d = y.createLinearGradient(0, z, 0, ch); d.addColorStop(0, hexA(T.bot, 0.35)); d.addColorStop(1, hexA(T.bot, 0.95)); y.fillStyle = d; y.fillRect(0, z, cw, ch - z);
+    }), 0, 0);
+    if (f) glowAt(x, hub[0], hub[1], Math.max(w, h) * 0.42, T.hl, 0.3 * f);
+    glowAt(x, cx, hz - 60 * s, 230 * s, T.hl, 0.08 + 0.2 * lit + 0.08 * L);
+    const hand = 45 * s, hy = hz - 135 * s;
+    for (let i = 0; i < n; i++) {
+      const u = ez((t - at(i)) / 1.2); if (!u) continue;
+      const a = Math.PI * (n === 1 ? 1.5 : 1.94 - 0.88 * i / (n - 1)), sx = cx + w * 0.39 * Math.cos(a), sy = h * 0.31 + h * 0.17 * Math.sin(a);   // right to left, as the text is read
+      const hx = cx + (sx > cx ? hand : -hand), c = cols[i % cols.length];
+      let X = hx + (sx - hx) * u, Y = hy + (sy - hy) * u + 5 * s * Math.sin(t * 1.1 + i * 1.7) * u;
+      if (f) { const g2 = f * 2.4, dx = (X - hub[0]) * (1 - f), dy = (Y - hub[1]) * (1 - f); X = hub[0] + dx * Math.cos(g2) - dy * Math.sin(g2); Y = hub[1] + dx * Math.sin(g2) + dy * Math.cos(g2); }
+      const o = u * (1 - ez((f - 0.75) / 0.25)); if (o <= 0) continue;
+      x.beginPath(); x.moveTo(hx, hy); x.bezierCurveTo(hx, hy - 90 * s, X, Y + 150 * s, X, Y + 22 * s); x.strokeStyle = hexA(c, 0.22 * o * (1 - f)); x.lineWidth = 1.3 * s; x.stroke();
+      glowAt(x, X, Y, (78 + 14 * L) * s, c, 0.6 * o);
+      x.beginPath(); x.arc(X, Y, 19 * s, 0, TAU); x.fillStyle = hexA(c, 0.95 * o); x.fill();
+      x.beginPath(); for (let k = 0; k < 16; k++) { const q = (k % 2 ? 6.5 : 11) * s, b = k * Math.PI / 8; x.lineTo(X + q * Math.cos(b), Y + q * Math.sin(b)); } x.closePath(); x.fillStyle = `rgba(12,14,30,${0.85 * o})`; x.fill();
+    }
+    if (star) {
+      glowAt(x, hub[0], hub[1], 150 * s, T.hl, 0.5 * star); x.save(); x.translate(hub[0], hub[1]); x.rotate(t * 0.05); x.strokeStyle = hexA(T.hl, 0.9 * star);
+      [[74, 2.2], [54, 1.4], [34, 1.4]].forEach(([r, lw]) => { const q = r * s * (0.6 + 0.4 * star); x.lineWidth = lw * s; for (let k = 0; k < 2; k++) { x.strokeRect(-q, -q, 2 * q, 2 * q); x.rotate(Math.PI / 4); } });
+      x.restore(); glowAt(x, hub[0], hub[1], 48 * s, '#ffffff', 0.85 * star);
+    }
+    const man = layer('ljusman' + T.hl + T.lightBg, 190 * s, 190 * s, (y, cw) => {      // seen from behind, no face
+      const k = cw / 260; y.translate(cw / 2, cw - 4 * k); y.scale(k * 0.95, k * 1.1); y.lineJoin = 'round';
+      const arm = q => { y.beginPath(); y.moveTo(34 * q, -138); y.bezierCurveTo(66 * q, -132, 84 * q, -112, 88 * q, -100); y.lineTo(70 * q, -176); y.bezierCurveTo(69 * q, -190, 84 * q, -194, 88 * q, -180); y.lineTo(108 * q, -104); y.bezierCurveTo(112 * q, -78, 84 * q, -70, 52 * q, -92); y.closePath(); };
+      const robe = () => { y.beginPath(); y.moveTo(-16, -160); y.bezierCurveTo(-46, -150, -62, -140, -62, -104); y.bezierCurveTo(-62, -70, -70, -48, -88, -20); y.bezierCurveTo(-96, -4, -80, 0, -60, 0); y.lineTo(60, 0); y.bezierCurveTo(80, 0, 96, -4, 88, -20); y.bezierCurveTo(70, -48, 62, -70, 62, -104); y.bezierCurveTo(62, -140, 46, -150, 16, -160); y.closePath(); };
+      const head = () => { y.beginPath(); y.ellipse(0, -186, 28, 31, 0, 0, TAU); };
+      const all = [() => arm(1), () => arm(-1), robe, head]; y.strokeStyle = hexA(T.hl, 0.8); y.lineWidth = 4; all.forEach(d => { d(); y.stroke(); });
+      y.fillStyle = '#07090f'; all.forEach(d => { d(); y.fill(); });
+      y.beginPath(); y.moveTo(-28, -194); y.bezierCurveTo(-27, -230, 27, -230, 28, -194); y.bezierCurveTo(12, -188, -12, -188, -28, -194); y.closePath(); y.fillStyle = '#1d2433'; y.fill();
+    });
+    const mw = man.width, mh = man.height, my = hz + 8 * s;
+    x.save(); x.translate(cx, my); x.scale(1, -0.7); x.globalAlpha *= 0.28; x.drawImage(man, -mw / 2, -mh); x.restore();
+    x.drawImage(man, cx - mw / 2, my - mh);
+  },
   // light and sound waves that swell when the reciter recites and settle in his pauses
   voice(x, w, h, t, T) {
     skyFill(x, w, h, T); const s = Math.min(w, h) / 720, L = levelAt(t);
@@ -3429,7 +3637,7 @@ let lastV = null;
 
 let OVL = {key: '', cv: null}; const TXL = new Map();
 function overlayLayer(T) {
-  const key = [W, H, S.template, S.hlColor, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
+  const key = [HAD.on ? HAD.src : '', W, H, S.template, S.hlColor, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
   if (OVL.key === key) return OVL.cv;
   const cv2 = OVL.cv && OVL.cv.width === W && OVL.cv.height === H ? OVL.cv : document.createElement('canvas'); cv2.width = W; cv2.height = H;
   const g = cv2.getContext('2d'), u = Math.min(W, H) / 720; g.clearRect(0, 0, W, H);
@@ -3439,6 +3647,7 @@ function overlayLayer(T) {
   g.textAlign = 'center'; g.direction = 'rtl'; g.textBaseline = 'alphabetic';
   const topY = H * (T.bars ? 0.13 : 0.08);
   if (S.showSurah) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(curSurah().name || '', W / 2, topY); }
+  if (HAD.on && HAD.src) { g.direction = 'ltr'; g.font = `500 ${Math.round(19 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.9); g.fillText(HAD.src, W / 2, topY + 36 * u); g.direction = 'rtl'; }   // the source is always shown
   if (S.showReciter && S.audioMode === 'online') { g.font = `${Math.round(24 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.tr, 0.8); g.fillText(reciterName(S.reciter, true) || '', W / 2, topY + 40 * u); }
   const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
   if (S.showCredit && String(S.reciter).startsWith('w2q:') && W2Q_CREDIT && S.audioMode === 'online') {
@@ -3453,32 +3662,33 @@ function overlayLayer(T) {
   OVL = {key, cv: cv2}; return cv2;
 }
 function textLayer(p, T, hw = -1) {
-  const key = [p.idx, p.ar, p.tr, p.num, p.last, W, H, S.font, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw, S.hlColor, S.hlGlow, S.trSize, S.trColor, S.oneLine].join('|');
+  const SF = p.had && /^(Uthmanic Hafs|Amiri Quran)$/.test(S.font) ? 'Amiri' : S.font;     // the Quran fonts and verse marks are for the Quran only
+  const key = [p.had, p.idx, p.ar, p.tr, p.num, p.last, W, H, SF, S.size, S.mark, S.tr, S.pos, S.template, fontReady, hw, S.hlColor, S.hlGlow, S.trSize, S.trColor, S.oneLine].join('|');
   const hit = TXL.get(key); if (hit) return hit;
   const u = Math.min(W, H) / 720, mg = document.createElement('canvas').getContext('2d');
   let fs = Math.round(64 * u * S.size * (W > H ? 0.85 : 1));
-  const F = fontInfo(), mk = S.mark || 'ring';
+  const F = FONTS.find(f => f[0] === SF) || FONTS[1], mk = p.had ? 'none' : S.mark || 'ring';
   let body = fontReady && !F[4] ? p.ar : plain(p.ar);
   // Uthmanic Hafs draws ۟ (small rounded zero over alif) as a big empty circle; its own code for that sign is ۠. Nastaliq has neither.
   // Checked against every character in the whole Quran: only these three come out as empty circles in Uthmanic Hafs.
-  if (S.font === 'Uthmanic Hafs') body = body.replace(/\u06DF/g, '\u06E0').replace(/\u06E3/g, '\u06DC').replace(/\u06EB/g, '\u06EC'); else if (S.font === 'Noto Nastaliq Urdu') body = body.replace(/[\u06DF\u06E0]/g, '');
+  if (SF === 'Uthmanic Hafs') body = body.replace(/\u06DF/g, '\u06E0').replace(/\u06E3/g, '\u06DC').replace(/\u06EB/g, '\u06EC'); else if (SF === 'Noto Nastaliq Urdu') body = body.replace(/[\u06DF\u06E0]/g, '');
   if (mk === 'brackets' || mk === 'both') body = '\uFD3F' + body + '\uFD3E';
   // Uthmanic Hafs turns the digits themselves into the verse ring, so ۝ in front of them would add an empty ring.
   // A no-break space keeps the number on the same line as the last word.
-  const num = '\u00A0' + (fontReady && S.font === 'Uthmanic Hafs' ? arDigits(p.num) : fontReady && F[3] ? '\u06DD' + arDigits(p.num) : '\uFD3F' + arDigits(p.num) + '\uFD3E');
+  const num = '\u00A0' + (fontReady && SF === 'Uthmanic Hafs' ? arDigits(p.num) : fontReady && F[3] ? '\u06DD' + arDigits(p.num) : '\uFD3F' + arDigits(p.num) + '\uFD3E');
   const ar = body + ((mk === 'ring' || mk === 'both') && p.last ? num : '');
   const wrapW = (text, maxW) => balancedWrap(text, maxW, x => mg.measureText(x).width);
   let lines, lh, trLines, tfs = Math.round(28 * u * Math.min(1.2, S.size) * (+S.trSize || 1)), tlh, blockH;
   const maxH = H * (T.bars ? 0.56 : 0.62);
   const TRF = S.oneLine ? '600 {}px "Roboto Condensed", Inter, sans-serif' : '{}px Inter, sans-serif', trFont = n => TRF.replace('{}', n);
   if (S.oneLine) {                           // one line of Arabic: smaller type rather than a second line
-    mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; const wa = mg.measureText(ar).width;
+    mg.direction = 'rtl'; mg.font = `${fs}px "${SF}", "Amiri", serif`; const wa = mg.measureText(ar).width;
     if (wa > W * 0.88) fs = Math.max(Math.round(fs * 0.55), Math.floor(fs * W * 0.88 / wa));
     if (p.tr && S.tr !== 'none') { tfs = Math.round(tfs * 1.12); mg.direction = 'ltr'; mg.font = trFont(tfs); const wt = mg.measureText(p.tr).width;
       if (wt > W * 0.88) tfs = Math.max(Math.round(tfs * 0.6), Math.floor(tfs * W * 0.88 / wt)); }
   }
   for (let k = 0; k < 8; k++) {              // shrink long verses so they never run off the screen
-    mg.direction = 'rtl'; mg.font = `${fs}px "${S.font}", "Amiri", serif`; lines = S.oneLine && mg.measureText(ar).width <= W * 0.9 ? [ar] : wrapW(ar, W * 0.84); lh = fs * F[2];
+    mg.direction = 'rtl'; mg.font = `${fs}px "${SF}", "Amiri", serif`; lines = S.oneLine && mg.measureText(ar).width <= W * 0.9 ? [ar] : wrapW(ar, W * 0.84); lh = fs * F[2];
     trLines = []; if (p.tr && S.tr !== 'none') { mg.font = trFont(tfs); mg.direction = 'ltr'; trLines = S.oneLine && mg.measureText(p.tr).width <= W * 0.9 ? [p.tr] : wrapW(p.tr, W * (S.oneLine ? 0.88 : 0.8)); }
     tlh = tfs * 1.4; blockH = lines.length * lh + (trLines.length ? 30 * u + trLines.length * tlh : 0);
     if (blockH <= maxH) break; fs = Math.round(fs * 0.9); tfs = Math.max(Math.round(16 * u), Math.round(tfs * 0.92));
@@ -3487,7 +3697,7 @@ function textLayer(p, T, hw = -1) {
   y0 = Math.max(H * 0.12, Math.min(y0, H * 0.84 - blockH));
   const pad = Math.round(50 * u), cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = Math.ceil(blockH + pad * 2);
   const g = cv2.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.direction = 'rtl'; g.font = `${fs}px "${S.font}", "Amiri", serif`;
+  g.direction = 'rtl'; g.font = `${fs}px "${SF}", "Amiri", serif`;
   g.shadowColor = T.lightBg ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.65)'; g.shadowBlur = 18 * u;
   // word by word (right to left), so the word being recited can light up and the verse marks
   // (the brackets and the verse number) take the detail colour
@@ -3575,7 +3785,8 @@ function render(t, live) {
   }
   if (!drawn) drawBuiltin(t, T);
   // dim, then the cached layers (drawing text with shadows every frame is what made phones stutter)
-  g.fillStyle = T.lightBg ? hexA('#ffffff', S.dim * 0.6) : `rgba(0,0,0,${S.dim})`; g.fillRect(0, 0, W, H);
+  const dimK = S.bgMode === 'builtin' && S.anim === 'ljus' ? S.dim * 0.3 : S.dim;      // the lamps are the point of this one: darken it less
+  g.fillStyle = T.lightBg ? hexA('#ffffff', dimK * 0.6) : `rgba(0,0,0,${dimK})`; g.fillRect(0, 0, W, H);
   const TA = accentT(); g.drawImage(overlayLayer(TA), 0, 0);
   const u = Math.min(W, H) / 720;
   if (p) {
@@ -4055,7 +4266,7 @@ function makeVideo(c) { const v = document.createElement('video');
     v.addEventListener('loadeddata', () => { if (!running) draw0(); }); return v; }
 function renderCredits() {
   $('#credits').innerHTML = (selected.length ? 'Klipp: ' + selected.map(c => `<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.author)} (${esc(c.src)})</a>`).join(', ') : '') +
-    (String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>
+    (!HAD.on && String(S.reciter).startsWith('w2q:') && W2Q_CREDIT ? `<br>Ljud: <a href="${esc(W2Q_CREDIT.url)}" target="_blank" rel="noopener">${esc(W2Q_CREDIT.text)}</a>
       <div style="margin-top:10px"><b>Källa att klistra in i ditt inlägg:</b><pre id="creditTxt" style="white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0">${esc(reciterName(S.reciter, true))} 🎧 Ljud: ${esc(W2Q_CREDIT.text)}\n${esc(W2Q_CREDIT.url)}</pre>
       <button class="btn" id="btnCopyCredit" style="width:100%">Kopiera källtexten</button></div>` : '');
   const cb = $('#btnCopyCredit');
@@ -4179,19 +4390,20 @@ async function prepare() {
     if (firstMedia().some(v => v.tagName !== 'IMG' && v.readyState < 2)) toast('Något klipp gick inte att ladda, den inbyggda bakgrunden används där.');
   }
   status('');
-  $('#verseInfo').textContent = `${curSurah().englishName} ${S.from}–${S.to} · ${VERSES.length} vers · ${TOTAL.toFixed(1)} s`;
+  $('#verseInfo').textContent = HAD.on ? `${HAD.src} · ${VERSES.length} rader · ${TOTAL.toFixed(1)} s` : `${curSurah().englishName} ${S.from}–${S.to} · ${VERSES.length} vers · ${TOTAL.toFixed(1)} s`;
   updateHeader(); drawStrip(-1);
 }
 $('#btnLoad').onclick = async () => {
   if (loadBusy) { toast('Verserna laddas redan – vänta lite.'); return; }
   const b = $('#btnLoad'); loadBusy = true; b.disabled = true; b.style.opacity = '.75'; b.textContent = 'Startar…';
   try { await prepare(); draw0(); toast('Klart! Tryck på Förhandsvisa.'); } catch (e) { status(''); toast(e.message || String(e), 6000); }
-  finally { loadBusy = false; b.disabled = false; b.style.opacity = ''; b.textContent = 'Ladda verserna'; }
+  finally { loadBusy = false; b.disabled = false; b.style.opacity = ''; b.textContent = HAD.on ? 'Ladda hadithen' : 'Ladda verserna'; }
 };
 
 let starting = false;
 async function run(record) {
   if (running) { running.stop(); return; }
+  if (record && HAD.on && !HAD.ok) { showTab('t1'); toast('Läs raderna och tryck "Jag har kontrollerat texten" först.', 6000); const o = $('#hadOk'); o && o.scrollIntoView({block: 'center'}); return; }
   if (starting) return;                 // a second tap while it is still getting ready would start a second, competing playback
   starting = true;
   try { await run2(record); } finally { starting = false; }
@@ -4454,7 +4666,7 @@ async function toMp4(blob, prog) {
 }
 function deliver(blob) {
   const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-  const name = `${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}.${ext}`.replace(/[^\w.-]+/g, '-');
+  const name = HAD.on ? `hadith-${HAD.id}.${ext}` : `${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}.${ext}`.replace(/[^\w.-]+/g, '-');
   if (window._lastUrl) URL.revokeObjectURL(window._lastUrl);
   const url = window._lastUrl = URL.createObjectURL(blob);
   const file = new File([blob], name, {type: blob.type});
@@ -4607,8 +4819,8 @@ function drawCoverTo(cv2, tpl = S.coverTpl) {
   const CW = cv2.width, CH = cv2.height, c = cv2.getContext('2d'), T = accentT(), u = CW / 1080;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH); c.letterSpacing = '0px'; coverBg(c, CW, CH, T);
   const su = curSurah(), one = S.to <= S.from, X = CW / 2;
-  const refSv = `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
-  const refAr = one ? 'الآية ' + arDigits(S.from) : 'الآيات ' + arDigits(S.from) + ' – ' + arDigits(S.to);
+  const refSv = HAD.on ? HAD.short : `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
+  const refAr = HAD.on ? HAD.d ? HAD.d.attAr : '' : one ? 'الآية ' + arDigits(S.from) : 'الآيات ' + arDigits(S.from) + ' – ' + arDigits(S.to);
   const qariAr = S.audioMode === 'online' ? reciterName(S.reciter, true) : '', qariEn = S.audioMode === 'online' ? reciterName(S.reciter, false) : '';
   const dark = !T.lightBg, ink = T.text, gold = T.hl, soft = T.tr;
   // Everything sits in the centre square (y 420–1500): TikTok keeps that part both in the profile grid and in the feed.
@@ -4655,7 +4867,8 @@ function drawCoverTo(cv2, tpl = S.coverTpl) {
     c.font = r.font; c.direction = r.dir; c.letterSpacing = `${r.ls}px`; const m = c.measureText(r.text); r.a = m.actualBoundingBoxAscent; r.d = m.actualBoundingBoxDescent; });
   c.letterSpacing = '0px';
   const total = rows.reduce((h, r, i) => h + r.a + r.d + (i < rows.length - 1 ? r.gap * u : 0), 0);
-  const k = Math.min(1, (bot - top) / total);           // long titles: shrink the whole block instead of leaving the safe area
+  const wide = HAD.on ? Math.max(1, ...rows.filter(r => r.text).map(r => { c.font = r.font; c.direction = r.dir; c.letterSpacing = `${r.ls}px`; return c.measureText(r.text).width / maxW; })) : 1; c.letterSpacing = '0px';
+  const k = Math.min(1 / wide, (bot - top) / total);           // long titles: shrink the whole block instead of leaving the safe area
   c.save(); c.translate(X, (top + bot) / 2 - total * k / 2); c.scale(k, k);
   let y = 0; const X0 = X; { const X = 0;
   c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.shadowColor = dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.4)'; c.shadowBlur = 16 * u;
@@ -4675,7 +4888,7 @@ function drawCoverTo(cv2, tpl = S.coverTpl) {
   } c.restore(); const X1 = X0;
   // Fixed header and footer: the same on every cover
   c.shadowBlur = 0; c.direction = 'ltr'; c.textBaseline = 'middle'; c.textAlign = 'center';   // the restore above drops the centring
-  const head = tpl === 'series' ? (S.wm ? '' : 'Koranen') : (qariEn || 'Koranen');
+  const head = tpl === 'series' ? (S.wm ? '' : HAD.on ? 'Hadith' : 'Koranen') : (qariEn || (HAD.on ? 'Hadith' : 'Koranen'));
   const hy = isArch ? 630 * u : y0 + 72 * u, ly = isArch ? 1370 * u : y1 - 122 * u, wy = isArch ? 1435 * u : y1 - 50 * u;
   if (head && !(tpl === 'classic' && qariAr)) { c.font = caps(26); c.letterSpacing = `${26 * 0.3 * u}px`; c.fillStyle = hexA(soft, 0.85); c.fillText(head.toUpperCase(), X + 4 * u, hy); c.letterSpacing = '0px'; }
   coverMark(c, X, ly, 70 * u, T);
@@ -4733,7 +4946,7 @@ async function coverFile() {
   await coverFrameReady();
   const cv2 = document.createElement('canvas'); cv2.width = 1080; cv2.height = 1920; drawCoverTo(cv2); lastCover = cv2;
   const blob = await new Promise(r => cv2.toBlob(r, 'image/png'));
-  const name = `omslag-${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}${S.coverTpl === 'series' ? '-del' + S.coverNo : ''}.png`.replace(/[^\w.-]+/g, '-');
+  const name = HAD.on ? `omslag-hadith-${HAD.id}.png` : `omslag-${curSurah().englishName || 'sura'}-${S.surah}-${S.from}${S.to > S.from ? '-' + S.to : ''}${S.coverTpl === 'series' ? '-del' + S.coverNo : ''}.png`.replace(/[^\w.-]+/g, '-');
   return new File([blob], name, {type: 'image/png'});
 }
 let lastCover = null, COVH = [];
@@ -4764,7 +4977,7 @@ function drawBanner(big) {
   const c = big.getContext('2d'), CW = big.width, CH = big.height, u = CH / 1920, T = accentT();
   c.setTransform(1, 0, 0, 1, 0, 0); c.letterSpacing = '0px'; coverBg(c, CW, CH, T);
   const su = curSurah(), one = S.to <= S.from, gold = T.hl, ink = T.text, soft = T.tr;
-  const sub = (S.bnSub || '').trim() || `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
+  const sub = (S.bnSub || '').trim() || (HAD.on ? HAD.short : '') || `${su.englishName || ''}  ·  ${one ? 'vers ' + S.from : 'vers ' + S.from + '–' + S.to}`;
   c.save(); const lg = c.createLinearGradient(0, 0, CW, 0); lg.addColorStop(0, hexA(gold, 0)); lg.addColorStop(0.15, hexA(gold, 0.7)); lg.addColorStop(0.85, hexA(gold, 0.7)); lg.addColorStop(1, hexA(gold, 0));
   c.fillStyle = lg; c.fillRect(0, 1398 * u, CW, 3 * u); c.restore();
   archFrame(c, u, T, 1080);
@@ -4827,7 +5040,7 @@ const TAG_SEL = new Set();
 function ideaQuick() {
   const q = [['quran recitation', 'Quran recitation'], ['تلاوة', 'تلاوة'], ['quran shorts', 'Quran shorts'], ['beautiful quran', 'Beautiful Quran']];
   if (S.audioMode === 'online' && S.reciter) q.push([reciterName(S.reciter, false), reciterName(S.reciter, false)]);
-  const su = curSurah(); if (su.englishName) q.push(['surah ' + su.englishName, 'Surah ' + su.englishName]);
+  const su = curSurah(); if (HAD.on) q.push(['hadith', 'Hadith']); else if (su.englishName) q.push(['surah ' + su.englishName, 'Surah ' + su.englishName]);
   $('#ideaQuick').innerHTML = q.map(([v, l]) => `<button class="chip" data-q="${esc(v)}">${esc(l)}</button>`).join('');
   const enc = encodeURIComponent, links = [
     ['TikTok: trendande hashtaggar', 'https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en'],
@@ -4842,7 +5055,8 @@ function tagPacks(live) {
   const su = curSurah(), qari = S.audioMode === 'online' ? reciterName(S.reciter, false) : '', qariAr = S.audioMode === 'online' ? reciterName(S.reciter, true) : '';
   const packs = [];
   if (live && live.length) packs.push(['Används mest i de populära videorna just nu', live.map(x => ({t: x.t, n: x.n}))]);
-  packs.push(['Den här videon', [su.englishName && tagify('surah' + su.englishName), su.name && tagify(su.name.replace(/^سُورَةُ\s*/, 'سورة_')), qari && tagify(qari), qariAr && tagify(qariAr.trim().replace(/\s+/g, '_'))].filter(Boolean).map(t => ({t}))]);
+  if (HAD.on) packs.push(['Den här videon', ['#hadith', '#sunnah', '#حديث', '#السنة_النبوية', '#hadithoftheday'].map(t => ({t}))]);
+  else packs.push(['Den här videon', [su.englishName && tagify('surah' + su.englishName), su.name && tagify(su.name.replace(/^سُورَةُ\s*/, 'سورة_')), qari && tagify(qari), qariAr && tagify(qariAr.trim().replace(/\s+/g, '_'))].filter(Boolean).map(t => ({t}))]);
   packs.push(['Vanliga för Quran – engelska', ['#quran', '#quranrecitation', '#tilawah', '#quranverses', '#beautifulquran', '#islam', '#muslim', '#allah', '#islamicreminder', '#qurantime'].map(t => ({t}))]);
   packs.push(['Vanliga för Quran – arabiska', ['#قرآن', '#القرآن_الكريم', '#تلاوة', '#تلاوات', '#تلاوة_خاشعة', '#قران_كريم', '#راحة_نفسية', '#اسلام'].map(t => ({t}))]);
   packs.push(['Svenska', ['#koranen', '#islam', '#muslimisverige', '#islamsverige'].map(t => ({t}))]);
@@ -5039,7 +5253,7 @@ async function checkUpdate() {
     if (m && m[1] !== APP_VER) {
       // Nothing to lose (no playback, export, sync or own file loaded): load the new version by itself, and the verses
       // that were loaded come back on their own. Otherwise the bar asks, so no work is lost.
-      const idle = !running && !SYNC_BUSY && !(S.audioMode === 'upload' && uploadBuf) && !document.querySelector('dialog[open]');
+      const idle = !HAD.on && !running && !SYNC_BUSY && !(S.audioMode === 'upload' && uploadBuf) && !document.querySelector('dialog[open]');
       let tried = ''; try { tried = sessionStorage.getItem('yaqiin-reload-to') || ''; } catch (e) {}
       if (idle && tried !== m[1]) { try { sessionStorage.setItem('yaqiin-reload-to', m[1]); } catch (e) {} return updNow(); }  // once per version, never a loop
       $('#updBar').style.display = 'block';
