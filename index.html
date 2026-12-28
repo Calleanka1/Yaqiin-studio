@@ -1834,7 +1834,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28e';
+const APP_VER = '2026-12-28f';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -2870,7 +2870,7 @@ async function hadVerses() {
   const key = ['had', HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t].join('|'); if (key === versesKey && VERSES.length) return;
   const R = hadRows(), lead = HAD.f > 0 && HAD.ca[HAD.f] !== HAD.d.na, tail = HAD.t < R.length - 1;      // "…" where the hadith is shortened
   VERSES = R.slice(HAD.f, HAD.t + 1).map((r, i, L) => ({n: i + 1, had: 1, k: HAD.f + i, no: HAD.kind === 'egen' && egMeta(HAD.f + i).no ? 1 : 0, en: '', ar: r.a.join(' '), tr: HAD.kind === 'egen' ? egMeta(HAD.f + i).no ? '' : r.b.join(' ') : (lead && !i ? '… ' : '') + r.b.join(' ') + (tail && i === L.length - 1 ? ' …' : '')}));
-  await honLoad(); versesKey = key; AUDIO = []; if (HAD.snd === 'reader' && HAD.kind !== 'egen' && HAD.tm && uploadBuf && UP_FILE !== 'riyad|' + HAD.id + (hadLead() ? '|k' : '')) await hadReaderLoad(); hadTimes(); if (sagaNeed()) await sagaLoad();
+  await honLoad(); await ramLoad(); versesKey = key; AUDIO = []; if (HAD.snd === 'reader' && HAD.kind !== 'egen' && HAD.tm && uploadBuf && UP_FILE !== 'riyad|' + HAD.id + (hadLead() ? '|k' : '')) await hadReaderLoad(); hadTimes(); if (sagaNeed()) await sagaLoad();
 }
 // Own recording: the same word alignment as for the Quran; if it cannot follow, the rows are placed at the pauses.
 async function hadSync() {
@@ -3501,6 +3501,7 @@ function hadLookDraw() {
     [['', 'Växlar', auto], ...Object.entries(HAD_PAL).map(([k, p]) => [k, p[0], g3(p)]), ['egen', 'Egen gradient', `linear-gradient(${own[0]},${own[1]})`]].map(([k, n, c]) => `<button data-pal="${k}" class="${(HAD.pal || '') === k ? 'on' : ''}"><i style="background:${c}"></i>${esc(n)}</button>`).join('') + `</div>` +
     (HAD.pal === 'egen' ? `<div class="hadown">Upptill <input type="color" data-own="0" value="${own[0]}"> Vid horisonten <input type="color" data-own="1" value="${own[1]}"></div>` : '') +
     `<label class="f">Stil</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['', 'Piktogram'], ['saga', 'Berättelse'], ['stor', 'Stora bilder']].map(([k, n]) => `<button class="chip${(HAD.style || '') === k ? ' on' : ''}" data-st="${k}">${n}</button>`).join('')}</div>` +
+    `<label class="f" for="labSel">Banderoll för texten</label><select id="labSel">${[['flik', 'Flikig'], ['spets', 'Spets'], ['bage', 'Båge'], ['stjarna', 'Stjärna'], ['kartusch', 'Kartusch'], ['platta', 'Platta'], ['ingen', 'Ingen']].map(([k, n]) => `<option value="${k}"${(HAD.label || 'flik') === k ? ' selected' : ''}>${n}</option>`).join('')}</select><p class="note">Högst två rader i taget. Färgerna följer scenen.</p>` +
     `<label class="f">Hälsningar efter namn</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[[1, 'Tecken <span class="hon">\uFDFA \uFD41</span>'], [0, 'Som i källan']].map(([k, n]) => `<button class="chip${(HAD.hon === 0 ? 0 : 1) === k ? ' on' : ''}" data-hon="${k}">${n}</button>`).join('')}</div><p class="note">Efter Profeten och följeslagarna. Orden inne i citat och koranverser får inga tillägg.</p>` +
     (HAD.style === 'saga' ? `<p class="note">Små scener med människor och platser som följer orden. Du kan byta scen för varje rad längre ner. Texten står ${S.pos === 'bottom' ? 'nertill' : 'upptill'}, det ändras under Text.</p><label class="f">Rörelseeffekter</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[[1, 'Tydliga'], [0.5, 'Lugna'], [0, 'Av']].map(([k, n]) => `<button class="chip${sagaFx() === k ? ' on' : ''}" data-fx="${k}">${n}</button>`).join('')}</div><p class="note">Studs, mjuk form, delar som kommer en efter en och ord som rör sig med rösten. Bön och koranverser är alltid lugna.</p>${window.SAGA ? `<label class="f" for="sagaTr">Byte mellan scener</label><select id="sagaTr">${Object.entries(SAGA.TR).map(([k, q]) => `<option value="${k}"${(HAD.tr || 'mjuk') === k ? ' selected' : ''}>${q[0]}</option>`).join('')}</select>` : ''}<label class="f">Människor i scenerna</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['', 'Ja'], ['nej', 'Nej']].map(([k, n]) => `<button class="chip${(HAD.folk == null ? 'auto' : HAD.folk) === k ? ' on' : ''}" data-folk="${k}">${n}</button>`).join('')}</div><p class="note">Rader som nämner Profeten ﷺ, följeslagarna eller änglarna visar aldrig människor, så att ingen misstas för dem. Auto tar bort människor i hela videon om hadithen berättar om dem.</p>` : '') +
     (hadPicto() ? `<label class="f">Figur</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['', 'Auto'], ...Object.entries(HAD_FIG).map(([k, q]) => [k, q[0]]), ['ingen', 'Ingen figur']].map(([k, n]) => `<button class="chip${(HAD.fig || '') === k ? ' on' : ''}" data-fig="${k}">${n}</button>`).join('')}</div><p class="note">Auto byter figur med scenerna efter texten. Berättar hadithen om Profeten ﷺ eller följeslagarna väljer Auto boken, så att ingen misstas för dem.</p>` : '') +
@@ -3510,6 +3511,7 @@ function hadLookDraw() {
 }
 function hadLookDone() { if (running) return; if (!TIMELINE.length) buildTimeline(); render(TIMELINE.length ? Math.max(TIMELINE[0].start + 1.8, SEEK_T) : 2, false); renderAnims(); }
 $('#hadLook').addEventListener('change', e => { if (e.target.id !== 'sagaTr') return; HAD.tr = e.target.value; sagaKeep(); if (HAD.d) { hadDraw(); if (TIMELINE.length && window.SAGA) sagaPlayTr(sagaBoard().B.find((z, i, L) => i && L[i - 1].v !== z.v)); } });
+$('#hadLook').addEventListener('change', async e => { if (e.target.id !== 'labSel') return; HAD.label = e.target.value; sagaKeep(); await ramLoad(); hadLookDone(); });
 $('#hadLook').onclick = e => { const p = e.target.closest('[data-pal]'); if (p) { HAD.pal = p.dataset.pal; if (HAD.pal === 'egen' && !HAD.own) HAD.own = ['#2a1050', '#f08a5a']; hadLookDraw(); hadLookDone(); }
   else if (e.target.closest('[data-hon]')) { HAD.hon = +e.target.closest('[data-hon]').dataset.hon; sagaKeep(); TXL.clear(); if (HAD.d) hadDraw(); else hadLookDraw(); hadLookDone(); }
   else if (e.target.closest('[data-fx]')) { HAD.fx = +e.target.closest('[data-fx]').dataset.fx; sagaKeep(); hadLookDraw(); hadLookDone(); }
@@ -3633,8 +3635,8 @@ function sagaBoard() {                                     // a row that names t
 // the words that are spoken in a row and when: this is what the main movement lands on
 function sagaWords(p, k, up) { if (!p.ar) return {}; const v = VERSES[p.vi], m = HAD.kind === 'egen' ? egMeta(k) : {}, still = !up || !!m.quiet, toks = p.ar.split(/\s+/).filter(Boolean); if (up && !m.quiet && !p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0);
   return {toks, still, wt: !still && (p.wt || []).length === toks.length ? p.wt : null, sv: v && v.no ? [] : String(p.tr || '').split(/\s+/).filter(Boolean)}; }
-const sagaKeep = () => { try { localStorage.setItem('yaqiin-saga', JSON.stringify({tr: HAD.tr, fx: HAD.fx, hon: HAD.hon})); } catch (e) {} };
-try { const q = JSON.parse(localStorage.getItem('yaqiin-saga') || '{}'); if (q.tr) HAD.tr = q.tr; if (q.fx != null) HAD.fx = q.fx; if (q.hon === 0) HAD.hon = 0; } catch (e) {}
+const sagaKeep = () => { try { localStorage.setItem('yaqiin-saga', JSON.stringify({tr: HAD.tr, fx: HAD.fx, hon: HAD.hon, label: HAD.label})); } catch (e) {} };
+try { const q = JSON.parse(localStorage.getItem('yaqiin-saga') || '{}'); if (q.tr) HAD.tr = q.tr; if (q.fx != null) HAD.fx = q.fx; if (q.hon === 0) HAD.hon = 0; if (q.label) HAD.label = q.label; } catch (e) {}
 const sagaFx = () => HAD.fx ?? 1;
 const sagaTop = () => S.pos === 'top' || S.pos !== 'bottom' && H > W;      // square and wide: the text at the bottom, clear of the faces
 function sagaPaint(x, w, h, t) {
@@ -4657,8 +4659,47 @@ function pageAt(t) { let last = null; for (const p of TIMELINE) { if (t >= p.sta
 let lastV = null;
 
 let OVL = {key: '', cv: null}; const TXL = new Map();
+// ---------- Islamic label banner for Hadith and Eget tal (ram.js), in the colours of the scene that is shown ----------
+let RAM_P = null, RAM_PAL = new Map(), RAM_B = null;
+const ramLabel = () => !!(HAD.on && HAD.d && window.RAM && HAD.label !== 'ingen'), ramLab = () => window.RAM && RAM.names[HAD.label] ? HAD.label : 'flik';
+const ramLoad = () => window.RAM || !HAD.on || HAD.label === 'ingen' ? null : RAM_P || (RAM_P = new Promise(res => { const c = document.createElement('script'); c.src = 'ram.js?v=' + APP_VER; c.onload = () => RAM.fonts().then(res); c.onerror = () => { RAM_P = null; c.remove(); res(); }; document.head.append(c); }));
+const ramGrad = q => { const c = document.createElement('canvas'); c.width = 36; c.height = 64; const x = c.getContext('2d'), v = x.createLinearGradient(0, 0, 0, 64); v.addColorStop(0, q[1]); v.addColorStop(0.5, q[2]); v.addColorStop(1, q[3]); x.fillStyle = v; x.fillRect(0, 0, 36, 64); return RAM.pal(c); };
+function ramShot(q) {                                      // the colours of one scene, read once from its own picture
+  const pl = HAD.pal ? hadPalette(HAD.pal) : null, key = [q.v, q.s, q.p !== false, pl, W, H].join(); if (RAM_PAL.has(key)) return RAM_PAL.get(key);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; SAGA.draw(c.getContext('2d'), W, H, 4, [{...q, a: 0, b: 7, a0: 0, b0: 7, cam: 0, cue: null, tr: ''}], {people: true, fx: 0, tr: 'klipp', pal: pl}); const r = RAM.pal(c); RAM_PAL.set(key, r); return r;
+}
+function ramPals(t) {                                      // [colours now, colours before, how far the change has come]
+  if (hadLive() && sagaOn()) { const B = sagaBoard().B; if (!B.length) return [ramGrad(hadPalette()), null, 1]; if (RAM_B !== B) { RAM_B = B; B.forEach(ramShot); } let i = 0; B.forEach((q, j) => { if (t >= q.a - 0.2) i = j; }); return [ramShot(B[i]), i ? ramShot(B[i - 1]) : null, Math.min(1, Math.max(0, (t - B[i].a + 0.2) / 0.9))]; }
+  const of = q => { const l = hadPalette(q), k = l.join(); if (!RAM_PAL.has(k)) RAM_PAL.set(k, ramGrad(l)); return RAM_PAL.get(k); };
+  if (hadLive()) { const L = TIMELINE.length ? hadScenes() : []; let i = 0; L.forEach((q, j) => { if (t >= q.a - 0.25) i = j; }); return L.length ? [of(L[i].pal), i ? of(L[i - 1].pal) : null, Math.min(1, Math.max(0, (t - L[i].a + 0.25) / 1.1))] : [of(), null, 1]; }
+  const base = of();
+  const v = media()[curClip], id = v && (v.currentSrc || v.src || ''); if (id && !RAM_PAL.has(id) && (v.tagName !== 'VIDEO' || v.readyState >= 2)) try { RAM_PAL.set(id, RAM.pal(v)); } catch (e) { RAM_PAL.set(id, base); }
+  return [RAM_PAL.get(id) || base, null, 1];
+}
+// The text in parts of at most two lines: they come, are read and go, until the end. Row by row, so that the translation always belongs to the Arabic.
+let RAM_PLAN = {key: ''};
+function ramPlan() {
+  const key = [versesKey, W, H, S.size, S.trSize, S.tr, S.pos, HAD.hon, HAD.style, S.bgMode, S.anim, ramLab(), TIMELINE.map(p => p.start.toFixed(2)).join()].join('|'); if (RAM_PLAN.key === key) return RAM_PLAN;
+  const u = Math.min(W, H) / 720, w = W / u, h = H / u, maxW = Math.min(w - 150, 556), eg = HAD.kind === 'egen', up = S.audioMode === 'upload' && uploadBuf, R = []; let lines = 1, wide = 0, svL = 0, svF = 27 * Math.min(1.35, +S.trSize || 1), high = 0;
+  TIMELINE.forEach((p, ti) => { const v = VERSES[p.vi], m = eg ? egMeta(v.k) : {}, hon = honPage(p), q = hon || p, W0 = q.ar.split(' '), kind = m.ty === 'q' ? 'q' : v.no ? 'sv' : 'ar', n = Math.round({ar: 42, q: 36, sv: 34}[kind] * Math.min(1.3, S.size)), P = RAM.parts(W0, kind, n, maxW), still = !up || m.quiet || v.k === 0 && !eg && hadLead() && HAD.tm && HAD.tm.quiet; let wt = null;
+    if (!still) { if (!p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0); if (p.wt.length === p.ar.split(/\s+/).length) wt = hon ? hon.a.map(i => p.wt[i]) : p.wt; }
+    const len = W0.map(x => x.length + 1), tot = len.reduce((a, b) => a + b, 0), at = i => wt && wt[i] != null ? wt[i] - 0.12 : p.start + (p.end - p.start) * len.slice(0, i).reduce((a, b) => a + b, 0) / tot, sv = v.no || S.tr === 'none' ? [] : String(q.tr || '').split(' ').filter(Boolean); P.forEach((z, i) => { lines = Math.max(lines, z.L.length); wide = Math.max(wide, z.w); high = Math.max(high, z.L.length * n * RAM.LH[kind]); });
+    if (sv.length) svL = Math.max(svL, RAM.wrap(sv, `500 ${svF}px "YHals",Inter,sans-serif`, Math.min(w - 130, 580), false).L.length);
+    P.forEach((z, i) => R.push({ti, q: z, kind, n, a: i ? Math.max(p.start, at(z.from)) : p.start, b: i < P.length - 1 ? Math.max(p.start + 0.3, at(P[i + 1].from)) : p.end, T: wt && (S.hlWord || sagaTxt()) ? wt.slice(z.from, z.from + z.L.reduce((s, l) => s + l.length, 0)) : null, sv, hon, ra: p.start, rb: p.end, from: z.from, k: v.k})); });
+  const ph = Math.round(high + 30), a = Math.max(180, Math.min(290, wide / 2 + 12)), all = ph + 17 + (svL ? svL * svF * 1.3 + 14 : 0), top = 54, low = h - 150 - all, saga = HAD.style === 'saga' && hadLive();
+  const y = saga ? sagaTop() ? top : low : hadLive() && hadPicto() ? Math.min(low, h * 0.745 - all / 2) : S.pos === 'top' ? Math.max(top, h * 0.14) : S.pos === 'bottom' ? low : Math.min(low, Math.max(top, h * (hadLive() ? 0.55 : 0.5) - all / 2));
+  return RAM_PLAN = {key, R, o: {y: Math.round(y), a: Math.round(a), ph}, sn: svF, end: TIMELINE.length ? TIMELINE[TIMELINE.length - 1].end : 0};
+}
+function ramHead() { const e = HAD.kind === 'egen' ? egHead() : {src: HAD.src}; return e.src || e.title || ''; }
+function ramPaint(t, p) {
+  if (!ramLabel() || !TIMELINE.length || p && p.hide) return; const P = ramPals(t), [c, q, k] = P, L = ramPlan(), o = {label: ramLab(), ...L.o}, h = ramHead();
+  if (q && k < 1 && q.id !== c.id) { g.drawImage(RAM.layer(W, H, o, q, h), 0, 0); g.globalAlpha = k * k * (3 - 2 * k); g.drawImage(RAM.layer(W, H, o, c, h), 0, 0); g.globalAlpha = 1; } else g.drawImage(RAM.layer(W, H, o, c, h), 0, 0);
+  if (!p) return; const ti = TIMELINE.indexOf(p), Z = L.R.filter(z => z.ti === ti), z = Z.filter(z => t >= z.a - 0.001).pop() || Z[0]; if (!z) return;
+  const hot = HAD.style === 'saga' && sagaOn() ? sagaBoard().hot[z.k] : null, map = (M, d) => hot ? new Set((M || []).map((x, i) => hot.has(x) ? i - d : -1)) : null, id = z.q.L.flat().map(x => x[1] + z.from), hz = hot ? z.hon ? map(z.hon.b, 0) : hot : null, hm = hot && z.kind === 'sv' ? new Set(z.q.L.flat().map(x => x[1]).filter((x, i) => hot.has(z.hon ? z.hon.a[id[i]] : id[i]))) : null;
+  RAM.text(g, W, H, t, L.o, P, {...z, sn: L.sn, hot: hz, hotM: hm, hl: S.hlColor || '#ffd06a', last: ti === TIMELINE.length - 1, end: L.end});
+}
 function overlayLayer(T) {
-  const key = [HAD.on ? HAD.src + hadKey() + HAD.snd + (HAD.kind === 'egen' ? JSON.stringify(egHead()) : '') : '', W, H, S.template, S.hlColor, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
+  const lab = ramLabel() && TIMELINE.length > 0, key = [HAD.on ? [HAD.label, !!window.RAM, lab].join() + HAD.src + hadKey() + HAD.snd + (HAD.kind === 'egen' ? JSON.stringify(egHead()) : '') : '', W, H, S.template, S.hlColor, S.showSurah, S.showReciter, S.reciter, S.audioMode, S.surah, S.showCredit, !!W2Q_CREDIT, S.showLogo, LOGO.complete && LOGO.naturalWidth, S.wm, fontReady].join('|');
   if (OVL.key === key) return OVL.cv;
   const cv2 = OVL.cv && OVL.cv.width === W && OVL.cv.height === H ? OVL.cv : document.createElement('canvas'); cv2.width = W; cv2.height = H;
   const g = cv2.getContext('2d'), u = Math.min(W, H) / 720; g.clearRect(0, 0, W, H);
@@ -4668,11 +4709,11 @@ function overlayLayer(T) {
   g.textAlign = 'center'; g.direction = 'rtl'; g.textBaseline = 'alphabetic';
   const topY = H * (T.bars ? 0.13 : 0.08);
   const eg = HAD.on && HAD.kind === 'egen' ? egHead() : null;                 // own words never get the name hadith; a hadith or verse among them always shows its source
-  if (eg && eg.title) { g.direction = 'ltr'; g.font = `600 ${Math.round(25 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(eg.title, W / 2, topY); g.direction = 'rtl'; }
-  if (S.showSurah || eg) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(eg ? eg.name : curSurah().name || '', W / 2, topY); }
-  if (eg && eg.src) { g.direction = 'ltr'; g.font = `500 ${Math.round(19 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.9); g.fillText(eg.src, W / 2, topY + 36 * u); g.direction = 'rtl'; }
+  if (!lab && eg && eg.title) { g.direction = 'ltr'; g.font = `600 ${Math.round(25 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(eg.title, W / 2, topY); g.direction = 'rtl'; }
+  if (!lab && (S.showSurah || eg)) { g.font = `${Math.round(34 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.hl, 0.95); g.fillText(eg ? eg.name : curSurah().name || '', W / 2, topY); }
+  if (!lab && eg && eg.src) { g.direction = 'ltr'; g.font = `500 ${Math.round(19 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.9); g.fillText(eg.src, W / 2, topY + 36 * u); g.direction = 'rtl'; }
   if (eg && eg.cred) { g.direction = 'ltr'; g.font = `400 ${Math.round(15 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.7); g.fillText(eg.cred, W / 2, H - (T.bars ? H * 0.1 : H * 0.022)); g.direction = 'rtl'; }
-  if (HAD.on && !eg && HAD.src) { g.direction = 'ltr'; g.font = `500 ${Math.round(19 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.9); g.fillText(HAD.src, W / 2, topY + 36 * u); g.direction = 'rtl'; }   // the source is always shown
+  if (!lab && HAD.on && !eg && HAD.src) { g.direction = 'ltr'; g.font = `500 ${Math.round(19 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.9); g.fillText(HAD.src, W / 2, topY + 36 * u); g.direction = 'rtl'; }   // the source is always shown
   if (HAD.on && !eg && HAD.snd === 'reader' && HAD.src) { g.direction = 'ltr'; g.font = `400 ${Math.round(15 * u)}px Inter, sans-serif`; g.fillStyle = hexA(T.tr, 0.7); g.fillText('Uppläsning: Hamad al-Duraihim', W / 2, H - (T.bars ? H * 0.1 : H * 0.022)); g.direction = 'rtl'; }
   if (S.showReciter && S.audioMode === 'online') { g.font = `${Math.round(24 * u)}px "Amiri", serif`; g.fillStyle = hexA(T.tr, 0.8); g.fillText(reciterName(S.reciter, true) || '', W / 2, topY + 40 * u); }
   const baseY = H - (T.bars ? H * 0.1 : H * 0.05);
@@ -4818,7 +4859,7 @@ function render(t, live) {
   const dimK = hadLive() ? Math.max(0, S.dim - 0.3) * 0.5 : S.bgMode === 'builtin' && S.anim === 'ljus' ? S.dim * 0.3 : S.dim;      // the lamps are the point of this one: darken it less
   g.fillStyle = T.lightBg ? hexA('#ffffff', dimK * 0.6) : `rgba(0,0,0,${dimK})`; g.fillRect(0, 0, W, H);
   if (HAD.on) HAD.cur = p && VERSES[p.vi] ? VERSES[p.vi].k : HAD.f;
-  const TA = accentT(); g.drawImage(overlayLayer(TA), 0, 0);
+  const TA = accentT(); g.drawImage(overlayLayer(TA), 0, 0); if (HAD.on && window.RAM) ramPaint(t, p);
   const u = Math.min(W, H) / 720;
   if (p) {
     const fin = ease((t - p.start) / 0.45), fout = 1 - ease((t - (p.end - 0.3)) / 0.3);
@@ -4826,7 +4867,8 @@ function render(t, live) {
     const a = Math.max(0, Math.min(fin, isLastPage ? 1 : fout));
     let hw = -1;
     if (S.hlWord) { if (!p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0); const ho = S.audioMode === 'upload' ? upHl() : 0; for (let j = 0; j < p.wt.length && p.wt[j] <= t + 0.05 - ho; j++) hw = j; }
-    if (sagaTxt()) { if (!p.hide) sagaText(t, p, TA); }
+    if (sagaTxt()) { if (!p.hide && !ramLabel()) sagaText(t, p, TA); }
+    else if (ramLabel()) { /* drawn in the panel */ }
     else if (a > 0.003 && !p.hide) { const L = textLayer(p, TA, hw); g.globalAlpha = a; g.drawImage(L.cv, 0, Math.round(L.y + (1 - fin) * 18 * u)); g.globalAlpha = 1; }
   } else if (!TIMELINE.length) {
     g.textAlign = 'center'; g.direction = 'ltr'; g.font = `${Math.round(28 * u)}px Inter, sans-serif`; g.fillStyle = T.tr;
@@ -6143,6 +6185,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Hadith och Eget tal: islamiska banderoller i scenens färger. Texten visas med högst två rader i taget. Välj banderoll under Stil.',
     'Hadith och Eget tal: ﷺ visas efter Profeten, och رضي الله عنه som ett tecken efter följeslagarna. Kan stängas av under Stil.',
     'Rättat: Förhandsvisa startar igen efter paus och när du har bytt scen, variant eller övergång.',
     'Berättelse: den viktigaste rörelsen i varje scen kommer nu när ordet sägs. Det gäller uppläsare, din egen röst och uppladdat ljud.',
