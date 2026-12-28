@@ -1834,7 +1834,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28j';
+const APP_VER = '2026-12-28k';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3718,7 +3718,8 @@ function egSay(line) {
   const w = EG_WHO[m[2]] + (m[3] ? ` (må Allah vara nöjd med ${/عنهما/.test(m[3]) ? 'dem' : /عنها/.test(m[3]) ? 'henne' : 'honom'})` : ''), e = !m[4] ? '' : /رسول/.test(m[4]) ? ' att Allahs sändebud ﷺ sa:' : /النبي/.test(m[4]) ? ' att profeten ﷺ sa:' : ' som sa:'; return m[1] ? `${EG_BOK[m[1]]} återberättar från ${w}${e}` : `Från ${w}${e}`;
 }
 const egFill = t => { let n = 0; const x = String(t).split('\n').map(l => { const [a, b] = egCut(l); if (!talAr(a) || b) return l; const v = egSay(a); if (!v) return l; n++; return a + ' | ' + v; }).join('\n'); egFill.n = n; return x; };
-if (!EG.ovd) { EG.ovd = 1; EG.parts.forEach(q => { if (q.ty === 't' && !/\|/.test(q.text)) q.text = egFill(q.text || ''); }); }      // text from before this version gets its known lines once
+// Text from before the translations gets its known lines once. After the whole app has loaded, and never in the way of it.
+setTimeout(() => { try { if (EG.ovd) return; EG.ovd = 1; let n = 0; EG.parts.forEach(q => { if (q.ty === 't' && !/\|/.test(q.text || '')) { q.text = egFill(q.text || ''); n += egFill.n; } }); if (n && HAD.kind === 'egen') { egShow(); egChanged(); } egSave(); } catch (e) { dlog('ovd failed', String(e)); } }, 0);
 let EG_HIT = null;                                         // the hadith that was found in Swedish, waiting for his yes
 // Swedish pages to compare with. They are only opened, never copied by the app: the texts belong to those who wrote them.
 const EG_DULL = /^(allah|allahs|profeten|sändebud|söker|skydd|honom|henne|varje|ofta|brukade|vara|nöjd|återberättar|från|hade|skulle|eller|inte|detta|denna)$/i;
@@ -6273,6 +6274,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Rättat: appen startade inte om du hade sparad text i Eget tal.',
     'Eget tal: Sök svensk översättning letar hos HadeethEnc och ger dig islam.nu och darulhadith.com om den inte finns där. Appen hittar hadithboken själv och visar den som källa i videon.',
     'Eget tal: översättningen visas nu under arabiskan. Varje arabisk rad har ett eget fält, och appen kan söka den färdiga svenska översättningen hos HadeethEnc.',
     'Eget tal: Skriv ut talet hör själv om du talar arabiska, svenska eller engelska och fastnar inte längre i samma ord. Arabiska ord jämförs med al-Bukhari och Muslim, felhörda ord rättas och du ser vad som ändrats.',
