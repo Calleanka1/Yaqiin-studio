@@ -38,6 +38,19 @@ function align(W, h) {                                      // heard words along
   let j = 0; for (let q = 1; q <= m; q++) if (C[n][q] < C[n][j]) j = q; const G = []; let cost = C[n][j]; for (let i = n; i > 0;) { const b = B[i][j]; if (!b) break; i -= b[0]; j -= b[1]; if (b[2] != null) G.unshift({i, n: b[0], w: S.slice(j, j + b[1]), r: b[2]}); }
   return {G, cost, hit: G.reduce((x, g) => x + (g.r < 0.01 ? g.n : 0), 0), own: G.reduce((x, g) => x + (g.r < 0.01 && !PLAIN.has(nrm(g.w.join(''))) ? 1 : 0), 0), h};
 }
+// ---- verses that are recited in the middle of a talk are written exactly as they stand in the Quran (Tanzil, kallor/koran.json) ----
+let KO = null; async function koran() {
+  if (KO) return KO; const r = await fetch('kallor/koran.json'); if (!r.ok) throw new Error('koran ' + r.status); const T = [], ix = new Map();
+  (await r.json()).forEach(([s, a, t]) => { let w = t.split(/\s+/).filter(q => nrm(q)); if (a === 1 && s !== 1 && s !== 9) w = w.slice(4); w.forEach((q, i) => T.push({q, k: nrm(q), s, a, i})); });
+  for (let i = 0; i + 1 < T.length; i++) { if (T[i + 1].s !== T[i].s) continue; const k = T[i].k + ' ' + T[i + 1].k, L = ix.get(k); if (L) L.push(i); else ix.set(k, [i]); } return KO = {T, ix}; }
+async function verses(W, fix) {                            // → [{ref, words}], W changed in place; a word of a verse gets q: its number
+  const {T, ix} = await koran(), H = W.map(q => nrm(q.w)), n = W.length, out = [], like = (a, b) => a === b || a.length > 2 && b.length > 2 && ed(a, b) <= 2 && ed(a, b) / Math.max(a.length, b.length) <= 0.4; let i = 0;
+  while (i < n - 1) { let best = null; for (const p of (ix.get(H[i] + ' ' + H[i + 1]) || []).slice(0, 400)) {
+      let a = i, b = i + 2, x = p, y = p + 2, hit = 2; const s = T[p].s; while (b < n && y < T.length && T[y].s === s && like(H[b], T[y].k) && !(H[b] !== T[y].k && b + 1 < n && !(y + 1 < T.length && like(H[b + 1], T[y + 1].k)))) { if (H[b] === T[y].k) hit++; b++; y++; }
+      while (a > 0 && W[a - 1].q == null && x > 0 && T[x - 1].s === s && like(H[a - 1], T[x - 1].k) && !(H[a - 1] !== T[x - 1].k && !(a > 1 && x > 1 && like(H[a - 2], T[x - 2].k)))) { a--; x--; if (H[a] === T[x].k) hit++; }
+      if (!best || hit > best.hit || hit === best.hit && b - a > best.b - best.a) best = {a, b, x, y, hit}; }
+    if (best && best.b - best.a >= 4 && best.hit >= Math.max(4, (best.b - best.a) * 0.6) && T.slice(best.x, best.y).map(q => q.k).join('').length >= 15) { const no = out.length, t0 = T[best.x], t1 = T[best.y - 1]; for (let j = best.a; j < best.b; j++) { const t = T[best.x + j - best.a], old = W[j].w; if (H[j] !== t.k) fix.push([old.replace(/[،؛,.:؟?!]+$/, ''), t.q]); W[j].w = t.q; W[j].q = no; } out.push({ref: t0.s + ':' + t0.a + (t1.a !== t0.a ? '–' + t1.a : ''), words: T.slice(best.x, best.y).map(q => q.k)}); i = best.b; } else i++; }
+  return out; }
 // W: [{w, s, e}] is changed in place. Returns {src, url, fix: [[heard, written]]}
 async function run(W) {
   const fix = []; phrases(W, fix); let src = '', url = '', off = false;
@@ -46,7 +59,8 @@ async function run(W) {
     R.sort((a, b) => b[0] - a[0] || a[1].k.length - b[1].k.length); const A = R.slice(0, 8).map(q => align(W, q[1])).sort((a, b) => a.cost - b.cost), q = A[0];
     if (q && q.own >= 4 && q.hit >= Math.max(5, W.length * 0.45)) { const ok = q.G.map((g, k) => g.r < 0.01 || (g.n === g.w.length ? g.w.every((w, z) => near([W[g.i + z].w], [w])) : near(W.slice(g.i, g.i + g.n).map(x => x.w), g.w)) && [k - 3, k - 2, k - 1, k + 1, k + 2, k + 3].filter(z => q.G[z] && q.G[z].r < 0.01 && Math.abs(q.G[z].i - g.i) < 5).length >= 2); for (let k = q.G.length - 1; k >= 0; k--) if (ok[k]) put(W, q.G[k].i, q.G[k].n, q.G[k].w.map(w => w.replace(/رضى/, 'رضي')), fix); src = q.h.n + ' ' + q.h.no; url = 'https://sunnah.com/' + q.h.u + ':' + q.h.no; } }
   catch (e) { off = true; }
-  return {src, url, fix, off};
+  let kor = []; if (!src) try { kor = await verses(W, fix); } catch (e) {}
+  return {src, url, fix, off, kor};
 }
 // Which of the books has this hadith? Nothing is changed. → ['Sahih al-Bukhari', 'Sahih Muslim'], one of them or none: most of the words must stand there, in the same order
 async function where(text) {

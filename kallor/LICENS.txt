@@ -1,2 +1,5 @@
 Texterna kommer från https://github.com/fawazahmed0/hadith-api (The Unlicense, public domain).
 Vokaltecken är borttagna. Används bara för att jämföra ord som appen har hört.
+
+koran.json: Tanzil Quran Text (Simple), hämtad via api.alquran.cloud. Copyright (C) Tanzil Project, https://tanzil.net
+Texten är oförändrad. Den får kopieras ordagrant men inte ändras. Används för att skriva verser som appen har hört rätt.
