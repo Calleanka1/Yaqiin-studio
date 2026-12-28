@@ -60,5 +60,6 @@ function loop(b) { const n = b.length, f = Math.min(Math.floor(b.sampleRate * 1.
 const db = () => new Promise((ok, no) => { const r = indexedDB.open('yaqiin-ljud', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const save = async (k, v) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('f', 'readwrite'); t.objectStore('f').put(v, k); t.oncomplete = () => { d.close(); ok(); }; t.onerror = () => no(t.error); }); };
 const read = async k => { const d = await db(); return new Promise((ok, no) => { const q = d.transaction('f').objectStore('f').get(k); q.onsuccess = () => { d.close(); ok(q.result); }; q.onerror = () => no(q.error); }); };
-return {NAMES, SEC, make, plan, get, HEAR, STEPS, tone, choir, loop, save, read};
+const del = async k => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('f', 'readwrite'); t.objectStore('f').delete(k); t.oncomplete = () => { d.close(); ok(); }; t.onerror = () => no(t.error); }); };
+return {NAMES, SEC, make, plan, get, HEAR, STEPS, tone, choir, loop, save, read, del};
 })();
