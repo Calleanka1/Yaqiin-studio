@@ -1,6 +1,7 @@
 // Yaqiin Studio – writes down your own speech in the background (free, on the phone; nothing is sent anywhere). It only listens, it never makes a voice.
 import * as T from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 T.env.allowLocalModels = false;
+if (self.crossOriginIsolated && typeof SharedArrayBuffer === 'function') try { T.env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)); } catch (e) {}      // several cores, where the phone allows it
 // Moroccan Darija: the model lies with the app, in parts of 45 MB that are put together again here
 const DAR = {'onnx/encoder_model_quantized.onnx': [2, 92214341], 'onnx/decoder_model_merged_quantized.onnx': [4, 155040675]}, net = self.fetch.bind(self);
 self.fetch = async (u, o) => {
