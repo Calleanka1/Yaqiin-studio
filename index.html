@@ -1834,7 +1834,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28f';
+const APP_VER = '2026-12-28g';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3354,7 +3354,7 @@ const HAD_FIG = {bak: ['Bakifrån', 'rygg', 68, 188, 0, 1], sida: ['Från sidan'
 // If the rows shown tell about the Prophet, a companion or another prophet, the figure could be taken for them: then there is a light instead, unless the user chooses the man.
 function hadTells() { if (!HAD.d) return false; if (HAD.kind === 'egen') return hadRows().some(hadTellsRow); return hadTellsT(hadRows().slice(HAD.f, HAD.t + 1).filter((q, i, L) => L.length < 2 || !hadIntro(q)).map(q => q.b.join(' ')).join(' ')); }
 const hadIntro = q => !!(HAD.d && HAD.d.na && HAD.kind !== 'egen' && q.x + q.a.length <= HAD.d.na);      // only the narrator is named: never a person in that scene, whatever the rest shows
-const hadTellsRow = q => hadTellsT(q.b.join(' ')) || /ﷺ|\bprophet|messenger of|companion|angel/i.test(q.b.join(' ')) || /النبي|رسول|الصحاب|صحابي|جبريل|الملايكه|الملائك|ابو بكر|عمر بن|عثمان بن|علي بن|عايش|عائش|موسى|عيسى|ابراهيم|يوسف|يونس|ايوب|نوح|محمد|ﷺ/.test(q.a.join(' ').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا'));
+const hadTellsRow = q => hadTellsT(q.b.join(' ')) || /ﷺ|\bprophet|messenger of|companion|angel/i.test(q.b.join(' ')) || /رضي الله|رضي لله|النبي|رسول|الصحاب|صحابي|جبريل|الملايكه|الملائك|ابو بكر|عمر بن|عثمان بن|علي بن|عايش|عائش|موسى|عيسى|ابراهيم|يوسف|يونس|ايوب|نوح|محمد|ﷺ/.test(q.a.join(' ').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا'));
 function hadTellsT(t) { return /profet|sändebud|följeslag|gabriel|ängel|änglar|(^|[^\p{L}])(abu|umar|uthman|bakr|bilal|aishah|jesus|moses|musa|abraham|adam|muhammed|hans hustru)(?![\p{L}])/iu.test(t); }
 // Auto: the figure changes with the scene and suits its picture. Never a man where he could be taken for the Prophet or a companion.
 const HAD_FIGP = {bok: 'bok rehal rulle penna lampa minbar p_laser p_lar p_khutba', bak: 'moske minaret mihrab matta kaba p_salat p_jamaat p_moske p_adhan p_tvag', sida: 'dua tasbih hjarta tarar dadlar medicin p_dua p_tasbih p_fasta p_sjuk', liten: 'berg stig vag fotspar kompass bro trad moln floder hav himmel stjarna mane sol regn vind blixt p_vag p_resa'};
@@ -3691,7 +3691,17 @@ function egLines(text) {
     egChunk(hadWords(ar || sv), ar ? 9 : 14).forEach(w => out.push(ar ? {A: w, B: []} : {A: w, B: w, no: 1})); });
   return out;
 }
-function egChunk(w, max) { if (w.length <= max) return w.length ? [w] : []; let best = -1, bs = 1e9; for (let i = 3; i <= w.length - 3; i++) { const s = Math.abs(i - w.length / 2) - (/[.!?؟…]["”»)]?$/.test(w[i - 1]) ? 6 : /[,;:،؛–-]$/.test(w[i - 1]) ? 4 : 0) - (/^(och|men|för|att|så|när|som|eftersom|and|but|because)$/i.test(w[i]) ? 2 : 0); if (s < bs) { bs = s; best = i; } } return [...egChunk(w.slice(0, best), max), ...egChunk(w.slice(best), max)]; }
+// a line → rows. Never cut inside صلى الله عليه وسلم, رضي الله عنه, a name (أنس بن مالك) or رسول الله
+function egWhole(w) {                                      // the places where a cut is not allowed: number of the word that must follow the one before
+  const s = w.join(' '), at = [], no = new Set(), A = w.map(x => plainAr(x).replace(/[أإآ]/g, 'ا')); let n = 0; w.forEach(x => { at.push(n); n += x.length + 1; }); honFind(s, false).forEach(([a, b]) => at.forEach((p, i) => { if (p > a - 2 && p < b) no.add(i); }));
+  A.forEach((x, i) => { if (i && (/^(?:بن|بنت|ابن)$/.test(x) || /^(?:[وفبلك]?(?:رسول|بن|بنت|ابن|ابو|ابي|ابا|ام|عبد|يا|عن|من|في|على|الى|ان|لا|ما|كل|كلما))$/.test(A[i - 1]) && !/[،.:؛]$/.test(w[i - 1]) || /^(?:bin|ibn|bint)$/i.test(x) || /^(?:bin|ibn|bint|abu|umm|allahs)$/i.test(w[i - 1]))) no.add(i); }); return no;
+}
+function egChunk(w, max, no = egWhole(w), o = 0) {
+  if (!w.length) return []; const len = w.length - w.filter((_, i) => i && no.has(o + i) && honInner(w, i)).length; if (len <= max) return [w]; let best = -1, bs = 1e9;
+  for (let i = 2; i <= w.length - 2; i++) { if (no.has(o + i)) continue; const s = Math.abs(i - w.length / 2) - (/[.!?؟…:]["”»)]?$/.test(w[i - 1]) ? 6 : /[,;،؛–-]$/.test(w[i - 1]) ? 4 : 0) - (/^(och|men|för|att|så|när|som|eftersom|and|but|because)$/i.test(w[i]) ? 2 : 0); if (s < bs) { bs = s; best = i; } }
+  return best < 0 ? [w] : [...egChunk(w.slice(0, best), max, no, o), ...egChunk(w.slice(best), max, no, o + best)];
+}
+const honInner = (w, i) => { const f = plainAr(w.slice(Math.max(0, i - 4), i + 4).join(' ')); return /^(?:الله|عليه|وسلم|عنه|عنها|عنهما|عنهم)[،.:؛]?$/.test(plainAr(w[i])) && /صلى الله عليه وسلم|رضي الله عنه/.test(f); };
 function egBuild(keepTimes) {                              // parts → the same rows and words the hadith mode works with
   const old = HAD.d && HAD.kind === 'egen' ? HAD.d.sig : '', R = [], A = [], B = [], ca = [], cb = [], push = (a, b, m) => { ca.push(A.length); cb.push(B.length); A.push(...a); B.push(...b); R.push(m); };
   EG.parts.forEach((q, i) => { if (q.ty === 't') return egLines(q.text).forEach(l => push(l.A, l.B, {ty: 't', no: l.no, i}));
@@ -4660,7 +4670,7 @@ let lastV = null;
 
 let OVL = {key: '', cv: null}; const TXL = new Map();
 // ---------- Islamic label banner for Hadith and Eget tal (ram.js), in the colours of the scene that is shown ----------
-let RAM_P = null, RAM_PAL = new Map(), RAM_B = null;
+let RAM_P = null, RAM_PAL = new Map();
 const ramLabel = () => !!(HAD.on && HAD.d && window.RAM && HAD.label !== 'ingen'), ramLab = () => window.RAM && RAM.names[HAD.label] ? HAD.label : 'flik';
 const ramLoad = () => window.RAM || !HAD.on || HAD.label === 'ingen' ? null : RAM_P || (RAM_P = new Promise(res => { const c = document.createElement('script'); c.src = 'ram.js?v=' + APP_VER; c.onload = () => RAM.fonts().then(res); c.onerror = () => { RAM_P = null; c.remove(); res(); }; document.head.append(c); }));
 const ramGrad = q => { const c = document.createElement('canvas'); c.width = 36; c.height = 64; const x = c.getContext('2d'), v = x.createLinearGradient(0, 0, 0, 64); v.addColorStop(0, q[1]); v.addColorStop(0.5, q[2]); v.addColorStop(1, q[3]); x.fillStyle = v; x.fillRect(0, 0, 36, 64); return RAM.pal(c); };
@@ -4669,7 +4679,7 @@ function ramShot(q) {                                      // the colours of one
   const c = document.createElement('canvas'); c.width = W; c.height = H; SAGA.draw(c.getContext('2d'), W, H, 4, [{...q, a: 0, b: 7, a0: 0, b0: 7, cam: 0, cue: null, tr: ''}], {people: true, fx: 0, tr: 'klipp', pal: pl}); const r = RAM.pal(c); RAM_PAL.set(key, r); return r;
 }
 function ramPals(t) {                                      // [colours now, colours before, how far the change has come]
-  if (hadLive() && sagaOn()) { const B = sagaBoard().B; if (!B.length) return [ramGrad(hadPalette()), null, 1]; if (RAM_B !== B) { RAM_B = B; B.forEach(ramShot); } let i = 0; B.forEach((q, j) => { if (t >= q.a - 0.2) i = j; }); return [ramShot(B[i]), i ? ramShot(B[i - 1]) : null, Math.min(1, Math.max(0, (t - B[i].a + 0.2) / 0.9))]; }
+  if (hadLive() && sagaOn()) { const B = sagaBoard().B; if (!B.length) return [ramGrad(hadPalette()), null, 1]; let i = 0; B.forEach((q, j) => { if (t >= q.a - 0.2) i = j; }); const nx = B[i + 1]; if (nx && t > (B[i].a + B[i].b) / 2) ramShot(nx); return [ramShot(B[i]), i ? ramShot(B[i - 1]) : null, Math.min(1, Math.max(0, (t - B[i].a + 0.2) / 0.9))]; }
   const of = q => { const l = hadPalette(q), k = l.join(); if (!RAM_PAL.has(k)) RAM_PAL.set(k, ramGrad(l)); return RAM_PAL.get(k); };
   if (hadLive()) { const L = TIMELINE.length ? hadScenes() : []; let i = 0; L.forEach((q, j) => { if (t >= q.a - 0.25) i = j; }); return L.length ? [of(L[i].pal), i ? of(L[i - 1].pal) : null, Math.min(1, Math.max(0, (t - L[i].a + 0.25) / 1.1))] : [of(), null, 1]; }
   const base = of();
@@ -6185,6 +6195,8 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Berättelse: scenerna följer nu orden. 40 nya scener, till exempel lättja, snålhet, feghet, oro, skuld och förtryck, och varje ord får sin scen när det sägs. Fungerar på arabiska, svenska och engelska.',
+    'Eget tal: ﷺ och namn delas inte längre mellan två rader.',
     'Hadith och Eget tal: islamiska banderoller i scenens färger. Texten visas med högst två rader i taget. Välj banderoll under Stil.',
     'Hadith och Eget tal: ﷺ visas efter Profeten, och رضي الله عنه som ett tecken efter följeslagarna. Kan stängas av under Stil.',
     'Rättat: Förhandsvisa startar igen efter paus och när du har bytt scen, variant eller övergång.',
