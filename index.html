@@ -1833,7 +1833,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28c';
+const APP_VER = '2026-12-28d';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3414,7 +3414,7 @@ function hadLookDraw() {
     [['', 'Växlar', auto], ...Object.entries(HAD_PAL).map(([k, p]) => [k, p[0], g3(p)]), ['egen', 'Egen gradient', `linear-gradient(${own[0]},${own[1]})`]].map(([k, n, c]) => `<button data-pal="${k}" class="${(HAD.pal || '') === k ? 'on' : ''}"><i style="background:${c}"></i>${esc(n)}</button>`).join('') + `</div>` +
     (HAD.pal === 'egen' ? `<div class="hadown">Upptill <input type="color" data-own="0" value="${own[0]}"> Vid horisonten <input type="color" data-own="1" value="${own[1]}"></div>` : '') +
     `<label class="f">Stil</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['', 'Piktogram'], ['saga', 'Berättelse'], ['stor', 'Stora bilder']].map(([k, n]) => `<button class="chip${(HAD.style || '') === k ? ' on' : ''}" data-st="${k}">${n}</button>`).join('')}</div>` +
-    (HAD.style === 'saga' ? `<p class="note">Små scener med människor och platser som följer orden. Du kan byta scen för varje rad längre ner. Texten står ${S.pos === 'bottom' ? 'nertill' : 'upptill'}, det ändras under Text.</p><label class="f">Rörelseeffekter</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[[1, 'Tydliga'], [0.5, 'Lugna'], [0, 'Av']].map(([k, n]) => `<button class="chip${sagaFx() === k ? ' on' : ''}" data-fx="${k}">${n}</button>`).join('')}</div><p class="note">Studs, mjuk form, delar som kommer en efter en och ord som rör sig med rösten. Bön och koranverser är alltid lugna.</p>${window.SAGA ? `<label class="f" for="sagaTr">Byte mellan scener</label><select id="sagaTr">${Object.entries(SAGA.TR).map(([k, q]) => `<option value="${k}"${(HAD.tr || 'mjuk') === k ? ' selected' : ''}>${q[0]}</option>`).join('')}</select>` : ''}<label class="f">Människor i scenerna</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['', 'Ja'], ['nej', 'Nej']].map(([k, n]) => `<button class="chip${(HAD.folk == null ? 'auto' : HAD.folk) === k ? ' on' : ''}" data-folk="${k}">${n}</button>`).join('')}</div><p class="note">Auto visar inga människor när texten berättar om Profeten ﷺ, följeslagarna eller änglarna, så att ingen misstas för dem.</p>` : '') +
+    (HAD.style === 'saga' ? `<p class="note">Små scener med människor och platser som följer orden. Du kan byta scen för varje rad längre ner. Texten står ${S.pos === 'bottom' ? 'nertill' : 'upptill'}, det ändras under Text.</p><label class="f">Rörelseeffekter</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[[1, 'Tydliga'], [0.5, 'Lugna'], [0, 'Av']].map(([k, n]) => `<button class="chip${sagaFx() === k ? ' on' : ''}" data-fx="${k}">${n}</button>`).join('')}</div><p class="note">Studs, mjuk form, delar som kommer en efter en och ord som rör sig med rösten. Bön och koranverser är alltid lugna.</p>${window.SAGA ? `<label class="f" for="sagaTr">Byte mellan scener</label><select id="sagaTr">${Object.entries(SAGA.TR).map(([k, q]) => `<option value="${k}"${(HAD.tr || 'mjuk') === k ? ' selected' : ''}>${q[0]}</option>`).join('')}</select>` : ''}<label class="f">Människor i scenerna</label><div class="chips seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['', 'Ja'], ['nej', 'Nej']].map(([k, n]) => `<button class="chip${(HAD.folk == null ? 'auto' : HAD.folk) === k ? ' on' : ''}" data-folk="${k}">${n}</button>`).join('')}</div><p class="note">Rader som nämner Profeten ﷺ, följeslagarna eller änglarna visar aldrig människor, så att ingen misstas för dem. Auto tar bort människor i hela videon om hadithen berättar om dem.</p>` : '') +
     (hadPicto() ? `<label class="f">Figur</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['', 'Auto'], ...Object.entries(HAD_FIG).map(([k, q]) => [k, q[0]]), ['ingen', 'Ingen figur']].map(([k, n]) => `<button class="chip${(HAD.fig || '') === k ? ' on' : ''}" data-fig="${k}">${n}</button>`).join('')}</div><p class="note">Auto byter figur med scenerna efter texten. Berättar hadithen om Profeten ﷺ eller följeslagarna väljer Auto boken, så att ingen misstas för dem.</p>` : '') +
     (hadPicto() ? `<label class="f">Människor i piktogrammen</label><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="chip${hadPeople() ? ' on' : ''}" data-folk="">Ja</button><button class="chip${hadPeople() ? '' : ' on'}" data-folk="nej">Nej, bara föremål</button></div><label class="f" for="hadMove">Rörelse</label><select id="hadMove"><option value="">Olika för varje hadith</option>${Object.entries(HAD_MOVES).map(([k, n]) => `<option value="${k}"${HAD.move === k ? ' selected' : ''}>${n}</option>`).join('')}</select>` : '') +
     (HAD.style === 'saga' ? '' : `<label class="f" for="hadLand">Scener</label><select id="hadLand"><option value="">Växlar automatiskt</option>${Object.entries(HAD_LAND).map(([k, n]) => `<option value="${k}"${HAD.land === k ? ' selected' : ''}>Bara ${esc(n.toLowerCase())}</option>`).join('')}</select>`) +
@@ -3535,10 +3535,10 @@ const SAGA_OWN = {4195: {31: 'bro_b', 37: 'skuld', 43: 'bro_h'}, 4196: {14: 'mat
   5907: {14: 'koran', 17: 'himmel', 23: 'oken'}, 5798: {15: 'mat', 21: 'tak', 25: 'mat'}, 3701: {17: 'borda', 23: 'sjuk', 29: 'fonster', 35: 'strand'}, 3706: {15: 'salam', 20: 'sjuk', 22: 'moske', 24: 'mat', 26: 'ord', 28: 'tak'}, 3591: {15: 'salat', 17: 'jamaat', 20: 'mat', 23: 'strand'}};
 function sagaScene(x) { if (HAD.scn && HAD.scn[x]) return HAD.scn[x]; const q = SAGA_OWN[HAD.id]; return HAD.kind !== 'egen' && !HAD.v && q ? q[x] : ''; }
 let SAGA_B = {key: ''};
-function sagaBoard() {
+function sagaBoard() {                                     // a row that names the Prophet, a companion or an angel never shows a person, whatever is chosen
   const key = [HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t, HAD.v, HAD.folk, JSON.stringify([HAD.scn || {}, HAD.trs || {}]), versesKey, TOTAL].join('|'); if (SAGA_B.key === key && SAGA_B.tl === TIMELINE) return SAGA_B;
   const R = hadRows(), all = hadPeople(), eg = HAD.kind === 'egen', up = S.audioMode === 'upload' && uploadBuf, T = TIMELINE.length ? TIMELINE.map(p => [VERSES[p.vi].k, p]) : [[HAD.f, {start: 0, end: 7}]], hot = {};
-  const rows = T.map(([k, p], i) => { const q = R[k], sc = hadScore(q.b.join(' ')), n = T[i + 1]; hot[k] = new Set(sc.slice(0, 2).map(z => z[3])); return {a: i ? p.start : 0, b: n ? n[1].start : Math.max(p.end, TOTAL), text: (q.b.length ? q.b : q.a).join(' '), pics: sc.filter(z => z[1] >= 0.9), own: sagaScene(q.x), tr: (HAD.trs || {})[q.x] || '', ...sagaWords(p, k, up), ppl: eg && HAD.folk == null ? !hadTellsRow(q) : HAD.folk == null && hadIntro(q) ? false : all}; });
+  const rows = T.map(([k, p], i) => { const q = R[k], sc = hadScore(q.b.join(' ')), n = T[i + 1]; hot[k] = new Set(sc.slice(0, 2).map(z => z[3])); return {a: i ? p.start : 0, b: n ? n[1].start : Math.max(p.end, TOTAL), text: (q.b.length ? q.b : q.a).join(' '), pics: sc.filter(z => z[1] >= 0.9), own: sagaScene(q.x), tr: (HAD.trs || {})[q.x] || '', ...sagaWords(p, k, up), ppl: HAD.folk === 'nej' || hadIntro(q) || hadTellsRow(q) ? false : eg && HAD.folk == null ? true : all}; });
   SAGA_B = {key, tl: TIMELINE, hot, B: SAGA.board(rows, {people: eg && HAD.folk == null ? true : all, seed: (HAD.id % 9973) + (HAD.v || 0) * 17})}; return SAGA_B;
 }
 // the words that are spoken in a row and when: this is what the main movement lands on
@@ -5347,7 +5347,7 @@ async function run(record) {
   if (record && HAD.on && !HAD.ok) { showTab('t1'); toast('Läs raderna och tryck "Jag har kontrollerat texten" först.', 6000); const o = $('#hadOk'); o && o.scrollIntoView({block: 'center'}); return; }
   if (starting) return;                 // a second tap while it is still getting ready would start a second, competing playback
   starting = true;
-  try { await run2(record); } finally { starting = false; }
+  try { await run2(record); } catch (e) { status(''); dlog('run failed', String(e && e.stack || e)); toast('Kunde inte starta uppspelningen. Försök igen.', 5000); } finally { starting = false; }
 }
 async function run2(record) {
   try { await prepare(); } catch (e) { status(''); toast(e.message || String(e), 6000); return; }
@@ -5355,7 +5355,7 @@ async function run2(record) {
   // Before, only the first clips were readied, so a start later in the video showed the dark background until that clip loaded.
   xrShow(); const E = xrB(); let O = xrA();
   if (!record && SEEK_T > O + 0.2 && SEEK_T < E - 0.8) O = SEEK_T;
-  const startMedia = () => { const M = media(); if (!M.length) return [];
+  const startMedia = () => { const M = media(); if (!M.length) return {i: 0, list: []};      // the built-in background has no clips to wait for
     const dur = Math.max(0.3, +S.transDur || 0.8), q = (S.transPause !== false ? pageAt(O + dur * 0.85) : null) || pageAt(O);
     const i = ((q ? (S.clipEvery === 'verse' ? q.vi : q.idx) : 0) % M.length + M.length) % M.length;
     return {i, list: [...new Set([M[i], M[(i + 1) % M.length]])]}; };
@@ -5397,6 +5397,7 @@ async function run2(record) {
   let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
   // the cover and the recorder are started first, and only then the clock: before, the sound was already playing
   // while the cover was being made, so the recording and the sound were out of step
+  let coverFrame = null;
   if (S.coverInVideo) { try { coverFrame = await coverForVideo(); } catch (e) { coverFrame = null; } }
   if (rec) { rec.start(500); await new Promise(r => setTimeout(r, 250)); }
   const t0 = c.currentTime + 0.15;
@@ -5410,7 +5411,7 @@ async function run2(record) {
   if (fout > 0) { fade.gain.setValueAtTime(1, t0 + sndEnd - O - fout); fade.gain.linearRampToValueAtTime(0.0001, t0 + sndEnd - O); }
   const srcs = schedule(c, fade, t0, O);
   if (record && (O > 0.05 || E < TOTAL - 0.05)) toast(`Exporterar bara den valda delen, ${Math.round(E - O)} s.`, 4000);
-  let coverFrame = null; const COVER_T = 0.3;          // optional: the cover as the first frame of the video
+  const COVER_T = 0.3;          // optional: the cover as the first frame of the video
   const drawCoverFrame = () => { const k = Math.max(W / coverFrame.width, H / coverFrame.height), dw = coverFrame.width * k, dh = coverFrame.height * k;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.drawImage(coverFrame, (W - dw) / 2, (H - dh) / 2, dw, dh); };
   if (coverFrame) drawCoverFrame();
@@ -6051,6 +6052,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Rättat: Förhandsvisa startar igen efter paus och när du har bytt scen, variant eller övergång.',
     'Berättelse: den viktigaste rörelsen i varje scen kommer nu när ordet sägs. Det gäller uppläsare, din egen röst och uppladdat ljud.',
     'Berättelse: nya rörelser som grund i varje scen. Studs, mjuk form, delar som kommer en efter en och ord som rör sig med rösten. Välj Tydliga, Lugna eller Av under Stil.',
     'Berättelse: välj hur scenerna byts under Stil → Byte mellan scener. Du kan också välja en egen övergång till varje rad. Stjärnan är nu en islamisk åttauddig stjärna.',
