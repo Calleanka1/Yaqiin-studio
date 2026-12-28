@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Lyssnar</title>
+<script>
+// A small room of its own for the listening: isolated by sw.js, so that it may use several cores. The app itself is not touched by that.
+let W = null; const say = m => parent.postMessage({tal: m}, location.origin);
+addEventListener('message', ({data: d, origin}) => { if (origin !== location.origin || !d || !d.tal) return;
+  if (!W) { W = new Worker('tal-worker.js?iso=1&v=' + encodeURIComponent(d.v), {type: 'module'}); W.onmessage = e => say(e.data); W.onerror = e => { W = null; say({error: 'arbetare ' + (e.message || 'fel'), iso: 1}); }; }
+  W.postMessage(d.tal, [d.tal.audio.buffer]); });
+say({redo: self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function'});
+</script>
