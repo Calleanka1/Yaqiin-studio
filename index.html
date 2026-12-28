@@ -1835,7 +1835,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28v';
+const APP_VER = '2026-12-28w';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3880,7 +3880,7 @@ async function egNy() { if (egHear.busy) return toast('Appen lyssnar fortfarande
 async function egFile(f) { if (egHear.busy) return toast('Appen lyssnar fortfarande på förra ljudet. Vänta tills det är klart.', 5000); let nytt; try { nytt = await decode(await f.arrayBuffer()); } catch (e) { return toast('Kunde inte läsa ljudfilen. Prova mp3 eller m4a.'); }
   // the old text came from the old sound: away with it. A text he has written himself is only taken away when he says so.
   if (EG.parts.some(q => q.ty !== 't' || (q.text || '').trim()) && (EG.kol || await egFraga('Är det en ny video?', 'Det finns redan en text som du har skrivit själv.', 'Ny video: rensa allt gammalt', 'Samma video: behåll min text'))) egTom();
-  HAD.fbuf = nytt; HAD.snd = 'file'; uploadBuf = HAD.fbuf; HAD.fname = UP_FILE = 'eg|' + f.name + '|' + f.size; UP_SYNC = null; S.audioMode = 'upload'; setupTrim(); AUDIO = []; egShow(); hadAud(); toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).');
+  PAG.spara(f); HAD.fbuf = nytt; HAD.snd = 'file'; uploadBuf = HAD.fbuf; HAD.fname = UP_FILE = 'eg|' + f.name + '|' + f.size; UP_SYNC = null; S.audioMode = 'upload'; setupTrim(); AUDIO = []; egShow(); hadAud(); toast('Ljudfilen är inläst (' + uploadBuf.duration.toFixed(1) + ' s).');
   // the app goes on by itself: it writes down the talk and makes the scenes. Only a text of his own is never replaced without a question.
   if (!EG.parts.some(q => q.ty !== 't' || (q.text || '').trim())) { egTab(); return egHear(); }
   if (HAD.d) await syncOnce(false); else { buildTimeline(); draw0(); } }
@@ -3986,12 +3986,24 @@ function egWhisper1(rum, audio, opts, model, say) {
 const DARIJA = /^[وف]?(?:ديال\S*|دياله?ا?|بزاف|واش|راه|راني|راك|راها|راهم|هاد|هادشي|هادي|هادو|داكشي|كاينه?|كاينين|ماكاينش|مكاينش|ماشي|شنو|شنا|فاش|علاش|كيفاش|غادي|حيت|دابا|بغيت|كنقول|كيقول|تيقول|كيدير|كندير|كنا?ت?\S{3,}و|خاصنا|خاصك|باش|ملي|حنا|نتوما|هوما|بحال|شويه)$/;
 const darijaIn = W => { const n = W.filter(w => DARIJA.test(arNorm(w.w).replace(/[^ء-ي]/g, ''))).length; return n >= 2 && n / W.length > 0.05; };
 // which Arabic is it? The phone cannot tell Darija from other Arabic, so he answers with one tap
-function egVilken(hd, hs) { return new Promise(ok => { const d = document.createElement('dialog'), mb = h => h ? '' : ' <small style="opacity:.75">(hämtar 250 MB första gången)</small>'; d.innerHTML = `<h3 style="margin:0 0 6px">Vilken arabiska är det?</h3><p class="note" style="margin:0 0 12px">Talet är svårt att höra. Välj språk, så lyssnar appen en gång till med rätt modell. Det är gratis, men använd helst wifi första gången.</p><div style="display:grid;gap:8px"><button class="btn" data-v="dar">Marockansk darija${mb(hd)}</button><button class="btn" data-v="stor">Egyptisk eller annan arabiska${mb(hs)}</button><button class="btn" data-v="">Behåll texten som den är</button></div>`; d.style.maxWidth = '340px'; let v = ''; d.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { v = b.dataset.v; d.close(); } }; d.onclose = () => { d.remove(); ok(v); }; document.body.append(d); d.showModal(); }); }
+function egVilken(hd, hs) { LIV.say('Öppna appen: vilken arabiska är det?'); return new Promise(ok => { const d = document.createElement('dialog'), mb = h => h ? '' : ' <small style="opacity:.75">(hämtar 250 MB första gången)</small>'; d.innerHTML = `<h3 style="margin:0 0 6px">Vilken arabiska är det?</h3><p class="note" style="margin:0 0 12px">Talet är svårt att höra. Välj språk, så lyssnar appen en gång till med rätt modell. Det är gratis, men använd helst wifi första gången.</p><div style="display:grid;gap:8px"><button class="btn" data-v="dar">Marockansk darija${mb(hd)}</button><button class="btn" data-v="stor">Egyptisk eller annan arabiska${mb(hs)}</button><button class="btn" data-v="">Behåll texten som den är</button></div>`; d.style.maxWidth = '340px'; let v = ''; d.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { v = b.dataset.v; d.close(); } }; d.onclose = () => { d.remove(); ok(v); }; document.body.append(d); d.showModal(); }); }
 const egTab = () => { showTab('t1'); const b = [...document.querySelectorAll('#subnav button')].find(x => x.textContent.trim() === 'Hadith'); if (b) b.click(); };
 const egFraga = (h, t, ja, nej) => new Promise(ok => { const d = document.createElement('dialog'); d.innerHTML = `<h3 style="margin:0 0 6px">${h}</h3><p class="note" style="margin:0 0 12px">${t}</p><div style="display:grid;gap:8px"><button class="btn" data-v="1">${ja}</button><button class="btn" data-v="">${nej}</button></div>`; d.style.maxWidth = '340px'; let v = ''; d.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { v = b.dataset.v; d.close(); } }; d.onclose = () => { d.remove(); ok(!!v); }; document.body.append(d); d.showModal(); });
 const egHear = () => egHear.run || (egHear.run = egHear1().finally(() => { egHear.run = null; }));
+// ---- the listening goes on with a dark screen or in another app: Android lets a page work on as long as it plays sound, so a very faint one is played ----
+const LIV = {a: null, url: '', on: false, async start() {
+  if (LIV.on) return; LIV.on = true; try { if (!LIV.a) { const sr = 8000, n = sr * 12, b = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, sr, true); b.setUint32(28, sr * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.round(20 * Math.sin(i * 2 * Math.PI * 60 / sr)), true);      // 60 Hz, 64 dB below full: not heard, but it is sound
+      LIV.url = URL.createObjectURL(new Blob([b], {type: 'audio/wav'})); LIV.a = new Audio(LIV.url); LIV.a.loop = true; }
+    await LIV.a.play(); LIV.say('Lyssnar på talet…'); } catch (e) { dlog('liv failed', String(e)); } LIV.lock(); },
+  say(t) { try { if (LIV.on && navigator.mediaSession && LIV.t !== t) { LIV.t = t; navigator.mediaSession.metadata = new MediaMetadata({title: t, artist: 'Yaqiin Studio', artwork: [{src: 'icon-192.png', sizes: '192x192', type: 'image/png'}]}); } } catch (e) {} },
+  l: null, async lock() { try { if (LIV.on && !document.hidden) LIV.l = await navigator.wakeLock.request('screen'); } catch (e) {} },
+  stop() { LIV.on = false; LIV.t = ''; try { LIV.a && LIV.a.pause(); if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch (e) {} try { LIV.l && LIV.l.release(); } catch (e) {} LIV.l = null; }};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && LIV.on) { LIV.lock(); LIV.a && LIV.a.paused && LIV.a.play().catch(() => {}); } });
+// if the phone closes the app in the middle of it anyway, the sound is kept and the listening can go on
+const PAG = {async spara(f) { try { await ljudLoad(); if (f.size < 200e6) await LJUD.save('pagar', {f, name: f.name, t: Date.now()}); } catch (e) { dlog('pagar', String(e)); } }, async bort() { try { await ljudLoad(); await LJUD.del('pagar'); } catch (e) {} try { localStorage.removeItem('yaqiin-pagar'); } catch (e) {} },
+  async kolla() { try { if (localStorage.getItem('yaqiin-pagar') !== '1') return; localStorage.removeItem('yaqiin-pagar'); await ljudLoad(); const q = await LJUD.read('pagar'); if (!q || !q.f || Date.now() - q.t > 864e5) return PAG.bort(); if (!await egFraga('Lyssningen avbröts', 'Telefonen stängde appen innan talet var utskrivet. Ljudet finns kvar. Vill du fortsätta?', 'Fortsätt lyssna', 'Nej, ta bort')) return PAG.bort(); if (!HAD.on || HAD.kind !== 'egen') hadKind('egen'); egTom(); egShow(); await egFile(new File([q.f], q.name || 'ljud', {type: q.f.type})); } catch (e) { dlog('kolla', String(e)); } }};
 async function egHear1() {
-  const buf = egOwnBuf(); if (!buf) return toast('Spela in eller välj en ljudfil under Recitation först.', 5000); if (buf.duration > 600) return toast('Ljudet får vara högst 10 minuter.', 5000); if (egHear.busy) return; egHear.busy = 1; egHear.err = ''; let mer = ''; const say = (t, k) => { const b = $('#egHear'); if (b) { b.disabled = true; b.textContent = t; } status(mer + t, k ?? (+(String(t).match(/(\d+)%/) || [0, 50])[1] / 100)); }; let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  const buf = egOwnBuf(); if (!buf) return toast('Spela in eller välj en ljudfil under Recitation först.', 5000); if (buf.duration > 600) return toast('Ljudet får vara högst 10 minuter.', 5000); if (egHear.busy) return; egHear.busy = 1; egHear.err = ''; let mer = ''; const say = (t, k) => { const b = $('#egHear'); if (b) { b.disabled = true; b.textContent = t; } LIV.say(String(t).replace(/…/, '')); status(mer + t, k ?? (+(String(t).match(/(\d+)%/) || [0, 50])[1] / 100)); }; LIV.start(); try { localStorage.setItem('yaqiin-pagar', '1'); } catch (e) {}
   try { let words = null, kol = null; const mod0 = EG.mod; let forst = EG.lng !== 'darija' && EG.mod === 'small'; if (forst) EG.mod = 'base';      // the quick one always goes first, so that the scenes are there soon
     const lyss = async () => { words = await talHear(buf, EG.lng || 'auto', say, true); kol = null; if (words.length && words.filter(w => talAr(w.w)).length > words.length * 0.6) { say('Jämför med hadithböckerna…'); try { await rattLoad(); kol = await RATT.run(words); } catch (e) { dlog('ratt failed', String(e)); } } }, stor = () => { try { return localStorage.getItem('yaqiin-tal-stor') === '1'; } catch (e) { return false; } };
     try { await lyss(); } catch (e) { if (forst) EG.mod = mod0; if ( !/slinga/.test(String(e && e.message))) throw e; }
@@ -4010,7 +4022,7 @@ async function egHear1() {
       if (v === 'dar') { await igen(dar); if (talHear.lang === 'darija') try { localStorage.setItem('yaqiin-tal-dar', '1'); } catch (e) {} } else if (v === 'stor' && EG.mod !== 'small') { EG.mod = 'small'; const q = $('#egMod'); if (q) q.value = 'small'; const e0 = egHear.err; await igen(lyss); if (egHear.err !== e0) { EG.mod = 'base'; if (q) q.value = 'base'; } } }
     else if (forst && !(kol && kol.src)) { EG.mod = 'small'; await igen(lyss); }
     if (!words) throw new Error('slinga'); if (EG.mod === 'small') try { localStorage.setItem('yaqiin-tal-stor', '1'); } catch (e) {} while (running) await new Promise(z => setTimeout(z, 400)); mer = ''; if (text0() === nu || !nu.replace(/[|\d]/g, '')) await put(); if (forst) EG.mod = mod0; klar(); }
-  catch (e) { status(''); toast(/inget tal/.test(e.message) ? 'Jag hörde inget tal i ljudet.' : /slinga/.test(e.message) ? 'Jag kunde inte höra orden säkert. Välj språk själv, prova Noggrann, eller klistra in texten.' : 'Kunde inte skriva ut talet. Kontrollera internet, eller skriv texten själv.', 7000); egHear.err = String(e && e.stack || e); dlog('tal failed', String(e)); } finally { try { lock && lock.release(); } catch (e) {} egHear.busy = 0; if (HAD.kind === 'egen') egShow(); }
+  catch (e) { status(''); toast(/inget tal/.test(e.message) ? 'Jag hörde inget tal i ljudet.' : /slinga/.test(e.message) ? 'Jag kunde inte höra orden säkert. Välj språk själv, prova Noggrann, eller klistra in texten.' : 'Kunde inte skriva ut talet. Kontrollera internet, eller skriv texten själv.', 7000); egHear.err = String(e && e.stack || e); dlog('tal failed', String(e)); } finally { LIV.stop(); PAG.bort(); egHear.busy = 0; if (HAD.kind === 'egen') egShow(); }
 }
 
 // ---------------- timeline ----------------
@@ -6374,6 +6386,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Eget tal: appen fortsätter att lyssna när skärmen släcks eller när du byter app. Stänger telefonen appen ändå finns ljudet kvar, och du kan fortsätta när du öppnar den igen.',
     'Eget tal: går fortare. Scenerna kommer först, sedan förbättras texten. Appen använder flera kärnor om telefonen tillåter det och visar hur lång tid som är kvar.',
     'Eget tal: knappen Ny video rensar allt från den gamla videon. Det händer också av sig självt när du laddar upp ett nytt ljud. Stil, färg och آهات är kvar.',
     'Eget tal: ladda upp ljudet, så gör appen resten själv. Den skriver ut talet och gör scenerna direkt. Koranverser i talet skrivs ordagrant och visas lugnt, utan människor och ljudeffekter.',
@@ -6574,6 +6587,7 @@ try {
   const how = sessionStorage.getItem('yaqiin-reload'); sessionStorage.removeItem('yaqiin-reload');
   if (how) setTimeout(() => { toast('Appen är uppdaterad till version ' + APP_VER + '.', 4000); if (how === 'load' && S.audioMode === 'online') $('#btnLoad').click(); }, 1500);
 } catch (e) {}
+setTimeout(() => PAG.kolla(), 2500);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 window.addEventListener('focus', checkUpdate); window.addEventListener('pageshow', checkUpdate);
 setInterval(checkUpdate, 5 * 60 * 1000); setTimeout(checkUpdate, 5000);
