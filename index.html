@@ -1834,7 +1834,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28g';
+const APP_VER = '2026-12-28h';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -6211,6 +6211,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Berättelse: 18 nya scener för berättarna. Sahih al-Bukhari, Sahih Muslim och de andra böckerna visas med namn, och följeslagarnas tid har fått fler platser. Appen växlar mellan dem.',
     'Berättelse: appen bygger nu scenerna själv. Den läser orden, gör en storyboard och sätter ihop plats, tid, person, handling och sak. Byt delar i storyboarden om du vill.',
     'Berättelse: 38 nya färdiga scener, till exempel lättja, snålhet, feghet, oro, skuld och förtryck.',
     'Eget tal: ﷺ och namn delas inte längre mellan två rader.',
