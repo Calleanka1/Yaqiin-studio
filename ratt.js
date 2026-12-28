@@ -20,6 +20,14 @@ function phrases(W, fix) {                                  // the surest place 
   C.sort((a, b) => a.r - b.r || b.q.k.length - a.q.k.length); const took = new Set(), L = []; for (const c of C) { let free = true; for (let k = c.i; k < c.i + c.n; k++) if (took.has(k)) free = false; if (!free) continue; for (let k = c.i; k < c.i + c.n; k++) took.add(k); L.push(c); }
   L.sort((a, b) => b.i - a.i).forEach(({i, n, q}) => { const last = W[i + n - 1].w.match(/[،؛,.:؟?!]+$/), w = [...q.w]; if (last) w[w.length - 1] += last[0]; put(W, i, n, w, fix); });
 }
+// Words often said in reminders that the phone hears in pieces. Changed only when something was heard that is no word in the books.
+const OFTA = ['إن سرعة الاستغفار', 'سرعة الاستغفار', 'الاستغفار', 'توبة الكذابين', 'أستغفر الله العظيم', 'سبحان الله وبحمده', 'لا حول ولا قوة إلا بالله', 'توكلت على الله', 'إن شاء الله', 'الحمد لله رب العالمين', 'يوم القيامة', 'بسم الله الرحمن الرحيم'].map(q => ({w: q.split(' '), k: nrm(q).replace(/ /g, '')}));
+let VOC = null; const vocab = D => { if (VOC) return VOC; const n = new Map(); D.forEach(h => h.k.split(' ').forEach(w => w && n.set(w, (n.get(w) || 0) + 1))); return VOC = new Set([...n].filter(q => q[1] > 2).map(q => q[0])); };
+function often(W, fix, D) {
+  const V = vocab(D), C = []; for (let i = 0; i < W.length; i++) for (const q of OFTA) for (let n = 1; n <= q.w.length + 1 && i + n <= W.length; n++) { const T = W.slice(i, i + n).map(x => nrm(x.w)), h = T.join(''); if (h === q.k || Math.abs(h.length - q.k.length) > 3 || T.every(w => V.has(w)) || W.slice(i, i + n - 1).some(x => /[.!?؟]$/.test(x.w))) continue; const d = ed(h, q.k); if (d <= 3 && d / q.k.length <= 0.23) C.push({i, n, q, r: d / q.k.length}); }
+  C.sort((a, b) => b.q.k.length - a.q.k.length || a.r - b.r); const took = new Set(), L = []; for (const c of C) { let free = true; for (let k = c.i; k < c.i + c.n; k++) if (took.has(k)) free = false; if (!free) continue; for (let k = c.i; k < c.i + c.n; k++) took.add(k); L.push(c); }
+  L.sort((a, b) => b.i - a.i).forEach(({i, n, q}) => { const last = W[i + n - 1].w.match(/[،؛,.:؟?!]+$/), w = [...q.w]; if (last) w[w.length - 1] += last[0]; put(W, i, n, w, fix); });
+}
 // Is it only a mishearing? Not when the book has another small word in front (و، ف، ب، ل), and not when more than two letters differ.
 const near = (a, b) => { const x = a.map(nrm).join(''), y = b.map(nrm).join(''); if (x === y) return true; if (PLAIN.has(x)) return false; const [s, l] = x.length < y.length ? [x, y] : [y, x]; if (l.length - s.length === 1 && l.endsWith(s) && /^[وفبلك]/.test(l)) return false; const d = ed(x, y); return d <= 2 && d / l.length <= 0.4; };
 const PLAIN = new Set('رسول الله صلي عليه وسلم قال قالت يقول عن رضي عنه عنها عنهما النبي ان كان بن ابي ابو عبد البخاري مسلم روي رواه'.split(' '));
@@ -33,7 +41,7 @@ function align(W, h) {                                      // heard words along
 // W: [{w, s, e}] is changed in place. Returns {src, url, fix: [[heard, written]]}
 async function run(W) {
   const fix = []; phrases(W, fix); let src = '', url = '', off = false;
-  try { const D = await load(), H = W.map(q => nrm(q.w)), two = new Set(); for (let i = 0; i + 2 < H.length; i++) two.add(' ' + H.slice(i, i + 3).join(' ') + ' '); const T = [...two], R = [];
+  try { const D = await load(); often(W, fix, D); const H = W.map(q => nrm(q.w)), two = new Set(); for (let i = 0; i + 2 < H.length; i++) two.add(' ' + H.slice(i, i + 3).join(' ') + ' '); const T = [...two], R = [];
     if (W.length >= 5 && W.length < 900) for (const h of D) { let c = 0; for (const s of T) if (h.k.includes(s)) c++; if (c > 1) R.push([c, h]); }
     R.sort((a, b) => b[0] - a[0] || a[1].k.length - b[1].k.length); const A = R.slice(0, 8).map(q => align(W, q[1])).sort((a, b) => a.cost - b.cost), q = A[0];
     if (q && q.own >= 4 && q.hit >= Math.max(5, W.length * 0.45)) { const ok = q.G.map((g, k) => g.r < 0.01 || (g.n === g.w.length ? g.w.every((w, z) => near([W[g.i + z].w], [w])) : near(W.slice(g.i, g.i + g.n).map(x => x.w), g.w)) && [k - 3, k - 2, k - 1, k + 1, k + 2, k + 3].filter(z => q.G[z] && q.G[z].r < 0.01 && Math.abs(q.G[z].i - g.i) < 5).length >= 2); for (let k = q.G.length - 1; k >= 0; k--) if (ok[k]) put(W, q.G[k].i, q.G[k].n, q.G[k].w.map(w => w.replace(/رضى/, 'رضي')), fix); src = q.h.n + ' ' + q.h.no; url = 'https://sunnah.com/' + q.h.u + ':' + q.h.no; } }

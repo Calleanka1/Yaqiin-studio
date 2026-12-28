@@ -1835,7 +1835,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28r';
+const APP_VER = '2026-12-28s';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3701,7 +3701,7 @@ function sagaBoard() {                                     // a row that names t
   const key = [HAD.id, HAD.ca, HAD.cb, HAD.f, HAD.t, HAD.v, HAD.folk, JSON.stringify([HAD.scn || {}, HAD.trs || {}, HAD.byg || {}]), versesKey, TOTAL].join('|'); if (SAGA_B.key === key && SAGA_B.tl === TIMELINE) return SAGA_B;
   const R = hadRows(), all = hadPeople(), eg = HAD.kind === 'egen', nar = eg ? egStory(R) : new Set(), up = S.audioMode === 'upload' && uploadBuf, T = TIMELINE.length ? TIMELINE.map(p => [VERSES[p.vi].k, p]) : [[HAD.f, {start: 0, end: 7}]], hot = {};
   const rows = T.map(([k, p], i) => { const q = R[k], sc = hadScore(q.b.join(' ')), n = T[i + 1]; hot[k] = new Set(sc.slice(0, 2).map(z => z[3])); return {a: i ? p.start : 0, b: n ? n[1].start : Math.max(p.end, TOTAL), text: (q.b.length && !egAr(k) ? q.b : q.a).join(' '), pics: sc.filter(z => z[1] >= 0.9), own: sagaScene(q.x), edit: sbEdit(q.x), tr: (HAD.trs || {})[q.x] || '', ...sagaWords(p, k, up), ppl: HAD.folk === 'nej' || hadIntro(q) || hadTellsRow(q) || nar.has(k) ? false : eg && HAD.folk == null ? true : all}; });
-  SAGA_B = {key, tl: TIMELINE, hot, B: SAGA.board(rows, {people: eg && HAD.folk == null ? true : all, seed: (HAD.id % 9973) + (HAD.v || 0) * 17})}; if (TIMELINE.length) { clearTimeout(SB_L); SB_L = setTimeout(sbLater, 30); } return SAGA_B;
+  SAGA_B = {key, tl: TIMELINE, hot, B: SAGA.board(rows, {people: eg && HAD.folk == null ? true : all, fri: HAD.kind === 'egen', seed: (HAD.id % 9973) + (HAD.v || 0) * 17})}; if (TIMELINE.length) { clearTimeout(SB_L); SB_L = setTimeout(sbLater, 30); } return SAGA_B;
 }
 // the words that are spoken in a row and when: this is what the main movement lands on
 function sagaWords(p, k, up) { if (!p.ar) return {}; const v = VERSES[p.vi], m = HAD.kind === 'egen' ? egMeta(k) : {}, still = !up || !!m.quiet, toks = p.ar.split(/\s+/).filter(Boolean); if (up && !m.quiet && !p.wt) p.wt = wordTimes(p, p.vi, p.v0, Math.max(0, p.start - p.v0), p.end - p.v0);
@@ -3807,7 +3807,7 @@ const arNormWords = t => String(t || '').replace(/[^\u0610-\u061A\u0621-\u0652\u
 async function egTake(i) { const h = EG_HIT; if (!h || !h.id) return; try { const q = await hadGet(h.id); await hadVo(); EG.parts[i] = {ty: 'h', id: h.id, short: q.short, src: q.src, A: q.A, B: q.B, na: q.na, nb: q.nb}; EG_HIT = null; egShow(); egChanged(); egSave(); toast('Klart! Översättningen kommer från HadeethEnc och källan visas.'); } catch (e) { toast('Kunde inte hämta hadithen. Försök igen.', 6000); } }
 // what was heard, what was put right, and which hadith it looks like: shown so that he can check it himself
 const egKol = () => { const k = EG.kol, t = EG.parts.find(q => q.ty === 't'); if (!k || !t || egOnly(t.text) !== k.text) return ''; const src = k.src && /^https:\/\/sunnah\.com\/[a-z]+:\d+$/.test(k.url || '');
-  return `<div id="egKol" class="note" style="margin-top:10px">${k.lang ? `Språk: ${TAL_SV[k.lang] || ''}.` : ''}${src ? ` Liknar <a href="${esc(k.url)}" target="_blank" rel="noopener">${esc(k.src)}</a>. Jämför själv innan du publicerar.` : k.lang === 'arabic' ? (k.off ? ' Kunde inte hämta hadithböckerna, så orden är inte jämförda.' : ' Hittades inte i al-Bukhari eller Muslim, så kontrollera orden själv. Prova Noggrann om många ord är fel.') : ''}${k.fix && k.fix.length ? `<br>Rättade ord: ${k.fix.map(f => `<br><bdi>${esc(f[0])}</bdi> &rarr; <b><bdi>${esc(f[1])}</bdi></b>`).join('')}` : ''}</div>`; };
+  return `<div id="egKol" class="note" style="margin-top:10px">${k.lang ? `Språk: ${TAL_SV[k.lang] || ''}.` : ''}${src ? ` Liknar <a href="${esc(k.url)}" target="_blank" rel="noopener">${esc(k.src)}</a>. Jämför själv innan du publicerar.` : k.lang === 'arabic' ? (k.off ? ' Kunde inte hämta hadithböckerna, så orden är inte jämförda.' : ' Hittades inte i al-Bukhari eller Muslim, så kontrollera orden själv.' + (EG.mod === 'small' ? '' : ' Prova Noggrann om många ord är fel.')) : ''}${k.fix && k.fix.length ? `<br>Rättade ord: ${k.fix.map(f => `<br><bdi>${esc(f[0])}</bdi> &rarr; <b><bdi>${esc(f[1])}</bdi></b>`).join('')}` : ''}</div>`; };
 // text → rows. "arabic | translation" on one line; a long line is cut at its punctuation.
 function egLines(text) {
   const out = []; String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean).forEach(l => {
@@ -3959,8 +3959,12 @@ function egWhisper(audio, opts, model, say) {
 }
 async function egHear() {
   const buf = egOwnBuf(); if (!buf) return toast('Spela in eller välj en ljudfil under Recitation först.', 5000); if (buf.duration > 600) return toast('Ljudet får vara högst 10 minuter.', 5000); if (egHear.busy) return; egHear.busy = 1; const say = t => { const b = $('#egHear'); if (b) { b.disabled = true; b.textContent = t; } status(t, 0.5); };
-  try { const words = await talHear(buf, EG.lng || 'auto', say, true); let kol = null; if (words.length && words.filter(w => talAr(w.w)).length > words.length * 0.6) { say('Jämför med hadithböckerna…'); try { await rattLoad(); kol = await RATT.run(words); } catch (e) { dlog('ratt failed', String(e)); } } const P = pauseList(buf), L = []; let l = []; if (!words.length) throw new Error('inget tal');
+  try { let words = null, kol = null; const lyss = async () => { words = await talHear(buf, EG.lng || 'auto', say, true); kol = null; if (words.length && words.filter(w => talAr(w.w)).length > words.length * 0.6) { say('Jämför med hadithböckerna…'); try { await rattLoad(); kol = await RATT.run(words); } catch (e) { dlog('ratt failed', String(e)); } } }, stor = () => { try { return localStorage.getItem('yaqiin-tal-stor') === '1'; } catch (e) { return false; } };
+    try { await lyss(); } catch (e) { if (EG.mod === 'small' || !/slinga/.test(String(e && e.message))) throw e; }
+    if (EG.mod !== 'small' && (!words || kol && !kol.src && !kol.off) && (stor() || confirm('Det här talet är svårt att höra, så många ord kan bli fel.\n\nVill du att appen lyssnar noggrannare? Första gången hämtas ungefär 250 MB, helst med wifi. Det är gratis.'))) { EG.mod = 'small'; const s = $('#egMod'); if (s) s.value = 'small'; await lyss(); }
+    if (!words) throw new Error('slinga'); if (EG.mod === 'small') try { localStorage.setItem('yaqiin-tal-stor', '1'); } catch (e) {} const P = pauseList(buf), L = []; let l = []; if (!words.length) throw new Error('inget tal');
     words.forEach((w, i) => { l.push(w.w); const n = words[i + 1]; if (!n || /[.!?؟…]["”»)]?$/.test(w.w) || l.length > 2 && n.s - w.e > 0.7 && !/^(رضي|صلي|عليه|الله)$/.test(arNorm(n.w))) { L.push(...egChunk(l, talAr(w.w) ? 9 : 14)); l = []; } });
+    for (let i = 0; i + 1 < L.length; i++) if (L[i].length > 2 && /^و?(?:لو|من|في|علي|عن|ان|الا|ثم|يا|ما|الي|اذا|كي|حتي)$/.test(arNorm(L[i][L[i].length - 1]))) L[i + 1].unshift(L[i].pop());      // a small word goes with what follows
     const keep = EG.parts.filter(q => q.ty !== 't'); EG.parts = [{ty: 't', text: L.map(c => c.join(' ').replace(/\|/g, ' ')).join('\n')}, ...keep]; EG.kol = {lang: talHear.lang, auto: !EG.lng || EG.lng === 'auto', text: EG.parts[0].text, ...(kol || {})}; EG.parts[0].text = egFill(EG.parts[0].text); setTimeout(() => egAuto(0), 900); HAD.d = null; egBuild(); egSave(); await loadVerses(); if (HAD.snd === 'mic') HAD.rec = {...HAD.rec, id: HAD.id, key: versesKey}; if (HAD.snd === 'mic' || egMix()) { uploadBuf = null; UP_FILE = ''; } UP_SYNC = null; await egAudio();
     status(''); egShow(); buildTimeline(); updateHeader(); draw0(); hadDraw(); syncTabInfo(); toast(`Klart! Jag hörde ${TAL_SV[talHear.lang] || 'tal'}. Läs igenom texten och rätta det som blev fel.`, 7000); showTab('t1'); }
   catch (e) { status(''); toast(/inget tal/.test(e.message) ? 'Jag hörde inget tal i ljudet.' : /slinga/.test(e.message) ? 'Jag kunde inte höra orden säkert. Välj språk själv, prova Noggrann, eller klistra in texten.' : 'Kunde inte skriva ut talet. Kontrollera internet, eller skriv texten själv.', 7000); egHear.err = String(e && e.stack || e); dlog('tal failed', String(e)); } finally { egHear.busy = 0; if (HAD.kind === 'egen') egShow(); }
@@ -6327,6 +6331,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Eget tal: appen förstår nu mycket mer av vanligt tal, även egyptisk dialekt, och gör egna scener av orden. 13 nya scener, bland annat förlåtelse, samtal på gatan, lögnen, mobilen, högmod, tacksamhet, tillit och glädje. Rader utan kända ord får scener som passar ämnet. Är talet svårt att höra frågar appen om den ska lyssna noggrannare.',
     'Berättelse: under Ljud och آهات finns tre färdiga آهات med riktiga mansröster (kör, kör med försångare och en sångare), och du kan spara flera egna ljudfiler under Mina filer. آهات tonar mjukt bort i slutet av klippet och är tysta vid koranverser.',
     'Berättelse: välj ljud när scenen byts (vatten, vind, blad och mer) och lägg egna آهات under rösten, från din egen röst eller en egen fil. Båda är av tills du slår på dem. Inställningarna är hopfällda, så att sidan blir kortare.',
     'Berättelse: 14 nya scener. Sorg, oförmåga, lättja, snålhet, feghet, skuld och förtryck har tre scener var som växlar.',
