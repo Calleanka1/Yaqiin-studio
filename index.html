@@ -1834,7 +1834,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28k';
+const APP_VER = '2026-12-28l';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3688,7 +3688,7 @@ function hadKind(v) {
   HAD.kind = v; const q = HAD['s_' + v] || {id: 0, d: null, ok: false, src: '', short: '', scn: {}, style: v === 'egen' ? 'saga' : ''}; HAD_KEEP.forEach(k => { HAD[k] = q[k]; }); const sn = q.snd; if (v === 'egen' && !EG.parts.length) EG.parts.push({ty: 't', text: ''}); hadMode(true);
   if (v === 'egen') { if (!q.d) { HAD.scn = EG.scn || {}; HAD.trs = EG.trs || {}; HAD.byg = EG.byg || {}; } sagaLoad().then(() => { egBuild(); if (HAD.on && HAD.kind === 'egen') { hadLookDone(); hadDraw(); } }); if (sn === 'mic' && HAD.rec) egSnd('mic'); else if (sn === 'reader') egSnd('reader'); } else { if (sn && sn !== 'file' && HAD.d) hadSnd(sn); hadDraw(); if (HAD.style === 'saga') sagaLoad(); }
 }
-function egShow() { const eg = HAD.on && HAD.kind === 'egen'; $('#egUi').style.display = eg ? '' : 'none'; $('#hadFind').style.display = eg && EG_ADD !== 'h' ? 'none' : ''; $('#hadNote').style.display = eg ? 'none' : ''; const c = $('#hadSnd [data-v=reader]'); if (c) c.textContent = eg ? 'Bara uppläsare' : 'Uppläsare'; if (eg) egDraw(); else if (HAD.on && !HAD.d) hadDraw(); }
+function egShow() { const eg = HAD.on && HAD.kind === 'egen'; $('#egUi').style.display = eg ? '' : 'none'; $('#hadFind').style.display = eg && EG_ADD !== 'h' ? 'none' : ''; $('#hadNote').style.display = eg ? 'none' : ''; const c = $('#hadSnd [data-v=reader]'); if (c) c.textContent = eg ? 'Bara uppläsare' : 'Uppläsare'; if (eg) { egDraw(); setTimeout(() => EG.parts.forEach((_, i) => egAuto(i)), 700); } else if (HAD.on && !HAD.d) hadDraw(); }
 function egDraw() {
   const n = EG.parts.length, bt = (i, d, l, a) => `<button class="mini" data-egm="${i}" data-d="${d}" aria-label="${a}">${l}</button>`;
   $('#egUi').innerHTML = `<p class="note">Gör en video av ditt eget tal eller din egen text. Du kan blanda in hadither och koranverser. Appen gör en scen till varje rad efter orden.</p>
@@ -3727,8 +3727,8 @@ const EG_SRC = ['Al-Bukhari', 'Muslim', 'Abu Dawud', 'At-Tirmidhi', 'An-Nasai', 
 // The source is chosen by the app: the book that the text names, or else the book where the hadith stands. What he has chosen himself is never changed.
 const EG_NAMED = [['Al-Bukhari', /بخاري|bukhari/i], ['Muslim', /(?:رواه|روي|روى|صحيح|البخاري و|أخرجه|اخرجه|الامام|الإمام) ?مسلم(?! بن)|sahih muslim|bukhari (?:och|and|&) muslim|(?:^|\n)\s*muslim (?:återberättar|narrated)/i], ['Abu Dawud', /[أا]ب[يو] داود|abu dawu?d/i], ['At-Tirmidhi', /ترمذي|tirmi[dt]h?i/i], ['An-Nasai', /النسا[ئي]ي|nasa['’]?i\b/i], ['Ibn Majah', /ابن ماج[هة]|ibn majah/i], ['Ahmad', /(?:رواه|مسند|الإمام|الامام) ?[أا]حمد|musnad ahmad/i], ['Malik', /موط[أا]|(?:رواه|الإمام|الامام) مالك|muwatta/i]];
 async function egAuto(i) {
-  const q = EG.parts[i]; if (!q || q.ty !== 't' || q.srcOwn) return; const t = q.text || '', p = plainAr(t); let L = EG_NAMED.filter(b => b[1].test(p)).map(b => b[0]), ar = egArs(t).map(l => plainAr(egCut(l)[0])).join(' ');
-  if (!L.length && ar.split(/\s+/).length >= 6) try { await rattLoad(); L = (await RATT.where(ar)).map(n => /Muslim/.test(n) ? 'Muslim' : 'Al-Bukhari'); } catch (e) { return; } if (EG.parts[i] !== q || q.text !== t || q.srcOwn) return; const v = L.join(' · '); if (v === (q.src || '')) return; q.src = v; egBuild(); egSave(); const b = $('#egSrc' + i); if (b) b.outerHTML = egSrcBox(i); else egOvDraw(i); draw0();
+  const q = EG.parts[i]; if (!q || q.ty !== 't' || q.srcOwn || q.srcT === (q.text || '')) return; const t = q.text || '', p = plainAr(t); let L = EG_NAMED.filter(b => b[1].test(p)).map(b => b[0]), ar = egArs(t).map(l => plainAr(egCut(l)[0])).join(' ');
+  if (!L.length && ar.split(/\s+/).length >= 6) try { await rattLoad(); L = (await RATT.where(ar)).map(n => /Muslim/.test(n) ? 'Muslim' : 'Al-Bukhari'); } catch (e) { return; } if (EG.parts[i] !== q || q.text !== t || q.srcOwn) return; q.srcT = t; const v = L.join(' · '); if (v === (q.src || '')) return; q.src = v; egBuild(); egSave(); const b = $('#egSrc' + i); if (b) b.outerHTML = egSrcBox(i); else egOvDraw(i); draw0();
 }
 const egSrcBox = i => { const q = EG.parts[i], L = egSrcs(q); return `<details id="egSrc${i}" style="margin-top:14px"><summary class="note" style="cursor:pointer;padding:8px 0">Källa i videon: <b>${L.length ? L.join(' · ') : 'ingen hittad'}</b> · ändra</summary><div class="chips seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${EG_SRC.map(b => `<button class="chip${L.includes(b) ? ' on' : ''}" data-egsrc="${i}" data-b="${b}">${b}</button>`).join('')}</div></details>`; };
 function egLinks(q) {
@@ -6274,6 +6274,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Berättelse: oro och sorg har fått tydligare scener, ett tungt moln och ett brustet hjärta. Källan hittas nu även för text som redan var sparad.',
     'Rättat: appen startade inte om du hade sparad text i Eget tal.',
     'Eget tal: Sök svensk översättning letar hos HadeethEnc och ger dig islam.nu och darulhadith.com om den inte finns där. Appen hittar hadithboken själv och visar den som källa i videon.',
     'Eget tal: översättningen visas nu under arabiskan. Varje arabisk rad har ett eget fält, och appen kan söka den färdiga svenska översättningen hos HadeethEnc.',
