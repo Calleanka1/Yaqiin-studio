@@ -1,0 +1,2 @@
+Texterna kommer från https://github.com/fawazahmed0/hadith-api (The Unlicense, public domain).
+Vokaltecken är borttagna. Används bara för att jämföra ord som appen har hört.
