@@ -40,5 +40,11 @@ async function run(W) {
   catch (e) { off = true; }
   return {src, url, fix, off};
 }
-return {run, nrm};
+// Which of the books has this hadith? Nothing is changed. → ['Sahih al-Bukhari', 'Sahih Muslim'], one of them or none: most of the words must stand there, in the same order
+async function where(text) {
+  const W = strip(text).split(/\s+/).filter(w => nrm(w)).map((w, i) => ({w, s: i, e: i + 1})), H = W.map(q => nrm(q.w)); if (W.length < 5 || W.length > 600) return []; const D = await load(), T = [...new Set(H.slice(2).map((_, i) => ' ' + H.slice(i, i + 3).join(' ') + ' '))], best = {};
+  for (const [, n] of BOOKS) { const R = []; for (const h of D) { if (h.n !== n) continue; let c = 0; for (const s of T) if (h.k.includes(s)) c++; if (c > 1) R.push([c, h]); } R.sort((a, b) => b[0] - a[0] || a[1].k.length - b[1].k.length); const q = R.slice(0, 4).map(r => align(W, r[1])).sort((a, b) => b.hit - a.hit || a.cost - b.cost)[0]; if (q && q.own >= 4 && q.hit >= W.length * 0.65) best[n] = q.hit; }
+  const m = Math.max(0, ...Object.values(best)); return BOOKS.map(b => b[1]).filter(n => best[n] >= m * 0.92 && best[n] > 0);
+}
+return {run, where, nrm};
 })();
