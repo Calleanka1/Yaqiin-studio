@@ -1834,7 +1834,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28o';
+const APP_VER = '2026-12-28p';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -6274,6 +6274,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Berättelse: 14 nya scener. Sorg, oförmåga, lättja, snålhet, feghet, skuld och förtryck har tre scener var som växlar.',
     'Berättelse: oro (الهم) har fyra nya scener som varierar, och ord som sägs snabbt efter varandra delar på tiden så att varje scen hinner synas.',
     'Berättelse: viskningar (وسواس) har tre nya scener som växlar: två vägar, hjärtat är skyddat och dörren som stängs. Suddiga svarta fläckar är borta. Stjärnan visas bara när du valt Islamisk stjärna.',
     'Berättelse och piktogram: alla scener och delar är genomgångna. Förtal, viskningar, avund, varning, hjärtat och törst är tydligare, och böckerna har riktig arabisk skrift.',
