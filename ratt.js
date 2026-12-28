@@ -1,0 +1,44 @@
+// Yaqiin Studio – after listening: Arabic words that the phone misheard are compared with the hadith books and written as they stand there.
+// Nothing is added and nothing is taken away: only a word that was heard, and that is almost the word of the book in the same place, is changed. Every change is shown.
+// The books: kallor/, from github.com/fawazahmed0/hadith-api (public domain), without vowel signs; fetched only when Arabic is written down.
+window.RATT = (() => {
+const BOOKS = [['kallor/bukhari.json', 'Sahih al-Bukhari', 'bukhari'], ['kallor/muslim.json', 'Sahih Muslim', 'muslim']];
+const strip = t => String(t || '').normalize('NFC').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200c-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/ٱ/g, 'ا').replace(/["“”«»\-–]/g, ' ');
+const nrm = t => strip(t).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[ؤ]/g, 'و').replace(/ئ/g, 'ي').replace(/[^\u0621-\u064A ]/g, '').replace(/ء/g, '');
+const ed = (a, b) => { let p = Array.from({length: b.length + 1}, (_, j) => j); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
+let DB = null;
+async function load() { if (DB) return DB; const D = [], R = await Promise.allSettled(BOOKS.map(async ([f, n, u]) => { const r = await fetch(f); if (!r.ok) throw new Error('bok ' + r.status); (await r.json()).forEach(([no, t]) => D.push({n, u, no, t, k: ' ' + nrm(t).replace(/ +/g, ' ').trim() + ' '})); })); if (!D.length) throw new Error('inga böcker'); if (R.every(q => q.status === 'fulfilled')) DB = D; return D; }
+// phrases that every hadith has, for the words before the hadith itself
+const SAY = ['رضي الله عنه', 'رضي الله عنها', 'رضي الله عنهما', 'رضي الله عنهم', 'صلى الله عليه وسلم', 'روى البخاري', 'رواه البخاري', 'روى مسلم', 'رواه مسلم', 'رواه البخاري ومسلم', 'روى البخاري ومسلم', 'رسول الله', 'اللهم إني أعوذ بك', 'أبي هريرة', 'أنس بن مالك', 'عبد الله بن عمر', 'عبد الله بن عباس', 'عبد الله بن مسعود', 'عبد الله بن عمرو', 'أبي سعيد الخدري', 'جابر بن عبد الله', 'عمر بن الخطاب', 'علي بن أبي طالب', 'عثمان بن عفان', 'أبي بكر الصديق', 'أبي موسى الأشعري', 'معاذ بن جبل', 'أبي ذر الغفاري', 'أبي الدرداء', 'سهل بن سعد', 'النعمان بن بشير', 'عائشة أم المؤمنين', 'أبي أيوب الأنصاري', 'حذيفة بن اليمان', 'البراء بن عازب', 'زيد بن ثابت', 'سعد بن أبي وقاص', 'أسامة بن زيد', 'تميم الداري', 'أبو داود', 'أبو داود والترمذي', 'الترمذي', 'النسائي', 'ابن ماجه'].map(t => ({w: t.split(' '), k: nrm(t).replace(/ /g, '')}));
+function put(W, i, n, words, fix) {                    // n heard words → the words of the book, in the same stretch of time
+  const a = W.slice(i, i + n), s = a[0].s, e = a[n - 1].e, L = words.map(w => Math.max(1, nrm(w).length)), T = L.reduce((x, y) => x + y, 0), old = a.map(q => q.w).join(' '), now = words.join(' '); let c = 0;
+  if (nrm(old).replace(/ /g, '') !== nrm(now).replace(/ /g, '')) { const A = a.map(q => q.w), B = [...words], eq = (x, y) => nrm(x) === nrm(y); while (A.length > 1 && B.length > 1 && eq(A[0], B[0])) { A.shift(); B.shift(); } while (A.length > 1 && B.length > 1 && eq(A[A.length - 1], B[B.length - 1])) { A.pop(); B.pop(); } fix.push([A, B].map(q => q.join(' ').replace(/[،؛,.:؟?!]+$/, ''))); }
+  const N = words.length === n ? words.map((w, j) => ({...a[j], w})) : words.map((w, j) => { const q = {w, s: s + (e - s) * c / T}; c += L[j]; q.e = s + (e - s) * c / T; return q; }); W.splice(i, n, ...N);
+}
+function phrases(W, fix) {                                  // the surest place first, so that a word beside the phrase is never taken with it
+  const C = []; for (let i = 0; i < W.length; i++) for (const q of SAY) for (let n = Math.max(1, q.w.length - 1); n <= q.w.length + 1 && i + n <= W.length; n++) { const h = W.slice(i, i + n).map(x => nrm(x.w)).join(''); if (Math.abs(h.length - q.k.length) > 3) continue; const d = ed(h, q.k), r = d / q.k.length; if (r <= 0.23 && d <= 3) C.push({i, n, q, r}); }
+  C.sort((a, b) => a.r - b.r || b.q.k.length - a.q.k.length); const took = new Set(), L = []; for (const c of C) { let free = true; for (let k = c.i; k < c.i + c.n; k++) if (took.has(k)) free = false; if (!free) continue; for (let k = c.i; k < c.i + c.n; k++) took.add(k); L.push(c); }
+  L.sort((a, b) => b.i - a.i).forEach(({i, n, q}) => { const last = W[i + n - 1].w.match(/[،؛,.:؟?!]+$/), w = [...q.w]; if (last) w[w.length - 1] += last[0]; put(W, i, n, w, fix); });
+}
+// Is it only a mishearing? Not when the book has another small word in front (و، ف، ب، ل), and not when more than two letters differ.
+const near = (a, b) => { const x = a.map(nrm).join(''), y = b.map(nrm).join(''); if (x === y) return true; if (PLAIN.has(x)) return false; const [s, l] = x.length < y.length ? [x, y] : [y, x]; if (l.length - s.length === 1 && l.endsWith(s) && /^[وفبلك]/.test(l)) return false; const d = ed(x, y); return d <= 2 && d / l.length <= 0.4; };
+const PLAIN = new Set('رسول الله صلي عليه وسلم قال قالت يقول عن رضي عنه عنها عنهما النبي ان كان بن ابي ابو عبد البخاري مسلم روي رواه'.split(' '));
+function align(W, h) {                                      // heard words along the text of the book: groups of 1–2 words against 1–2 words
+  const S = strip(h.t.replace(/((?:قال|يقول|قالت|تقول)) ?:? ?["“«]/g, '$1: ')).replace(/ +([،؛,.:؟?!])/g, '$1').split(/\s+/).filter(w => nrm(w)), H = W.map(q => nrm(q.w)), K = S.map(nrm), n = H.length, m = K.length, C = Array.from({length: n + 1}, () => new Float32Array(m + 1).fill(1e9)), B = Array.from({length: n + 1}, () => new Array(m + 1).fill(null)); C[0].fill(0);
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const c = C[i][j]; if (c > 1e8) continue; const go = (a, b, v, t) => { if (c + v < C[i + a][j + b] - 1e-6) { C[i + a][j + b] = c + v; B[i + a][j + b] = [a, b, t]; } }; if (i < n) go(1, 0, 1); if (j < m && i > 0 && i < n) go(0, 1, 0.8);
+    for (const [a, b] of [[1, 1], [1, 2], [2, 1], [2, 2]]) { if (i + a > n || j + b > m) continue; const x = H.slice(i, i + a).join(''), y = K.slice(j, j + b).join(''), L = Math.max(x.length, y.length); if (Math.abs(x.length - y.length) > L * 0.45) continue; const r = x === y ? 0 : ed(x, y) / L; if (r <= 0.42) go(a, b, r * 2.2 + (a + b > 2 ? 0.06 : 0), r); } }
+  let j = 0; for (let q = 1; q <= m; q++) if (C[n][q] < C[n][j]) j = q; const G = []; let cost = C[n][j]; for (let i = n; i > 0;) { const b = B[i][j]; if (!b) break; i -= b[0]; j -= b[1]; if (b[2] != null) G.unshift({i, n: b[0], w: S.slice(j, j + b[1]), r: b[2]}); }
+  return {G, cost, hit: G.reduce((x, g) => x + (g.r < 0.01 ? g.n : 0), 0), own: G.reduce((x, g) => x + (g.r < 0.01 && !PLAIN.has(nrm(g.w.join(''))) ? 1 : 0), 0), h};
+}
+// W: [{w, s, e}] is changed in place. Returns {src, url, fix: [[heard, written]]}
+async function run(W) {
+  const fix = []; phrases(W, fix); let src = '', url = '', off = false;
+  try { const D = await load(), H = W.map(q => nrm(q.w)), two = new Set(); for (let i = 0; i + 2 < H.length; i++) two.add(' ' + H.slice(i, i + 3).join(' ') + ' '); const T = [...two], R = [];
+    if (W.length >= 5 && W.length < 900) for (const h of D) { let c = 0; for (const s of T) if (h.k.includes(s)) c++; if (c > 1) R.push([c, h]); }
+    R.sort((a, b) => b[0] - a[0] || a[1].k.length - b[1].k.length); const A = R.slice(0, 8).map(q => align(W, q[1])).sort((a, b) => a.cost - b.cost), q = A[0];
+    if (q && q.own >= 4 && q.hit >= Math.max(5, W.length * 0.45)) { const ok = q.G.map((g, k) => g.r < 0.01 || (g.n === g.w.length ? g.w.every((w, z) => near([W[g.i + z].w], [w])) : near(W.slice(g.i, g.i + g.n).map(x => x.w), g.w)) && [k - 3, k - 2, k - 1, k + 1, k + 2, k + 3].filter(z => q.G[z] && q.G[z].r < 0.01 && Math.abs(q.G[z].i - g.i) < 5).length >= 2); for (let k = q.G.length - 1; k >= 0; k--) if (ok[k]) put(W, q.G[k].i, q.G[k].n, q.G[k].w.map(w => w.replace(/رضى/, 'رضي')), fix); src = q.h.n + ' ' + q.h.no; url = 'https://sunnah.com/' + q.h.u + ':' + q.h.no; } }
+  catch (e) { off = true; }
+  return {src, url, fix, off};
+}
+return {run, nrm};
+})();
