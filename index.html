@@ -1834,7 +1834,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-28i';
+const APP_VER = '2026-12-28j';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -3681,7 +3681,7 @@ let EG = {parts: [], title: '', reader: true}, EG_N = 0, EG_ADD = '';
 try { const q = JSON.parse(localStorage.getItem('yaqiin-egen') || 'null'); if (q && Array.isArray(q.parts)) EG = Object.assign(EG, q); } catch (e) {}
 const egSave = () => { if (HAD.kind === 'egen') { EG.scn = HAD.scn; EG.trs = HAD.trs; EG.byg = HAD.byg; } try { localStorage.setItem('yaqiin-egen', JSON.stringify(EG)); } catch (e) {} };
 const egMeta = k => HAD.d && HAD.d.R && HAD.d.R[k] || {ty: 't'};
-function egHead() { const m = egMeta(HAD.cur ?? 0); return m.ty === 'h' ? {name: 'حديث شريف', src: m.src, cred: m.cred} : m.ty === 'q' ? {name: 'قرآن كريم', src: m.src, cred: m.cred} : {name: '', title: EG.title || '', src: '', cred: ''}; }
+function egHead() { const m = egMeta(HAD.cur ?? 0); return m.ty === 'h' ? {name: 'حديث شريف', src: m.src, cred: m.cred} : m.ty === 'q' ? {name: 'قرآن كريم', src: m.src, cred: m.cred} : {name: '', title: EG.title || '', src: m.src || '', cred: ''}; }
 const HAD_KEEP = ['id', 'd', 'ok', 'src', 'short', 'ca', 'cb', 'f', 't', 'v', 'pics', 'scn', 'trs', 'fig', 'folk', 'style', 'rec', 'snd'];
 function hadKind(v) {
   const now = HAD.on ? HAD.kind || 'hadith' : 'quran'; if (v === now) return; if (HAD.on) { HAD['s_' + now] = Object.fromEntries(HAD_KEEP.map(k => [k, HAD[k]])); hadMode(false); } if (v === 'quran') return;
@@ -3720,10 +3720,18 @@ function egSay(line) {
 const egFill = t => { let n = 0; const x = String(t).split('\n').map(l => { const [a, b] = egCut(l); if (!talAr(a) || b) return l; const v = egSay(a); if (!v) return l; n++; return a + ' | ' + v; }).join('\n'); egFill.n = n; return x; };
 if (!EG.ovd) { EG.ovd = 1; EG.parts.forEach(q => { if (q.ty === 't' && !/\|/.test(q.text)) q.text = egFill(q.text || ''); }); }      // text from before this version gets its known lines once
 let EG_HIT = null;                                         // the hadith that was found in Swedish, waiting for his yes
+// Swedish pages to compare with. They are only opened, never copied by the app: the texts belong to those who wrote them.
+const EG_DULL = /^(allah|allahs|profeten|sändebud|söker|skydd|honom|henne|varje|ofta|brukade|vara|nöjd|återberättar|från|hade|skulle|eller|inte|detta|denna)$/i;
+function egLinks(q) {
+  const L = egArs(q.text).map(egCut), rare = (t, re, n) => [...new Set(t.split(/\s+/).map(w => w.replace(re, '')).filter(w => w.length > 3))].sort((a, b) => b.length - a.length).slice(0, n), last = L.slice(-2), ar = last.map(x => plainAr(x[0])).join(' ').replace(/[^\u0621-\u064A ]/g, ' ').trim().split(/\s+/).filter(w => w.length > 3 && !/^(اللهم|اعوذ|أعوذ|رسول|الله|عليه|وسلم)$/.test(w)).slice(0, 4).join(' '), sv = rare(last.map(x => x[1]).join(' '), /[^\p{L}]/gu, 9).filter(w => !EG_DULL.test(w)).slice(0, 3).join(' ');
+  const go = (site, w) => 'https://www.google.com/search?q=' + encodeURIComponent(`site:${site} ${w}`), a = (u, l) => `<a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(u)}" target="_blank" rel="noopener">${l}</a>`;
+  return `<p class="note" style="margin:12px 0 6px">Jämför på svenska sidor. De öppnas i en ny flik. Använder du deras översättning: ta med den ordagrant och skriv källan.</p><div class="row">${a(go('islam.nu', ar), 'islam.nu ↗')}${a(go('darulhadith.com', sv || ar), 'darulhadith.com ↗')}</div>`;
+}
 function egOv(i) {
   const q = EG.parts[i], L = q && q.ty === 't' ? egArs(q.text).map(egCut) : []; if (!L.length) return ''; const left = L.filter(x => !x[1]).length, h = EG_HIT && EG_HIT.i === i && EG_HIT.t === egOnly(q.text) ? EG_HIT : null;
   return `<p class="note" style="margin:10px 0 4px"><b>Översättning under arabiskan</b><br>${left ? `${left} av ${L.length} rader saknar översättning.` : 'Alla rader har översättning. Läs igenom den innan du publicerar.'}${S.tr === 'none' ? ' Översättning är avstängd i textinställningarna, så den syns inte i videon.' : ''}</p>` + L.map((x, j) => `<label style="display:block;margin-top:8px"><span dir="rtl" style="display:block;font:17px/1.7 Amiri,serif">${esc(x[0])}</span><textarea data-egov="${i}:${j}" rows="${Math.min(4, Math.max(1, Math.ceil(x[1].length / 34)))}" style="min-height:0" placeholder="Översättning av raden">${esc(x[1])}</textarea></label>`).join('') +
-    `<button class="btn" data-egsv="${i}" style="width:100%;margin-top:10px">Sök svensk översättning</button>${h ? `<p class="note" style="margin:8px 0 4px">${esc(h.say)}</p>${h.id ? `<p class="note" style="margin:4px 0">${esc(h.sv)}</p><button class="btn primary" data-egtake="${i}" style="width:100%">Använd den här</button>` : ''}` : ''}`;
+    `<button class="btn" data-egsv="${i}" style="width:100%;margin-top:10px">Sök svensk översättning</button>${h ? `<p class="note" style="margin:8px 0 4px">${esc(h.say)}</p>${h.id ? `<p class="note" style="margin:4px 0">${esc(h.sv)}</p><button class="btn primary" data-egtake="${i}" style="width:100%">Använd den här</button>` : ''}` : ''}` + egLinks(q) +
+    `<label class="f" for="egSrc${i}">Källa som visas i videon (valfritt)</label><input type="text" id="egSrc${i}" data-egsrc="${i}" maxlength="60" value="${esc(q.src || '')}" placeholder="t.ex. Sahih al-Bukhari 5425 · Övers.: islam.nu">${EG.kol && EG.kol.src && !q.src && egOnly(q.text) === EG.kol.text ? `<button class="btn" data-egsrcuse="${i}" style="width:100%;margin-top:8px">Använd ${esc(EG.kol.src)}</button>` : ''}`;
 }
 const egOvDraw = i => { const b = $('#egOv' + i); if (b) b.innerHTML = egOv(i); };
 async function egFind(i, btn) {                            // the same hadith in the source that has it in Swedish, checked by its Arabic words
@@ -3760,7 +3768,7 @@ function egChunk(w, max, no = egWhole(w), o = 0) {
 const honInner = (w, i) => { const f = plainAr(w.slice(Math.max(0, i - 4), i + 4).join(' ')); return /^(?:الله|عليه|وسلم|عنه|عنها|عنهما|عنهم)[،.:؛]?$/.test(plainAr(w[i])) && /صلى الله عليه وسلم|رضي الله عنه/.test(f); };
 function egBuild(keepTimes) {                              // parts → the same rows and words the hadith mode works with
   const old = HAD.d && HAD.kind === 'egen' ? HAD.d.sig : '', R = [], A = [], B = [], ca = [], cb = [], push = (a, b, m) => { ca.push(A.length); cb.push(B.length); A.push(...a); B.push(...b); R.push(m); };
-  EG.parts.forEach((q, i) => { if (q.ty === 't') return egLines(q.text).forEach(l => push(l.A, l.B, {ty: 't', no: l.no, i}));
+  EG.parts.forEach((q, i) => { if (q.ty === 't') return egLines(q.text).forEach(l => push(l.A, l.B, {ty: 't', no: l.no, i, src: q.src || ''}));
     const c = q.ca ? q : hadCutOf(q); c.ca.forEach((x, k) => { if (q.na && !k) return; push(q.A.slice(x, c.ca[k + 1] ?? q.A.length), q.B.slice(c.cb[k], c.cb[k + 1] ?? q.B.length), {ty: q.ty, src: q.src, i, id: q.id, x, ay: q.w ? q.w[x] : 0, cred: ''}); }); });
   const sig = JSON.stringify([A, B, ca, cb]), n = R.length; if (!n) { HAD.d = null; HAD.src = ''; HAD.short = EG.title || 'Eget tal'; VERSES = []; TIMELINE = []; versesKey = ''; hadDraw(); return; }
   HAD.short = EG.title || 'Eget tal'; HAD.src = ''; if (sig === old) { HAD.d.R = R; if (/^egmix/.test(UP_FILE)) UP_FILE = ''; return; }
@@ -3786,9 +3794,9 @@ async function egAddQ(t) {
 $('#egUi').onclick = e => { const q = s => e.target.closest(s), m = q('[data-egm]'), a = q('[data-ega]');
   if (m) { const i = +m.dataset.egm, d = +m.dataset.d; if (d) { const x = EG.parts.splice(i, 1)[0]; EG.parts.splice(i + d, 0, x); } else EG.parts.splice(i, 1); egShow(); egChanged(); egSave(); }
   else if (a) { const v = a.dataset.ega; if (v === 't') { EG.parts.push({ty: 't', text: ''}); EG_ADD = ''; egShow(); const l = [...document.querySelectorAll('#egUi textarea')].pop(); l && l.focus(); } else { EG_ADD = EG_ADD === v ? '' : v; egShow(); const f = $(v === 'h' ? '#hadQ' : '#egQ'); f && f.focus(); } }
-  else if (q('[data-egsv]')) egFind(+q('[data-egsv]').dataset.egsv, q('[data-egsv]')); else if (q('[data-egtake]')) egTake(+q('[data-egtake]').dataset.egtake); else if (q('#egQGo')) egAddQ($('#egQ').value); else if (q('#egHear')) egHear(); else if (q('#egTal')) talSync(); else if (q('#egUp')) $('#audioFile').click(); else if (q('#egMic')) { egSnd('mic').then(() => { showTab('t1'); const b = [...document.querySelectorAll('#subnav button')].find(x => x.textContent.trim() === 'Recitation'); b && b.click(); $('#hadMic').scrollIntoView({block: 'center'}); }); } };
+  else if (q('[data-egsv]')) egFind(+q('[data-egsv]').dataset.egsv, q('[data-egsv]')); else if (q('[data-egsrcuse]')) { const i = +q('[data-egsrcuse]').dataset.egsrcuse; EG.parts[i].src = EG.kol.src; egBuild(); egSave(); egOvDraw(i); draw0(); } else if (q('[data-egtake]')) egTake(+q('[data-egtake]').dataset.egtake); else if (q('#egQGo')) egAddQ($('#egQ').value); else if (q('#egHear')) egHear(); else if (q('#egTal')) talSync(); else if (q('#egUp')) $('#audioFile').click(); else if (q('#egMic')) { egSnd('mic').then(() => { showTab('t1'); const b = [...document.querySelectorAll('#subnav button')].find(x => x.textContent.trim() === 'Recitation'); b && b.click(); $('#hadMic').scrollIntoView({block: 'center'}); }); } };
 $('#egUi').onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'egQ') { e.preventDefault(); egAddQ(e.target.value); } };
-$('#egUi').onchange = e => { const t = e.target; if (t.dataset.eg != null) { const q = EG.parts[+t.dataset.eg]; q.text = egMerge(t.value, q.text); egChanged(); egOvDraw(+t.dataset.eg); } else if (t.dataset.egov) { const [i, j] = t.dataset.egov.split(':').map(Number), q = EG.parts[i]; let n = -1; q.text = q.text.split('\n').map(l => { const [a] = egCut(l); if (!talAr(a) || ++n !== j) return l; const v = t.value.replace(/[|\n]/g, ' ').trim(); return v ? a + ' | ' + v : a; }).join('\n'); egChanged(); } else if (t.id === 'egTitle') { EG.title = t.value.trim(); HAD.short = EG.title || 'Eget tal'; updateHeader(); draw0(); } else if (t.id === 'egLang') EG.lng = t.value; else if (t.id === 'egMod') EG.mod = t.value; egSave(); };
+$('#egUi').onchange = e => { const t = e.target; if (t.dataset.eg != null) { const q = EG.parts[+t.dataset.eg]; q.text = egMerge(t.value, q.text); egChanged(); egOvDraw(+t.dataset.eg); } else if (t.dataset.egsrc) { EG.parts[+t.dataset.egsrc].src = t.value.trim(); egBuild(); draw0(); } else if (t.dataset.egov) { const [i, j] = t.dataset.egov.split(':').map(Number), q = EG.parts[i]; let n = -1; q.text = q.text.split('\n').map(l => { const [a] = egCut(l); if (!talAr(a) || ++n !== j) return l; const v = t.value.replace(/[|\n]/g, ' ').trim(); return v ? a + ' | ' + v : a; }).join('\n'); egChanged(); } else if (t.id === 'egTitle') { EG.title = t.value.trim(); HAD.short = EG.title || 'Eget tal'; updateHeader(); draw0(); } else if (t.id === 'egLang') EG.lng = t.value; else if (t.id === 'egMod') EG.mod = t.value; egSave(); };
 let egTypeT = 0; $('#egUi').oninput = e => { if (e.target.dataset.eg == null) return; { const q = EG.parts[+e.target.dataset.eg]; q.text = egMerge(e.target.value, q.text); } clearTimeout(egTypeT); egTypeT = setTimeout(() => { egSave(); if (HAD.kind === 'egen' && HAD.on && !running && !loadBusy) egChanged(); }, 1100); };
 // ---- sound: your own voice, a file, and real readers for the hadiths and verses in between
 const egCan = m => m.ty === 'q' || m.ty === 'h' && hadHas(m.id), egUse = m => (HAD.snd === 'file' ? EG.fread === true : EG.reader !== false) && egCan(m), egMix = () => HAD.snd === 'file' && HAD.fbuf && HAD.d && HAD.d.R.some(egUse);
@@ -6257,6 +6265,7 @@ $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
   ['2026-12-28', [
+    'Eget tal: jämför översättningen på islam.nu och darulhadith.com med en knapp, och skriv källan så visas den i videon.',
     'Eget tal: översättningen visas nu under arabiskan. Varje arabisk rad har ett eget fält, och appen kan söka den färdiga svenska översättningen hos HadeethEnc.',
     'Eget tal: Skriv ut talet hör själv om du talar arabiska, svenska eller engelska och fastnar inte längre i samma ord. Arabiska ord jämförs med al-Bukhari och Muslim, felhörda ord rättas och du ser vad som ändrats.',
     'Berättelse: 18 nya scener för berättarna. Sahih al-Bukhari, Sahih Muslim och de andra böckerna visas med namn, och följeslagarnas tid har fått fler platser. Appen växlar mellan dem.',
