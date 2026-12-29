@@ -1835,7 +1835,7 @@ self.onmessage = async ({data: m}) => {
 };`;
 function asrDtype() { return {encoder_model: 'q4', decoder_model_merged: (location.search.match(/[?&]dq=(\w+)/) || [0, 'q4'])[1]}; }
 let asrProgress = null, ASR_BG = null;
-const APP_VER = '2026-12-29b';
+const APP_VER = '2026-12-29c';
 function asrInWorker(blob) {
   const w = new Worker(blob ? URL.createObjectURL(new Blob([ASR_WORKER_SRC], {type: 'text/javascript'})) : 'asr-worker.js?v=' + APP_VER, {type: 'module'});
   let seq = 0; const wait = {}, files = {};
@@ -6415,7 +6415,7 @@ document.querySelector('nav button[data-tab="t5"]').addEventListener('click', ()
 $('#appVer').textContent = $('#appVer2').textContent = 'Version ' + APP_VER;
 // ---------------- what's new + update notice ----------------
 const NEWS = [
-  ['2026-12-29', ['Eget tal: appen bygger egna scener av orden, med en ordbank efter de vanligaste orden i Bukhari, Muslim och Koranen, känslor och sjukdomar', 'Berättelse: tre nya scener för synder och det förbjudna, och två för goda gärningar med bön, sadaqa, dua och Koranen']],
+  ['2026-12-29', ['Ordbanken: ny del för zina', 'Eget tal: appen bygger egna scener av orden, med en ordbank efter de vanligaste orden i Bukhari, Muslim och Koranen, känslor och sjukdomar', 'Berättelse: tre nya scener för synder och det förbjudna, och två för goda gärningar med bön, sadaqa, dua och Koranen']],
   ['2026-12-28', [
     'Berättelse: piktogram och scener tillsammans. Det som nämns visas som ett litet piktogram när ordet sägs, aldrig över koranverser. Stäng av under Rörelse och byten. Tre nya scener: vänder om till ljuset, synderna tvättas bort och lämnar det förbjudna.',
     'Eget tal: appen fortsätter att lyssna när skärmen släcks eller när du byter app. Stänger telefonen appen ändå finns ljudet kvar, och du kan fortsätta när du öppnar den igen.',
